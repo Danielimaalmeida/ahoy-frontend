@@ -1,5 +1,7 @@
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { signal } from '@angular/core';
+import { By } from '@angular/platform-browser';
+import { DsHeaderComponent } from '@acme-ds/components';
 import { FedevAuthService } from '@acme-fedev/auth';
 import {
   NavigationEnd,
@@ -18,6 +20,7 @@ import { FakeApi } from '@core/realtime/testing/fake-api';
 import { FakeClock, settle } from '@core/realtime/testing/fake-clock';
 import { FakeFetch, type SseBody } from '@core/realtime/testing/fake-fetch';
 import { provideFakes } from '@core/realtime/testing/providers';
+import { IMPRINT_PROVIDER } from '@ui/top-bar/imprint';
 import { THEME_STORAGE } from '@ui/theme/theme.service';
 import { ToastService } from '@ui/toast/toast';
 import { AccessControl } from '@core/auth/access-control';
@@ -134,6 +137,7 @@ async function shell(url = '/', options: ShellOptions = {}): Promise<Shell> {
     providers: [
       ...provideFakes({ api, clock, net }),
       provideRouter(routes, withComponentInputBinding()),
+      IMPRINT_PROVIDER,
       {
         provide: THEME_STORAGE,
         useValue: { getItem: () => storedTheme, setItem: () => undefined },
@@ -258,10 +262,10 @@ describe('App shell', () => {
   describe('top bar', () => {
     it('counts the voyages that wait on a person on Needs you: Needs answers, Needs decision and Halted', async () => {
       const { root } = await shell();
-      expect(text(root.querySelector('.ah-nav__item[aria-current=page]'))).toBe(
+      expect(text(root.querySelector('.ah-nav__link[aria-current=page]'))).toBe(
         'Needs you 4'
       );
-      expect(text(root.querySelector('.ah-count'))).toBe('4');
+      expect(text(root.querySelector('.ah-nav__count'))).toBe('4');
     });
 
     it('shows Live while the stream is open', async () => {
@@ -284,17 +288,19 @@ describe('App shell', () => {
       expect(root.querySelectorAll('tbody tr').length).toBeGreaterThan(0);
     });
 
+    const headerOf = (fixture: ComponentFixture<App>) =>
+      fixture.debugElement.query(By.directive(DsHeaderComponent))
+        .componentInstance as DsHeaderComponent;
+
     it('shows who is signed in', async () => {
-      const { root } = await shell();
-      const avatar = root.querySelector('.ah-avatar');
-      expect(
-        root.querySelector('.account__trigger')?.getAttribute('aria-label')
-      ).toBe('Account for Alex Morgan');
-      expect(text(avatar)).toBe('AM');
+      const { fixture } = await shell();
+      expect(headerOf(fixture).userInfo()).toMatchObject({
+        username: 'Alex Morgan',
+      });
     });
 
     it('follows the auth profile signal and logs out through the auth service', async () => {
-      const { root, flush } = await shell();
+      const { fixture, flush } = await shell();
       profile.set({
         name: 'Ignored display name',
         given_name: 'Sam',
@@ -302,19 +308,16 @@ describe('App shell', () => {
         email: 'sam@example.com',
       });
       await flush();
-      root.querySelector<HTMLButtonElement>('.account__trigger')!.click();
-      await flush();
-      expect(text(root.querySelector('.account__name'))).toBe('Sam Rivera');
-      expect(text(root.querySelector('.account__email'))).toBe(
-        'sam@example.com'
-      );
-      expect(text(root.querySelector('.account__avatar'))).toBe('SR');
-      root.querySelector<HTMLButtonElement>('.account__logout')!.click();
+      expect(headerOf(fixture).userInfo()).toMatchObject({
+        username: 'Sam Rivera',
+        department: 'sam@example.com',
+      });
+      headerOf(fixture).requestLogout.emit();
       expect(logout).toHaveBeenCalledOnce();
     });
 
-    it('hides the account while signed out and tolerates malformed optional profile fields', async () => {
-      const { root, flush } = await shell();
+    it('hides the user menu while signed out and tolerates malformed optional profile fields', async () => {
+      const { fixture, flush } = await shell();
       profile.set({
         name: 'Ignored display name',
         email: ['not an email'],
@@ -322,12 +325,10 @@ describe('App shell', () => {
         family_name: 42,
       });
       await flush();
-      expect(
-        root.querySelector('.account__trigger')?.getAttribute('aria-label')
-      ).toBe('Account for Sam');
+      expect(headerOf(fixture).userInfo()?.username).toBe('Sam');
       profile.set(null);
       await flush();
-      expect(root.querySelector('.account')).toBeNull();
+      expect(headerOf(fixture).userInfo()).toBeUndefined();
     });
 
     it('follows the count when the stream changes a voyage', async () => {
@@ -341,7 +342,7 @@ describe('App shell', () => {
       await settle();
       await clock.advance(300);
       await flush();
-      expect(text(root.querySelector('.ah-count'))).toBe('3');
+      expect(text(root.querySelector('.ah-nav__count'))).toBe('3');
     });
   });
 

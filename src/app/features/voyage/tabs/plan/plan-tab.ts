@@ -80,6 +80,7 @@ import { PlanPanelSection } from './plan-panel-section';
                 <ah-markdown
                   [source]="plan.text() ?? ''"
                   [changedBlocks]="plan.changed()"
+                  [cards]="true"
                 />
                 @if (plan.changed().length > 0) {
                   <p class="ah-hint plan__legend">

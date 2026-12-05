@@ -301,6 +301,141 @@ describe('renderMarkdown', () => {
   });
 });
 
+describe('renderMarkdown cards', () => {
+  const PLAN = [
+    '# Plan',
+    '',
+    '## In short (pseudocode)',
+    '',
+    '```',
+    'if (a) b()',
+    '```',
+    '',
+    '### Detail',
+    '',
+    'Still in the card.',
+    '',
+    '## What changes',
+    '',
+    '- `a.ts` does x',
+    '',
+    '## Other',
+    '',
+    'Plain.',
+  ].join('\n');
+
+  it('wraps the two sections in cards up to the next heading of the same level', () => {
+    const root = dom(renderMarkdown(PLAN, { cards: true }));
+    const short = root.querySelector('section.ah-md-card--short');
+    const changes = root.querySelector('section.ah-md-card--changes');
+    expect(short?.querySelector('pre')).not.toBeNull();
+    expect(short?.textContent).toContain('Still in the card.');
+    expect(changes?.querySelector('li')?.textContent).toContain('a.ts');
+    expect(root.querySelectorAll('section')).toHaveLength(2);
+    expect(root.querySelector('section')?.textContent).not.toContain('Plain.');
+  });
+
+  it('renders no cards unless asked to', () => {
+    expect(renderMarkdown(PLAN)).not.toContain('ah-md-card');
+  });
+
+  it('marks the rows of "What changes" by what happens to the file', () => {
+    const md = [
+      '## What changes',
+      '',
+      '- Add `new.ts`',
+      '- **Edit** `old.ts`',
+      '- Remove `gone.ts`',
+      '- Keep `same.ts`',
+      '',
+      '| File | Action | Why |',
+      '| --- | --- | --- |',
+      '| `a.ts` | Modify | Add a flag |',
+      '| `b.ts` | New file | Needed |',
+      '| `c.ts` | Delete | Unused |',
+      '| `d.ts` | Read | Add nothing |',
+    ].join('\n');
+    const root = dom(renderMarkdown(md, { cards: true }));
+    const kinds = [...root.querySelectorAll('.ah-change')].map((e) => [
+      e.tagName,
+      e.className.replace('ah-change ah-change--', ''),
+    ]);
+    expect(kinds).toEqual([
+      ['LI', 'added'],
+      ['LI', 'modified'],
+      ['LI', 'deleted'],
+      ['TR', 'modified'],
+      ['TR', 'added'],
+      ['TR', 'deleted'],
+    ]);
+  });
+
+  it('colours the lines of a file tree by the marker in the first column', () => {
+    const md = [
+      '## What changes',
+      '',
+      '```',
+      ' backend  branch x',
+      ' src/',
+      '+|  ├── a.ts   # <new>',
+      '~|  ├── b.ts',
+      '-|  ├── c.ts',
+      '=|  └── d.ts',
+      '```',
+    ].join('\n');
+    const root = dom(renderMarkdown(md, { cards: true }));
+    const lines = [...root.querySelectorAll('pre .ah-line')].map((e) =>
+      e.className.replace('ah-line', '').trim()
+    );
+    expect(lines).toEqual([
+      '',
+      '',
+      'ah-line--added',
+      'ah-line--modified',
+      'ah-line--deleted',
+      'ah-line--same',
+    ]);
+    expect(root.querySelector('pre')?.textContent).toContain('# <new>');
+  });
+
+  it('highlights the keywords of the pseudocode in an "In short" card', () => {
+    const md = [
+      '## In short (pseudocode)',
+      '',
+      '```',
+      'for item in items',
+      '  if item.done  # skip it',
+      '    return cached',
+      '```',
+    ].join('\n');
+    const root = dom(renderMarkdown(md, { cards: true }));
+    const kws = [...root.querySelectorAll('.ah-kw')].map((e) => e.textContent);
+    expect(kws).toEqual(['for', 'if', 'return']);
+    expect(root.querySelector('.ah-cmt')?.textContent).toBe(' # skip it');
+  });
+
+  it('leaves a code block without markers alone', () => {
+    const md = '## What changes\n\n```\nplain\n```';
+    expect(renderMarkdown(md, { cards: true })).not.toContain('ah-line');
+  });
+
+  it('marks no rows outside "What changes"', () => {
+    const md = '## In short\n\n- Add `a.ts`\n\n## Other\n\n- Add `b.ts`';
+    expect(renderMarkdown(md, { cards: true })).not.toContain('ah-change');
+  });
+
+  it('keeps marking changed blocks inside a card', () => {
+    const blocks = markdownBlocks(PLAN);
+    const index = blocks.indexOf('- `a.ts` does x');
+    const root = dom(
+      renderMarkdown(PLAN, { cards: true, changedBlocks: [index] })
+    );
+    expect(
+      root.querySelector('section.ah-md-card--changes .ah-mark')
+    ).not.toBeNull();
+  });
+});
+
 describe('safeHref', () => {
   it('accepts absolute http, https and mailto URLs', () => {
     expect(safeHref('https://example.com/x')).toBe('https://example.com/x');

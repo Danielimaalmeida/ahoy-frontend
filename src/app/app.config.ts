@@ -20,6 +20,7 @@ import {
 } from '@core/config/app-config';
 import { FETCH } from '@core/realtime/fetch';
 import { routes } from './app.routes';
+import { IMPRINT_PROVIDER } from '@ui/top-bar/imprint';
 
 import {
   FEDEV_AUTH_INIT_OPTIONS,
@@ -78,6 +79,7 @@ export function createAppConfig(
         useFactory: () => new FedevAuthStrategy(inject(FedevAuthService)),
       },
       provideBrowserGlobalErrorListeners(),
+      IMPRINT_PROVIDER,
       provideRouter(routes, withComponentInputBinding()),
       provideHttpClient(withFetch(), withInterceptors([authInterceptor])),
       { provide: FETCH, useFactory: () => globalThis.fetch.bind(globalThis) },

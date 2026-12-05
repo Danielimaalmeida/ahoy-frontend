@@ -19,6 +19,9 @@ Checked against the code on 2026-11-10 (design system `1791619698-2405`).
 4. `styles/_ahoy-a11y.scss`: contrast fixes to `focus`, `line-strong`, dark `danger` and a new `progress-current`, until
    the design system has them ([accessibility.md](accessibility.md#fixes-the-design-system-does-not-have-yet)).
 
+Between 1 and 2 comes `styles/_density.scss`, the ACME Density styles, scoped to the parts the app uses (see
+[Density](#density)).
+
 The root component carries `class="ah"` (`<ah-root class="ah">`, the bundle's scope), and `data-theme` sits on `<html>` (`ThemeService`, light by
 default, remembered in `localStorage`). The `/_kit` gallery (development builds only) shows every component in both
 themes next to the `preview.html` files.
@@ -84,6 +87,32 @@ Feature-local custom properties (defined and used inside one feature, both theme
 - `--metrics-s1` … `--metrics-s5`, `--metrics-pass`, `--metrics-fail`, `--metrics-reject`, `--metrics-error`: the chart
   series of the Metrics boards (`features/metrics/metrics.scss`).
 - `--crew-lunch`, `--crew-on-lunch`: the lunch host's orange on the Crew page (`features/crew/crew-page.ts`).
+
+## Density
+
+The app is moving, one part at a time, to the ACME Density design system (`@acme-ds/components`, exact-pinned). The
+Ahoy components above stay until a part is replaced. So far:
+
+- **Top bar**: `ah-top-bar` is Density's `ds-header` (`DsHeaderModule`; Figma `Ahoy UX study (Density)`, node
+  91:1152). The header supplies the ACME Group and ACME logos, the app name "Ahoy" (a link home), the imprint and the
+  user menu (name, e-mail, **Team settings** through `menuTemplate`, and Log out through `requestLogout`). The content
+  projected into it is: the seven destinations as ghost buttons (`<a ds-button variant="ghost">`) with the Needs-you
+  count as a `ds-badge`; search as a `ds-form-field` with a `ds-icon` and a `ds-input`; the Live indicator; the
+  Christmas toggle; and **Start voyage**, the primary `ds-button` on a link with the `ship` icon. The current
+  destination is marked by `aria-current="page"`, styled in `top-bar.scss` with Density's hover tokens. A `ds-badge` is
+  a `role="status"` region of its own; the Live indicator is the `span[role='status']`. `ds-header` is sticky and has a
+  fixed height, so the bar no longer wraps.
+- **Imprint**: `ds-header` throws without one (ACME Group applications must have it). `IMPRINT_PROVIDER` in
+  `ui/top-bar/imprint.ts` sets it, in `app.config.ts` and in every spec that renders the bar. Its phone number is a
+  placeholder.
+- **Styles**: `styles/_density.scss` loads only the variables, and the button, badge, input, svg, form-field, icon,
+  header, imprint, tag, menu, list, item, box, popover, overlay and typography styles. Add a part there when a screen
+  needs it: the whole component sheet is over 1.6 MB.
+- **Dark theme**: Density reads a `ds-dark` class on a descendant of the root, so `ThemeService` toggles it on `<body>`
+  together with `data-theme`.
+- **Tests**: Density asks `window.matchMedia` at start-up and the form field uses `ResizeObserver`, neither of which
+  jsdom has, so `src/testing/setup-dom.ts` (the `setupFiles` of the `test` target) stubs them.
+- **Tokens**: `--ds-*` properties are Density's; `tokens:check` does not look for them in `tokens.css`.
 
 ## Labels
 

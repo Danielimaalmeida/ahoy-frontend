@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { IMPRINT_PROVIDER } from '@ui/top-bar/imprint';
 import { THEME_STORAGE } from '@ui/theme/theme.service';
 import { Kit } from '../kit';
 import { KIT_SECTIONS_1B } from './1b-sections';
@@ -9,7 +10,11 @@ async function render(): Promise<{
   section: (id: string) => HTMLElement;
 }> {
   TestBed.configureTestingModule({
-    providers: [provideRouter([]), { provide: THEME_STORAGE, useValue: null }],
+    providers: [
+      provideRouter([]),
+      { provide: THEME_STORAGE, useValue: null },
+      IMPRINT_PROVIDER,
+    ],
   });
   const fixture = TestBed.createComponent(Kit);
   await fixture.whenStable();
@@ -81,7 +86,7 @@ describe('kit gallery, lane 1B sections', () => {
   it('shows the top bar while live, while reconnecting and with live updates off', async () => {
     const { section } = await render();
     const states = Array.from(
-      section('top-bar').querySelectorAll("[role='status']")
+      section('top-bar').querySelectorAll("span[role='status']")
     ).map((s) => s.textContent!.trim());
     expect(states).toEqual([
       'Live',

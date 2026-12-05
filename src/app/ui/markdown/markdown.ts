@@ -108,6 +108,107 @@ import { renderMarkdown } from './render-markdown';
     .ah-markdown div.ah-mark > :last-child {
       margin-bottom: 0;
     }
+    .ah-markdown .ah-md-card {
+      margin: 0 0 var(--space-3);
+      padding: var(--space-3) var(--space-4);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      background: var(--surface-raised);
+    }
+    .ah-markdown .ah-md-card > :last-child,
+    .ah-markdown .ah-md-card > .ah-mark:last-child > :last-child {
+      margin-bottom: 0;
+    }
+    .ah-markdown .ah-md-card > :first-child {
+      margin-top: 0;
+    }
+    .ah-markdown .ah-md-card > :is(h1, h2, h3, h4, h5, h6):first-child {
+      margin-bottom: var(--space-2);
+    }
+    .ah-markdown .ah-md-card--short {
+      border-left: 3px solid var(--accent);
+    }
+    .ah-markdown :is(h1, h2, h3, h4, h5, h6) + .ah-md-card {
+      margin-top: var(--space-3);
+    }
+    .ah-markdown .ah-md-card pre {
+      background: var(--surface);
+      border: 1px solid var(--line-soft);
+    }
+    .ah-markdown .ah-md-card table {
+      font-size: 13px;
+    }
+    .ah-markdown .ah-change {
+      --change-bg: transparent;
+      --change-fg: inherit;
+      --change-line: var(--line);
+    }
+    .ah-markdown .ah-change--added {
+      --change-bg: var(--diff-add-bg);
+      --change-fg: var(--diff-add-fg);
+      --change-line: var(--live);
+    }
+    .ah-markdown .ah-change--modified {
+      --change-bg: var(--notice-bg);
+      --change-fg: var(--notice-fg);
+      --change-line: var(--notice-line);
+    }
+    .ah-markdown .ah-change--deleted {
+      --change-bg: var(--diff-del-bg);
+      --change-fg: var(--diff-del-fg);
+      --change-line: var(--danger);
+    }
+    .ah-markdown li.ah-change {
+      list-style: none;
+      margin: 3px 0 3px -20px;
+      padding: 3px var(--space-2) 3px var(--space-2\\.5);
+      border-left: 3px solid var(--change-line);
+      border-radius: var(--radius-sm);
+      background: var(--change-bg);
+      color: var(--change-fg);
+    }
+    .ah-markdown tr.ah-change > td {
+      background: var(--change-bg);
+      color: var(--change-fg);
+    }
+    .ah-markdown tr.ah-change > td:first-child {
+      box-shadow: inset 3px 0 0 var(--change-line);
+    }
+    .ah-markdown .ah-change code {
+      background: color-mix(in srgb, var(--change-line) 18%, transparent);
+    }
+    .ah-markdown .ah-md-card pre > code {
+      display: inline-block;
+      min-width: 100%;
+    }
+    .ah-markdown .ah-line {
+      display: block;
+      box-sizing: border-box;
+      border-left: 3px solid transparent;
+    }
+    .ah-markdown .ah-kw {
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .ah-markdown .ah-cmt {
+      color: var(--ink-muted);
+      font-style: italic;
+    }
+    .ah-markdown .ah-line--added {
+      border-left-color: var(--live);
+      background: var(--diff-add-bg);
+      color: var(--diff-add-fg);
+    }
+    .ah-markdown .ah-line--modified {
+      border-left-color: var(--notice-line);
+      background: var(--notice-bg);
+      color: var(--notice-fg);
+    }
+    .ah-markdown .ah-line--deleted {
+      border-left-color: var(--danger);
+      background: var(--diff-del-bg);
+      color: var(--diff-del-fg);
+    }
     .ah-markdown__image,
     .ah-markdown__task {
       color: var(--ink-muted);
@@ -122,7 +223,13 @@ export class Markdown {
   /** Top-level blocks to mark as changed (indices into the domain's `markdownBlocks(source)`). */
   readonly changedBlocks = input<readonly number[]>([]);
 
+  /** Show the plan's "In short" and "What changes" sections as cards. */
+  readonly cards = input(false);
+
   protected readonly html = computed(() =>
-    renderMarkdown(this.source(), { changedBlocks: this.changedBlocks() })
+    renderMarkdown(this.source(), {
+      changedBlocks: this.changedBlocks(),
+      cards: this.cards(),
+    })
   );
 }

@@ -208,6 +208,7 @@ Approved by the user on 2026-10-06. Runtime dependencies are pinned exactly and 
 | `angular-eslint`, `eslint`, `typescript-eslint`                                           | dev         | Lint with the CLAUDE.md rules           |
 | `prettier`, `husky`, `lint-staged`                                                        | dev         | Formatting and pre-commit               |
 | `@angular/cdk` 22.x                                                                       | runtime     | Dialog, overlay, a11y (F2)              |
+| `@acme-ds/components` 12.2.0, `@angular/animations` 22.2.1                                 | runtime     | ACME Density components (top bar)        |
 | `marked` 18.1.0                                                                           | runtime     | Markdown of plans and artifacts (F12)   |
 | `diff` 9.0.0                                                                              | runtime     | Artifact revision diffs (F13)           |
 | `openapi-typescript` 7.13.0                                                               | dev         | Types from `ahoy-v1.yaml`               |

@@ -34,11 +34,13 @@ export const THEME_STORAGE = new InjectionToken<Pick<
 
 /**
  * Reads and writes the theme: `data-theme` on `<html>`, light by default, remembered in `localStorage` when the
- * browser allows it. The app has no theme button yet (F16); only the `/_kit` gallery switches it.
+ * browser allows it. Density's components follow it through the `ds-dark` class on `<body>`. The app has no theme
+ * button yet (F16); only the `/_kit` gallery switches it.
  */
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
-  private readonly root = inject(DOCUMENT).documentElement;
+  private readonly document = inject(DOCUMENT);
+  private readonly root = this.document.documentElement;
   private readonly storage = inject(THEME_STORAGE);
   private readonly current = signal<Theme>(this.stored());
 
@@ -46,13 +48,13 @@ export class ThemeService {
   readonly theme = this.current.asReadonly();
 
   constructor() {
-    this.root.setAttribute('data-theme', this.current());
+    this.apply(this.current());
   }
 
   /** Switches to a theme and remembers it. */
   set(theme: Theme): void {
     this.current.set(theme);
-    this.root.setAttribute('data-theme', theme);
+    this.apply(theme);
     try {
       this.storage?.setItem(THEME_STORAGE_KEY, theme);
     } catch {
@@ -63,6 +65,11 @@ export class ThemeService {
   /** Switches between light and dark. */
   toggle(): void {
     this.set(this.current() === 'light' ? 'dark' : 'light');
+  }
+
+  private apply(theme: Theme): void {
+    this.root.setAttribute('data-theme', theme);
+    this.document.body.classList.toggle('ds-dark', theme === 'dark');
   }
 
   /** The remembered theme, or light when there is none or it is not a theme. */

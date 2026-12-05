@@ -116,6 +116,7 @@
             "buildTarget": "ahoy-frontend:build:mock",
             "tsConfig": "tsconfig.spec.json",
             "runnerConfig": "vitest.config.ts",
+            "setupFiles": ["src/testing/setup-dom.ts"],
             "exclude": ["src/environments/**/*.test.ts"]
           }
         }

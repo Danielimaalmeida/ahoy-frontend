@@ -1,7 +1,10 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
+import { DsHeaderComponent } from '@acme-ds/components';
 import type { LiveState, TopBarUser } from './top-bar';
+import { IMPRINT_PROVIDER } from './imprint';
 import { TopBar } from './top-bar';
 import { THEME_STORAGE } from '@ui/theme/theme.service';
 
@@ -37,6 +40,7 @@ async function render(url = '/', product = true) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([{ path: '**', component: Page }]),
+      IMPRINT_PROVIDER,
       { provide: THEME_STORAGE, useValue: null },
     ],
   });
@@ -48,7 +52,7 @@ async function render(url = '/', product = true) {
   await fixture.whenStable();
   const root = fixture.nativeElement as HTMLElement;
   const nav = () =>
-    Array.from(root.querySelectorAll<HTMLAnchorElement>('.ah-nav__item'));
+    Array.from(root.querySelectorAll<HTMLAnchorElement>('.ah-nav__link'));
   const current = () =>
     nav()
       .filter((a) => a.getAttribute('aria-current') === 'page')
@@ -58,39 +62,43 @@ async function render(url = '/', product = true) {
     fixture.detectChanges();
     await fixture.whenStable();
   }
+  const header = () =>
+    fixture.debugElement.query(By.directive(DsHeaderComponent))
+      .componentInstance as DsHeaderComponent;
   return {
     fixture,
     root,
     nav,
     current,
     go,
-    bar: root.querySelector('header.ah-topbar')!,
+    header,
+    bar: root.querySelector('ds-header')!,
+    content: root.querySelector('.ah-topbar__content')!,
   };
 }
 
 describe('ah-top-bar', () => {
-  it('lays out the logo, the destinations, search, Live, the Christmas toggle, Start voyage and the avatar, in that order', async () => {
-    const { bar } = await render();
+  it('lays out the destinations, search, Live, the Christmas toggle and Start voyage inside the Density header, in that order', async () => {
+    const { content } = await render();
     expect(
-      Array.from(bar.children).map(
+      Array.from(content.children).map(
         (c) =>
           c.tagName.toLowerCase() +
           (c.className ? '.' + c.className.split(' ')[0] : '')
       )
     ).toEqual([
-      'ah-logo',
       'nav.ah-nav',
-      'input.ah-search',
+      'ds-form-field.ah-topbar__search',
       'span',
       'button.christmas-toggle',
-      'a.ah-btn',
-      'div.account',
+      'a.ah-topbar__start',
     ]);
   });
 
-  it('links the logo home and the destinations to Needs you, Meetings, Product, Voyages, Backlog, Metrics and Crew', async () => {
-    const { root, nav } = await render();
-    expect(root.querySelector('a.ah-logo')!.getAttribute('href')).toBe('/');
+  it('is a ds-header named Ahoy that links home, and the destinations go to Needs you, Meetings, Product, Voyages, Backlog, Metrics and Crew', async () => {
+    const { root, nav, header } = await render();
+    expect(header().appName()).toBe('Ahoy');
+    expect(header().homeLink()).toBe('/');
     expect(root.querySelector('nav')!.getAttribute('aria-label')).toBe('Main');
     expect(nav().map((a) => a.getAttribute('href'))).toEqual([
       '/',
@@ -143,10 +151,12 @@ describe('ah-top-bar', () => {
 
   it('shows how many voyages need you on All hands, and nothing at zero', async () => {
     const { fixture, nav } = await render();
-    expect(nav()[0]!.querySelector('.ah-count')!.textContent).toBe('4');
+    expect(nav()[0]!.querySelector('.ah-nav__count')!.textContent!.trim()).toBe(
+      '4'
+    );
     fixture.componentInstance.needsYou.set(0);
     fixture.detectChanges();
-    expect(nav()[0]!.querySelector('.ah-count')).toBeNull();
+    expect(nav()[0]!.querySelector('.ah-nav__count')).toBeNull();
     expect(nav()[0]!.textContent!.trim()).toBe('Needs you');
   });
 
@@ -157,29 +167,26 @@ describe('ah-top-bar', () => {
     ).toEqual([null, null, null, null, null, null, null]);
   });
 
-  it('has Start voyage as its only primary button, a link to the form with the sail icon', async () => {
+  it('has Start voyage as its only primary button, a link to the form with an icon', async () => {
     const { bar } = await render();
-    const primary = bar.querySelectorAll('.ah-btn--primary');
+    const primary = bar.querySelectorAll('[ds-button][variant=primary]');
     expect(primary.length).toBe(1);
     expect(primary[0]!.tagName).toBe('A');
     expect(primary[0]!.getAttribute('href')).toBe('/voyages/new');
-    expect(primary[0]!.textContent).toBe('Start voyage');
-    expect(primary[0]!.querySelector('svg')!.getAttribute('data-icon')).toBe(
-      'sail'
-    );
-    expect(bar.querySelectorAll('.ah-btn').length).toBe(1);
+    expect(primary[0]!.textContent!.trim()).toBe('Start voyage');
+    expect(primary[0]!.querySelector('ds-icon')).not.toBeNull();
   });
 
-  it('is a plain header: not sticky and not fixed, so it scrolls with the page and wraps', async () => {
-    const { bar } = await render();
-    expect(bar.className).toBe('ah-topbar');
-    expect(bar.hasAttribute('style')).toBe(false);
+  it('has no Ahoy-made header chrome of its own: no logo, no account button', async () => {
+    const { root } = await render();
+    expect(root.querySelector('ah-logo')).toBeNull();
+    expect(root.querySelector('.account')).toBeNull();
   });
 });
 
 describe('ah-top-bar, live indicator', () => {
   const status = (root: HTMLElement) =>
-    root.querySelector<HTMLElement>("[role='status']")!;
+    root.querySelector<HTMLElement>("span[role='status']")!;
 
   it('shows the green Live dot and the word Live while connected', async () => {
     const { root } = await render();
@@ -226,127 +233,37 @@ describe('ah-top-bar, live indicator', () => {
 });
 
 describe('ah-top-bar, person and search', () => {
-  it('shows an account button with initials, an accessible name and the email tooltip', async () => {
-    const { root } = await render();
-    const avatar = root.querySelector('.ah-avatar')!;
-    const trigger = root.querySelector<HTMLButtonElement>('.account__trigger')!;
-    expect(avatar.textContent).toBe('AM');
-    expect(trigger.getAttribute('title')).toBe('alex@example.com');
-    expect(trigger.getAttribute('aria-label')).toBe('Account for Alex Morgan');
-    expect(trigger.getAttribute('aria-expanded')).toBe('false');
-    expect(root.querySelector('.account__menu')).toBeNull();
+  it('gives the Density user menu the name and the email', async () => {
+    const { header } = await render();
+    expect(header().userInfo()).toEqual({
+      username: 'Alex Morgan',
+      department: 'alex@example.com',
+      strongAuth: false,
+    });
   });
 
-  it('opens the identity dropdown and toggles it closed without logging out', async () => {
-    const { fixture, root } = await render();
-    const trigger = root.querySelector<HTMLButtonElement>('.account__trigger')!;
-    trigger.click();
-    fixture.detectChanges();
-    expect(trigger.getAttribute('aria-expanded')).toBe('true');
-    expect(trigger.getAttribute('aria-controls')).toBe(
-      root.querySelector('.account__menu')!.id
-    );
-    expect(root.querySelector('.account__name')!.textContent).toBe(
-      'Alex Morgan'
-    );
-    expect(root.querySelector('.account__email')!.textContent).toBe(
-      'alex@example.com'
-    );
-    trigger.click();
-    fixture.detectChanges();
-    expect(root.querySelector('.account__menu')).toBeNull();
-    expect(fixture.componentInstance.logouts()).toBe(0);
-  });
-
-  it('emits logout only when Log out is pressed and closes the dropdown', async () => {
-    const { fixture, root } = await render();
-    root.querySelector<HTMLButtonElement>('.account__trigger')!.click();
-    fixture.detectChanges();
-    root.querySelector<HTMLButtonElement>('.account__logout')!.click();
-    fixture.detectChanges();
-    expect(fixture.componentInstance.logouts()).toBe(1);
-    expect(root.querySelector('.account__menu')).toBeNull();
-  });
-
-  it('links Team settings from the dropdown and closes it on the way there', async () => {
-    const { fixture, root } = await render();
-    root.querySelector<HTMLButtonElement>('.account__trigger')!.click();
-    fixture.detectChanges();
-    const link = root.querySelector<HTMLAnchorElement>('.account__item')!;
-    expect(link.getAttribute('href')).toBe('/settings');
-    expect(link.textContent!.trim()).toBe('Team settings');
-    link.click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-    expect(TestBed.inject(Router).url).toBe('/settings');
-    expect(root.querySelector('.account__menu')).toBeNull();
-    expect(fixture.componentInstance.logouts()).toBe(0);
-  });
-
-  it('dismisses on outside click and Escape, restoring focus for Escape', async () => {
-    const { fixture, root } = await render();
-    const trigger = root.querySelector<HTMLButtonElement>('.account__trigger')!;
-    trigger.click();
-    fixture.detectChanges();
-    root.querySelector<HTMLInputElement>('.ah-search')!.click();
-    fixture.detectChanges();
-    expect(root.querySelector('.account__menu')).toBeNull();
-    trigger.click();
-    fixture.detectChanges();
-    root.querySelector<HTMLButtonElement>('.account__logout')!.focus();
-    document.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
-    );
-    fixture.detectChanges();
-    expect(root.querySelector('.account__menu')).toBeNull();
-    expect(document.activeElement).toBe(trigger);
-  });
-
-  it('keeps the dropdown open while tabbing inside and closes when focus leaves', async () => {
-    const { fixture, root } = await render();
-    const trigger = root.querySelector<HTMLButtonElement>('.account__trigger')!;
-    trigger.click();
-    fixture.detectChanges();
-    const logout = root.querySelector<HTMLButtonElement>('.account__logout')!;
-    trigger.dispatchEvent(
-      new FocusEvent('focusout', { bubbles: true, relatedTarget: logout })
-    );
-    fixture.detectChanges();
-    expect(root.querySelector('.account__menu')).not.toBeNull();
-    logout.dispatchEvent(
-      new FocusEvent('focusout', {
-        bubbles: true,
-        relatedTarget: root.querySelector('.ah-search'),
-      })
-    );
-    fixture.detectChanges();
-    expect(root.querySelector('.account__menu')).toBeNull();
-  });
-
-  it('closes an open dropdown when the user disappears or changes', async () => {
-    const { fixture, root } = await render();
-    root.querySelector<HTMLButtonElement>('.account__trigger')!.click();
-    fixture.detectChanges();
+  it('falls back to the email when there is no name, and shows no user menu when there is no user', async () => {
+    const { fixture, header } = await render();
     fixture.componentInstance.user.set({
       email: 'sam@example.com',
       initials: 'SA',
     });
     fixture.detectChanges();
-    expect(root.querySelector('.account__menu')).toBeNull();
-    expect(
-      root.querySelector('.account__trigger')!.getAttribute('aria-label')
-    ).toBe('Account for sam@example.com');
+    expect(header().userInfo()).toEqual({
+      username: 'sam@example.com',
+      department: undefined,
+      strongAuth: false,
+    });
     fixture.componentInstance.user.set(null);
     fixture.detectChanges();
-    expect(root.querySelector('.account')).toBeNull();
+    expect(header().userInfo()).toBeUndefined();
   });
 
-  it('shows no avatar, login or logout when there is no user', async () => {
-    const { fixture, root } = await render();
-    fixture.componentInstance.user.set(null);
-    fixture.detectChanges();
-    expect(root.querySelector('.ah-avatar')).toBeNull();
-    expect(root.textContent).not.toMatch(/log ?(in|out)|sign ?(in|out)/i);
+  it('emits logout only when the header asks for it', async () => {
+    const { fixture, header } = await render();
+    expect(fixture.componentInstance.logouts()).toBe(0);
+    header().requestLogout.emit();
+    expect(fixture.componentInstance.logouts()).toBe(1);
   });
 
   it('shows the Christmas decorations by default and the toggle turns them, lights included, off and on', async () => {
@@ -375,7 +292,9 @@ describe('ah-top-bar, person and search', () => {
 
   it('has a labelled search box that reports what is typed', async () => {
     const { fixture, root } = await render();
-    const search = root.querySelector<HTMLInputElement>('input.ah-search')!;
+    const search = root.querySelector<HTMLInputElement>(
+      'input.ah-topbar__search-input'
+    )!;
     expect(search.type).toBe('search');
     expect(search.getAttribute('aria-label')).toBe('Search voyages');
     expect(search.placeholder).toBe('Search by key or title');
@@ -389,8 +308,9 @@ describe('ah-top-bar, person and search', () => {
     const { fixture, root } = await render();
     fixture.componentInstance.query.set('invoice');
     fixture.detectChanges();
-    expect(root.querySelector<HTMLInputElement>('input.ah-search')!.value).toBe(
-      'invoice'
-    );
+    expect(
+      root.querySelector<HTMLInputElement>('input.ah-topbar__search-input')!
+        .value
+    ).toBe('invoice');
   });
 });

@@ -241,6 +241,8 @@ function undefinedProperties(css) {
     (f) => existsSync(f) && relative(root, f).split(sep).join('/') !== OUTPUT
   );
   const defined = new Set(customProperties(css).declared);
+  // Density declares its own `--ds-*` properties (src/styles/_density.scss pulls them in from the package).
+  const external = (name) => name.startsWith('ds-');
   const uses = [];
   for (const file of files) {
     const text = readFileSync(file, 'utf8');
@@ -255,7 +257,7 @@ function undefinedProperties(css) {
   return [
     ...new Set(
       uses
-        .filter((u) => !defined.has(u.name))
+        .filter((u) => !defined.has(u.name) && !external(u.name))
         .map((u) => `${u.file}: --${u.name}`)
     ),
   ];
