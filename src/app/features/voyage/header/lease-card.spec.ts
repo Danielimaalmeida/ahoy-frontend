@@ -3,22 +3,28 @@ import { provideRouter } from '@angular/router';
 import { fail, ok } from '@core/api/api-error';
 import type {
   Me,
+  PhaseSettingsPage,
   SlotLease,
   Story,
   StoryDeployTargets,
   StoryDeploys,
+  StoryEvaluation,
 } from '@core/api/types';
 import { aStory } from '@core/realtime/testing/events';
 import { FakeApi } from '@core/realtime/testing/fake-api';
 import { FakeClock, settle } from '@core/realtime/testing/fake-clock';
 import { FakeFetch } from '@core/realtime/testing/fake-fetch';
 import { provideFakes } from '@core/realtime/testing/providers';
+import evaluateSlotLease from '@testing/fixtures/evaluateSlotLease.json';
 import extendSlotLease from '@testing/fixtures/extendSlotLease.json';
+import getPhaseSettings from '@testing/fixtures/getPhaseSettings.json';
+import problems from '@testing/fixtures/problems.json';
 import getStoryDeployTargets from '@testing/fixtures/getStoryDeployTargets.json';
 import getStoryDeploys from '@testing/fixtures/getStoryDeploys.json';
 import releaseSlotLease from '@testing/fixtures/releaseSlotLease.json';
 import { CLOCK } from '@ui/pipes/clock';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { AcceptanceEvaluations } from '../context/acceptance-evaluations';
 import { SlotDeploys } from '../context/slot-deploys';
 import { VoyageContext } from '../context/voyage-context';
 import { LeaseCard } from './lease-card';
@@ -26,6 +32,20 @@ import { LeaseCard } from './lease-card';
 const TARGETS = getStoryDeployTargets as StoryDeployTargets;
 const READY = TARGETS.current!;
 const FAILED = (getStoryDeploys as StoryDeploys).leases[1]!;
+const QUEUED = evaluateSlotLease as StoryEvaluation;
+const PHASES = getPhaseSettings as PhaseSettingsPage;
+/** Team settings › Phases with an Acceptance evaluation cap of 3 AIU. */
+const WITH_ACCEPTANCE: PhaseSettingsPage = {
+  ...PHASES,
+  phases: [
+    ...PHASES.phases,
+    {
+      ...PHASES.phases[0]!,
+      phase: 'acceptance',
+      runsOn: { ...PHASES.phases[0]!.runsOn, budgetNanoAiu: 3_000_000_000 },
+    },
+  ],
+};
 
 describe('LeaseCard', () => {
   let api: FakeApi;
@@ -33,6 +53,7 @@ describe('LeaseCard', () => {
   let current: SlotLease | null;
   let leases: SlotLease[];
   let me: Me | null;
+  let evaluations: StoryEvaluation[];
   let fixture: ComponentFixture<LeaseCard>;
 
   beforeEach(() => {
@@ -44,7 +65,12 @@ describe('LeaseCard', () => {
     current = READY;
     leases = [READY];
     me = null;
+    evaluations = [];
     configure();
+  });
+
+  afterEach(() => {
+    document.querySelector('.cdk-overlay-container')?.replaceChildren();
   });
 
   function configure(): void {
@@ -83,6 +109,14 @@ describe('LeaseCard', () => {
       .on('extendSlotLease', () => {
         current = extendSlotLease as SlotLease;
         return Promise.resolve(ok(extendSlotLease as SlotLease));
+      })
+      .on('getStoryEvaluations', (key) =>
+        Promise.resolve(ok({ key, evaluations }))
+      )
+      .on('getPhaseSettings', () => Promise.resolve(ok(WITH_ACCEPTANCE)))
+      .on('evaluateSlotLease', () => {
+        evaluations = [QUEUED];
+        return Promise.resolve(ok(QUEUED));
       });
     TestBed.configureTestingModule({
       providers: [
@@ -91,6 +125,7 @@ describe('LeaseCard', () => {
         { provide: CLOCK, useValue: () => new Date('2026-12-05T10:35:05Z') },
         VoyageContext,
         SlotDeploys,
+        AcceptanceEvaluations,
       ],
     });
   }
@@ -278,5 +313,74 @@ describe('LeaseCard', () => {
     expect(api.callsOf('extendSlotLease')).toHaveLength(0);
     answer(releaseSlotLease as SlotLease);
     await flush();
+  });
+  const dialog = (): HTMLElement => {
+    const element = document.querySelector<HTMLElement>(
+      '.cdk-overlay-container .ah-dialog'
+    );
+    if (element === null) throw new Error('no dialog open');
+    return element;
+  };
+
+  it('offers Evaluate on a ready lease to anyone, and queues it only once the spend is confirmed', async () => {
+    me = {
+      actor: 'sam@example.com',
+      name: 'Sam Example',
+      admin: false,
+      side: 'us',
+    };
+    const root = await render();
+    buttonNamed(root, /^Evaluate$/).click();
+    await flush();
+    expect(text(dialog())).toContain('Evaluate PROJ-123 in slot-1?');
+    expect(text(dialog())).toContain('This may spend up to 3 AIU');
+    expect(api.callsOf('evaluateSlotLease')).toHaveLength(0);
+    buttonNamed(dialog(), /^Evaluate · up to 3 AIU$/).click();
+    await flush();
+    expect(api.callsOf('evaluateSlotLease').map((c) => c.args)).toEqual([
+      [READY.id],
+    ]);
+    expect(
+      document.querySelector('.cdk-overlay-container .ah-dialog')
+    ).toBeNull();
+    const evaluate = buttonNamed(root, /^Evaluate$/);
+    expect(evaluate.getAttribute('aria-disabled')).toBe('true');
+    expect(text(root)).toContain('An evaluation is in progress.');
+  });
+
+  it('says why Ahoy refused the evaluation and keeps the dialog open', async () => {
+    const refused = problems.find((p) => p.code === 'invalid_state')!;
+    api.on('evaluateSlotLease', () =>
+      Promise.resolve(
+        fail({
+          kind: 'problem',
+          status: 409,
+          code: 'invalid_state',
+          title: refused.title,
+          detail: "PROJ-123's plan has no acceptance criteria to evaluate",
+        })
+      )
+    );
+    api.on('getPhaseSettings', () =>
+      Promise.resolve(fail({ kind: 'network' }))
+    );
+    const root = await render();
+    buttonNamed(root, /^Evaluate$/).click();
+    await flush();
+    expect(text(dialog())).toContain(
+      'This spends AIU, up to the cap of one evaluation'
+    );
+    buttonNamed(dialog(), /^Evaluate$/).click();
+    await flush();
+    expect(text(dialog())).toContain("Ahoy can't evaluate PROJ-123 now");
+    expect(text(dialog())).toContain(
+      "PROJ-123's plan has no acceptance criteria to evaluate"
+    );
+  });
+
+  it('offers no Evaluate before the lease is ready', async () => {
+    current = { ...READY, state: 'deploying', readyAt: null, endsAt: null };
+    const root = await render();
+    expect(buttonNames(root)).not.toContain('Evaluate');
   });
 });

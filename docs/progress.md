@@ -58,12 +58,19 @@ agreed), is `ahoy-hosted`'s `docs/harness-review-2026-10-20.md`; the user kept M
   week on a one-off meeting, and Stop repeating.
   Besides its tests, it was opened in Chromium against a local `ahoy-hosted` API with fictional data at 1280px and 390px.
 
-- **On `feat/deploy-slots`** (not merged; needs `ahoy-hosted`'s PR #139 deployed first, its contract is vendored at
-  `bf3dc4f`): one Deploy menu in the voyage header replaces Deploy and Release to TEST (Any free slot, each slot with
-  its state, then TEST through Branch releases); a lease card under the header (queued, deploying, ready, failed; the
-  commits running; Open slot, Extend, Release); in Team settings › Environments, an environment's Deploy (none or a
-  slot) and the Slots block (workflow, inputs, lease, daily end). Unit and component tests only, with substitutes
-  (Node 22, private packages stubbed, no build); not opened in a browser and not run against an API.
+- **Deploy to a slot** (PR #100 with `ahoy-hosted`'s PR #139, merged): one Deploy menu in the voyage header (Any free
+  slot, each slot with its state, then TEST through Branch releases); a lease card under the header (queued,
+  deploying, ready, failed; the commits running; Open slot, Extend, Release); in Team settings › Environments, an
+  environment's Deploy (none or a slot) and the Slots block. Unit and component tests only, with substitutes (Node 22,
+  private packages stubbed, no build); not opened in a browser and not run against an API.
+- **On `feat/acceptance-evaluation`** (not merged; needs `ahoy-hosted`'s PR #140 deployed first, its contract is
+  vendored at `f19093d`): **Evaluate** on a ready lease's card, with a dialog that confirms the spend and shows the
+  Acceptance evaluation cap of Team settings › Phases; an Acceptance evaluation card under the lease card with the
+  newest evaluation (its verdict and why, the commits tested, each criterion's result, why and steps, the screenshots
+  and recording, what the browser reported), read again every 15 s while it runs. A reproduction's screenshots and
+  recording now show through the same `ah-evidence-gallery`. Unit and component tests only, with the same substitutes
+  (Node 22, private packages stubbed, no build): 234 files, 4,053 tests passed, with `check-boundaries`,
+  `tokens:check`, ESLint on the changed files and Prettier; not opened in a browser and not run against an API.
 
 ## Not checked yet
 
@@ -91,6 +98,7 @@ What each feature still needs beyond the tests above. Its pull request has the d
 | Voyage page tidy-up: header More menu, Jira link on the key, phase names, PR comments folded, delivery decision | Against a local API and a real Jira link from Settings; a screen reader on the More menu                                                                   |
 | Cancel and Start again, Deploy and Release to TEST, Assess comments, running indicator, artifacts list          | A browser or an API                                                                                                                                        |
 | Deploy menu to a slot or TEST, the lease card, Environments › Deploy and the Slots block                        | The repo's checks with `@acme-fedev` and a build; a browser; a local API; a real `slot-deploy` run on a slot; a screen reader                              |
+| Evaluate on the lease card, the Acceptance evaluation card, the shared evidence gallery                         | The repo's checks with `@acme-fedev` and a build; a browser; a local API; an evaluation that ran (a cluster Job); a screen reader                          |
 | Team settings › Pull request comments › Copilot review (comment or native); Assess comments counts Copilot's    | None of the repo's checks ran (no `@acme-fedev` registry in the cloud session); a browser; an API with ahoy-hosted's `copilotComment`                      |
 
 ## Proof
@@ -116,8 +124,10 @@ What each feature still needs beyond the tests above. Its pull request has the d
    config files `main` had removed as unread (now removed again). Pull `main` into the company copy before the next
    sync, and delete there what `main` deletes: `.prettierrc.json`, `eslint.config.mjs`, `.tool-versions` and
    `proxy.conf.mjs`.
-1. **Deploy to a slot** (`feat/deploy-slots` with `ahoy-hosted`'s PR #139): review and merge the API first, deploy it
-   with migration 0068, then the front end; then set up Slots in Team settings and deploy one story to a free slot.
+1. **Deploy to a slot, then evaluate in it.** Deploy `ahoy-hosted` with migration 0068 and this front end, set up Slots
+   in Team settings and deploy one story to a free slot. Then review and merge `ahoy-hosted`'s PR #140 and
+   `feat/acceptance-evaluation` (the API first, migration 0069), set the Acceptance evaluation cap in Team settings ›
+   Phases and, with the user's approval (it spends AIU), Evaluate one story in its ready slot.
 2. **The Product page's session cap** (`feat/conversation-cap-ceiling`, with `ahoy-hosted`'s branch of the same name):
    the Cap field takes up to the conversation's `budgetCapNanoAiu` (`AHOY_MAX_PHASE_BUDGET_AIU`); review and merge,
    the API first or together. Then the user tries the page against `npm run dev -- --simulate` and says whether the

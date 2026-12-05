@@ -1,6 +1,6 @@
 # Vendored copy of the Ahoy API contract. Do not edit it here: change ahoy-hosted, then run `npm run api:sync`.
 # Source: github.com/Danielimaalmeida/ahoy-hosted (openapi/ahoy-v1.yaml)
-# Commit: bf3dc4ff31edf3d147ce8fb3da6833622eb5ff52
+# Commit: f19093dbe49d2cbb95f2d7286b1626276553e3c1
 openapi: 3.1.0
 info:
   title: Ahoy control plane API
@@ -1487,6 +1487,96 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
+  /slot-leases/{leaseId}/evaluate:
+    parameters:
+      - $ref: '#/components/parameters/LeaseId'
+    post:
+      operationId: evaluateSlotLease
+      tags: [stories]
+      summary: Evaluate. Test the story's acceptance criteria in the slot of its ready lease, with a signed-in browser.
+      description: |
+        Queues an `acceptance` run (design §4 "Acceptance evaluation"): the `acceptance-tester` agent opens the slot's
+        environment as a defect reproduction does and hands in a result per acceptance criterion of the plan, with what
+        it did and saw. Capped at the `acceptance` phase's AIU cap; `confirmSpend` must be true (`400`). Anyone allowed
+        into Ahoy may evaluate. `409 invalid_state` when the lease is not `ready`, the story is cancelled, the slot's
+        environment was removed, the plan has no acceptance criteria (or more than 40, or ids that are not distinct
+        words), or the story already has an evaluation in progress. `503` when this server has no `acceptance` phase.
+        The lease ending (released, moved, deployed again or out of time) stops the evaluation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EvaluateRequest' }
+      responses:
+        '202':
+          description: The evaluation, queued.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoryEvaluation' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /stories/{key}/evaluations:
+    parameters:
+      - $ref: '#/components/parameters/StoryKey'
+    get:
+      operationId: getStoryEvaluations
+      tags: [stories]
+      summary: The story's acceptance evaluations, newest first (the last 20), with their results and evidence.
+      description: 'Anyone allowed into Ahoy. `404` for a story Ahoy does not have. 0 AIU.'
+      responses:
+        '200':
+          description: The evaluations.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoryEvaluations' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /stories/{key}/evaluation-evidence/{evidenceId}:
+    parameters:
+      - $ref: '#/components/parameters/StoryKey'
+      - name: evidenceId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getEvaluationEvidence
+      tags: [stories]
+      summary: The bytes of a screenshot or a recording one of the story's evaluations kept.
+      description: |
+        Anyone allowed into Ahoy, served as `getDefectEvidence` serves a reproduction's: the format recognised from
+        the bytes, `X-Content-Type-Options: nosniff`, a `sandbox` content security policy and the quoted sha256 as
+        ETag. `404` for a story without that evidence, and once it expired and was removed. 0 AIU.
+      parameters:
+        - name: If-None-Match
+          in: header
+          required: false
+          description: An ETag from an earlier response; a match answers 304 without a body.
+          schema: { type: string, maxLength: 200 }
+      responses:
+        '200':
+          description: The screenshot or the recording.
+          headers:
+            ETag:
+              description: The quoted sha256 of the bytes.
+              schema: { type: string }
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+            video/webm:
+              schema: { type: string, format: binary }
+        '304':
+          description: The evidence has not changed since the given ETag.
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
   /stories/{key}/branch-releases/all:
     parameters:
       - $ref: '#/components/parameters/StoryKey'
@@ -11618,6 +11708,138 @@ components:
           oneOf:
             - { type: 'null' }
             - $ref: '#/components/schemas/DefectReproduction'
+    EvaluateRequest:
+      type: object
+      additionalProperties: false
+      required: [confirmSpend]
+      properties:
+        confirmSpend: { type: boolean, const: true }
+    StoryEvaluations:
+      type: object
+      additionalProperties: false
+      required: [key, evaluations]
+      properties:
+        key: { type: string }
+        evaluations:
+          {
+            type: array,
+            maxItems: 20,
+            items: { $ref: '#/components/schemas/StoryEvaluation' },
+          }
+    StoryEvaluation:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          runId,
+          leaseId,
+          slotKey,
+          commits,
+          status,
+          startedBy,
+          startedByName,
+          startedAt,
+          endedAt,
+          nanoAiu,
+          criteria,
+          result,
+          evidence,
+        ]
+      properties:
+        runId: { type: string }
+        leaseId: { type: string, format: uuid }
+        slotKey: { type: string }
+        commits:
+          type: object
+          description: 'The commit the slot showed for each repository key when the lease was ready: what was tested.'
+          additionalProperties: { type: string }
+        status:
+          type: string
+          enum:
+            [
+              queued,
+              running,
+              succeeded,
+              failed,
+              budget_exceeded,
+              timed_out,
+              cancelled,
+              output_violation,
+              auth_failed,
+              lost,
+            ]
+        startedBy: { type: string }
+        startedByName: { type: [string, 'null'] }
+        startedAt: { type: string, format: date-time }
+        endedAt: { type: [string, 'null'], format: date-time }
+        nanoAiu: { type: integer, minimum: 0 }
+        criteria:
+          type: array
+          maxItems: 40
+          description: 'The criteria it tests, in plan order; `text` is null for one no longer in the plan.'
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, text]
+            properties:
+              id: { type: string }
+              text: { type: [string, 'null'] }
+        result:
+          description: |
+            The results once the run ended; null while it is queued or running. A run that ended without results it
+            handed in (it failed, timed out, was cancelled, could not sign in, the lease ended) is `inconclusive`,
+            never `failed`.
+          oneOf:
+            - { type: 'null' }
+            - $ref: '#/components/schemas/Acceptance'
+        evidence:
+          type: array
+          maxItems: 15
+          description: |
+            What the run kept for a person to look at, in the order it was made: the screenshots the agent took (the
+            last 12) and, when it tested the criteria, a recording of each of the first 3 tabs. Read the bytes at
+            `/stories/{key}/evaluation-evidence/{id}`.
+          items: { $ref: '#/components/schemas/ReproductionEvidence' }
+    Acceptance:
+      type: object
+      additionalProperties: false
+      required: [verdict, why, criteria, consoleErrors, failedRequests]
+      properties:
+        verdict:
+          type: string
+          enum: [passed, failed, not_testable, inconclusive]
+          description: 'failed when any criterion failed, else not_testable when any was, else passed.'
+        why: { type: string }
+        criteria:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, result, why, steps]
+            properties:
+              id: { type: string }
+              result: { type: string, enum: [passed, failed, not_testable] }
+              why: { type: string }
+              steps:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [action, saw]
+                  properties:
+                    action: { type: string }
+                    saw: { type: string }
+        consoleErrors: { type: array, items: { type: string } }
+        failedRequests:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [method, url, status]
+            properties:
+              method: { type: string }
+              url: { type: string }
+              status: { type: [integer, 'null'] }
     DefectReproduction:
       type: object
       additionalProperties: false
@@ -11691,11 +11913,11 @@ components:
       required: [id, kind, mediaType, sizeBytes, expiresAt]
       properties:
         id:
-          {
-            type: string,
-            format: uuid,
-            description: 'Read its bytes at `/defects/{key}/evidence/{id}`.',
-          }
+          type: string
+          format: uuid
+          description: |
+            Read its bytes at `/defects/{key}/evidence/{id}` (a reproduction's) or
+            `/stories/{key}/evaluation-evidence/{id}` (an evaluation's).
         kind: { type: string, enum: [screenshot, video] }
         mediaType: { type: string, enum: [image/png, image/jpeg, video/webm] }
         sizeBytes: { type: integer, minimum: 1 }

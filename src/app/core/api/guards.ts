@@ -31,6 +31,8 @@ import {
   type Check,
 } from './guard-kit';
 import {
+  ACCEPTANCE_VERDICTS,
+  CRITERION_RESULTS,
   DEFECT_TRIAGES,
   ENVIRONMENT_TEST_RESULTS,
   SIGN_IN_STEP_ACTIONS,
@@ -150,6 +152,10 @@ import {
   SLOT_LEASE_STATES,
   SLOT_STANDING_KINDS,
   type SlotLease,
+  type Acceptance,
+  type CriterionOutcome,
+  type StoryEvaluation,
+  type StoryEvaluations,
   type SlotLeaseRepository,
   type SlotSettings,
   type SlotSettingsPage,
@@ -2619,6 +2625,77 @@ const slotLease = shape<SlotLease>({
 
 /** A lease of a slot, as requesting, releasing or extending one answers it. */
 export const isSlotLease = guard<SlotLease>('SlotLease', slotLease);
+
+const acceptanceResult = shape<Acceptance>({
+  verdict: oneOf(ACCEPTANCE_VERDICTS),
+  why: text,
+  criteria: arrayOf(
+    shape<CriterionOutcome>({
+      id: nonEmptyText,
+      result: oneOf(CRITERION_RESULTS),
+      why: text,
+      steps: arrayOf(
+        shape<CriterionOutcome['steps'][number]>({ action: text, saw: text })
+      ),
+    })
+  ),
+  consoleErrors: arrayOf(text),
+  failedRequests: arrayOf(
+    shape<Acceptance['failedRequests'][number]>({
+      method: text,
+      url: text,
+      status: nullable(wholeNumber('an HTTP status', 0, 999)),
+    })
+  ),
+});
+
+/**
+ * An acceptance evaluation. As a reproduction's, its results are set once the run ended and never before; one that
+ * breaks that is refused, so the story never shows results for a run in progress or none for one that ended.
+ */
+const storyEvaluation: Check = (value, at) => {
+  const why = shape<StoryEvaluation>({
+    runId,
+    leaseId: uuid,
+    slotKey: nonEmptyText,
+    commits: recordOf(nonEmptyText),
+    status: oneOf(REPRODUCTION_STATUSES),
+    startedBy: actor,
+    startedByName: nullable(text),
+    startedAt: timestamp,
+    endedAt: nullable(timestamp),
+    nanoAiu,
+    criteria: arrayOf(
+      shape<StoryEvaluation['criteria'][number]>({
+        id: nonEmptyText,
+        text: nullable(text),
+      })
+    ),
+    result: nullable(acceptanceResult),
+    evidence: arrayOf(reproductionEvidence),
+  })(value, at);
+  if (why !== null || !isRecord(value)) return why;
+  const inProgress =
+    value['status'] === 'queued' || value['status'] === 'running';
+  return inProgress === (value['result'] === null)
+    ? null
+    : `${at}.result must be set exactly when the run has ended`;
+};
+
+/** An evaluation, as `evaluateSlotLease` answers it. */
+export const isStoryEvaluation = guard<StoryEvaluation>(
+  'StoryEvaluation',
+  storyEvaluation
+);
+
+/** A story's evaluations, as `getStoryEvaluations` answers them. */
+export const isStoryEvaluations = guard<StoryEvaluations>(
+  'StoryEvaluations',
+  shape<StoryEvaluations>({
+    key: nonEmptyText,
+    evaluations: arrayOf(storyEvaluation),
+  })
+);
 
 const slotStanding = shape<SlotStanding>({
   kind: oneOf(SLOT_STANDING_KINDS),

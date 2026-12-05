@@ -14,13 +14,16 @@ import { CLOCK } from '@ui/pipes/clock';
 import { Nowrap, Table } from '@ui/table/table';
 import { ToastService } from '@ui/toast/toast';
 import { commandErrorView } from '@core/commands/command-error';
+import { AcceptanceEvaluations } from '../context/acceptance-evaluations';
 import { SlotDeploys } from '../context/slot-deploys';
+import { VoyageDialogs } from '../dialogs/voyage-dialogs';
 
 /**
  * The story's slot lease as a card under the header (`ahoy-hosted` design §4 "Deploys"): where it is (queued,
  * deploying, ready or failed), the slot and its link, the run, the branches with the commit the slot runs, when it
- * ends, and **Extend** and **Release now**, offered only to who asked for the lease, the story's owner or an admin
- * (the API refuses anyone else). A failed lease says why and that the slot is free again. Shown while the story holds
+ * ends, **Evaluate** on a ready lease for anyone (it tests the acceptance criteria in the slot, confirmed since it
+ * spends AIU, one evaluation at a time), and **Extend** and **Release now**, offered only to who asked for the lease,
+ * the story's owner or an admin (the API refuses anyone else). A failed lease says why and that the slot is free again. Shown while the story holds
  * a slot, or its newest lease failed. 0 AIU.
  */
 @Component({
@@ -152,6 +155,24 @@ import { SlotDeploys } from '../context/slot-deploys';
                   rel="noopener"
                   >Open {{ v.lease.slotKey }}</a
                 >
+                <button
+                  type="button"
+                  ahButton
+                  [attr.aria-disabled]="
+                    pending() || evaluating() ? 'true' : null
+                  "
+                  [attr.aria-describedby]="
+                    evaluating() ? 'lease-evaluating' : null
+                  "
+                  (click)="evaluate(v.lease)"
+                >
+                  Evaluate
+                </button>
+                @if (evaluating()) {
+                  <span id="lease-evaluating" class="ah-hint"
+                    >An evaluation is in progress.</span
+                  >
+                }
                 @if (canChange()) {
                   <button
                     type="button"
@@ -194,12 +215,16 @@ import { SlotDeploys } from '../context/slot-deploys';
 })
 export class LeaseCard {
   private readonly deploys = inject(SlotDeploys);
+  private readonly evaluations = inject(AcceptanceEvaluations);
+  private readonly dialogs = inject(VoyageDialogs);
   private readonly toasts = inject(ToastService);
   private readonly clock = inject(CLOCK);
   private readonly lastError = signal<string | null>(null);
 
   protected readonly pending = this.deploys.pending;
   protected readonly canChange = this.deploys.canChange;
+  /** The story's newest evaluation is queued or running: Evaluate waits for it to end. */
+  protected readonly evaluating = this.evaluations.inProgress;
   protected readonly dispatchable = computed(
     () => this.deploys.targets()?.dispatchable === true
   );
@@ -231,6 +256,17 @@ export class LeaseCard {
         ? `${l.slotKey} extended.`
         : `${l.slotKey} is yours until ${clockTime(l.endsAt)}.`
     );
+  }
+
+  /** Evaluate: confirms the spend in a dialog, which queues the evaluation; the evaluation card shows how it goes. */
+  protected evaluate(lease: SlotLease): void {
+    if (this.pending() || this.evaluating()) return;
+    this.dialogs.evaluate({
+      evaluations: this.evaluations,
+      storyKey: lease.storyKey,
+      leaseId: lease.id,
+      slotKey: lease.slotKey,
+    });
   }
 
   protected async release(lease: SlotLease): Promise<void> {

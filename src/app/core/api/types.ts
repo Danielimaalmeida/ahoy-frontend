@@ -1415,6 +1415,34 @@ export type SlotTarget = StoryDeployTargets['slots'][number];
 /** Answer of `getStoryDeploys`: the story's leases, newest first. */
 export type StoryDeploys = Schemas['StoryDeploys'];
 
+/** Body of `evaluateSlotLease`: the spend confirmed. */
+export type EvaluateRequest = Schemas['EvaluateRequest'];
+
+/** One acceptance evaluation of a story in the slot of a lease: what it tested, its run and its results once it ended. */
+export type StoryEvaluation = Schemas['StoryEvaluation'];
+
+/** Answer of `getStoryEvaluations`: the story's last 20 evaluations, newest first. */
+export type StoryEvaluations = Schemas['StoryEvaluations'];
+
+/** What an evaluation found: a verdict, why, one result per criterion with its steps, and what the browser reported. */
+export type Acceptance = Schemas['Acceptance'];
+export type AcceptanceVerdict = Acceptance['verdict'];
+export const ACCEPTANCE_VERDICTS = listOf<AcceptanceVerdict>()([
+  'passed',
+  'failed',
+  'not_testable',
+  'inconclusive',
+]);
+
+/** One criterion's result. */
+export type CriterionOutcome = Acceptance['criteria'][number];
+export type CriterionResult = CriterionOutcome['result'];
+export const CRITERION_RESULTS = listOf<CriterionResult>()([
+  'passed',
+  'failed',
+  'not_testable',
+]);
+
 /**
  * Answer of `getBranchReleaseSettings`: each repository's branch release workflow and its inputs, and whether this
  * deployment's reconciler starts workflows at all.

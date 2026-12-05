@@ -1,0 +1,28 @@
+{
+  "runId": "acceptance-proj-123-03",
+  "leaseId": "5b0e9c2a-7d41-4f3e-9a6b-2c8d1e0f4a7b",
+  "slotKey": "slot-1",
+  "commits": {
+    "example-api": "3f2a9c1d0e7b4a5c6d7e8f9a0b1c2d3e4f5a6b7c",
+    "example-web": "9c1d0e7b4a5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e"
+  },
+  "status": "queued",
+  "startedBy": "alex",
+  "startedByName": "Alex Example",
+  "startedAt": "2026-12-05T10:35:00.000Z",
+  "endedAt": null,
+  "nanoAiu": 0,
+  "criteria": [
+    {
+      "id": "AC-1",
+      "text": "A signed-in person sees their saved filters on the orders page."
+    },
+    {
+      "id": "AC-2",
+      "text": "Saving a filter with an empty name shows a message under the name field."
+    },
+    { "id": "AC-3", "text": "The filters can be exported as a CSV file." }
+  ],
+  "result": null,
+  "evidence": []
+}

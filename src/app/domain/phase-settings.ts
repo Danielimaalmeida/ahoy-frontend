@@ -25,6 +25,7 @@ const PHASE_NAMES: Readonly<Record<string, string>> = {
   knowledge: 'Business-rule review',
   meeting_story: 'Story drafts',
   reproduce: 'Defect reproduction',
+  acceptance: 'Acceptance evaluation',
 };
 
 /** The fields as a sentence of the history names them. */
