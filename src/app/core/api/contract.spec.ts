@@ -42,6 +42,14 @@ import updateBranchReleaseRepository from '@testing/fixtures/updateBranchRelease
 import getStoryBranchReleases from '@testing/fixtures/getStoryBranchReleases.json';
 import requestAllBranchReleases from '@testing/fixtures/requestAllBranchReleases.json';
 import requestBranchRelease from '@testing/fixtures/requestBranchRelease.json';
+import getStoryDeployTargets from '@testing/fixtures/getStoryDeployTargets.json';
+import getStoryDeploys from '@testing/fixtures/getStoryDeploys.json';
+import requestDeploy from '@testing/fixtures/requestDeploy.json';
+import releaseSlotLease from '@testing/fixtures/releaseSlotLease.json';
+import extendSlotLease from '@testing/fixtures/extendSlotLease.json';
+import setEnvironmentDeploy from '@testing/fixtures/setEnvironmentDeploy.json';
+import getSlotSettings from '@testing/fixtures/getSlotSettings.json';
+import saveSlotSettings from '@testing/fixtures/saveSlotSettings.json';
 import updateDefectSettings from '@testing/fixtures/updateDefectSettings.json';
 import listDefects from '@testing/fixtures/listDefects.json';
 import ignoreDefect from '@testing/fixtures/ignoreDefect.json';
@@ -366,6 +374,14 @@ const CLIENT_OPERATIONS: readonly (readonly [string, unknown])[] = [
   ['getStoryBranchReleases', getStoryBranchReleases],
   ['requestBranchRelease', requestBranchRelease],
   ['requestAllBranchReleases', requestAllBranchReleases],
+  ['getStoryDeployTargets', getStoryDeployTargets],
+  ['getStoryDeploys', getStoryDeploys],
+  ['requestDeploy', requestDeploy],
+  ['releaseSlotLease', releaseSlotLease],
+  ['extendSlotLease', extendSlotLease],
+  ['setEnvironmentDeploy', setEnvironmentDeploy],
+  ['getSlotSettings', getSlotSettings],
+  ['saveSlotSettings', saveSlotSettings],
   ['updateDefectSettings', updateDefectSettings],
   ['listDefects', listDefects],
   ['ignoreDefect', ignoreDefect],
@@ -448,7 +464,7 @@ describe('the contract (openapi/ahoy-v1.yaml, through its JSON mirror)', () => {
     ];
     expect(members(inTheContract)).toEqual(members(expected));
     expect(CLIENT_OPERATIONS.length + NO_CONTENT_OPERATIONS.length + 4).toBe(
-      183
+      191
     );
   });
 
@@ -587,6 +603,7 @@ describe('each fixture is a valid successful answer of its operation', () => {
       'assessComments',
       'requestBranchRelease',
       'requestAllBranchReleases',
+      'requestDeploy',
       'reproduceDefect',
       'testEnvironment',
       'requestRefinement',

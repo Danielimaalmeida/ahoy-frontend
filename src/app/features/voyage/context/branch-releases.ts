@@ -27,7 +27,7 @@ export type ReleasableTarget = BranchReleaseTarget & {
   readonly workflow: NonNullable<BranchReleaseTarget['workflow']>;
 };
 
-/** What "Release to TEST" would do: one release per repository with a workflow, and the repositories left out. */
+/** What Deploy › TEST would do: one release per repository with a workflow, and the repositories left out. */
 export interface AllReleases {
   /** The first package of each repository with a workflow, in plan order: a repository's packages share its branch. */
   readonly releasable: readonly ReleasableTarget[];
@@ -47,7 +47,7 @@ export interface PackageRelease {
  * releases so far. Read when the voyage opens, when its version moves and when a `branch_release.*` event arrives (the
  * reconciler's start or refusal, or someone else's request, none of which moves the version); while a release is
  * queued, also read every few seconds for a minute, in case the event stream is down. A failed read keeps what was
- * read before. Provided by the voyage's shell, so the header's Release to TEST and the Work packages tab share one
+ * read before. Provided by the voyage's shell, so the header's Deploy menu and the Work packages tab share one
  * read. 0 AIU.
  */
 @Injectable()

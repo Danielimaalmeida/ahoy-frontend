@@ -38,6 +38,11 @@ export type FakeApiOps = Pick<
   | 'getStoryBranchReleases'
   | 'requestBranchRelease'
   | 'requestAllBranchReleases'
+  | 'getStoryDeployTargets'
+  | 'getStoryDeploys'
+  | 'requestDeploy'
+  | 'releaseSlotLease'
+  | 'extendSlotLease'
   | 'getJiraSettings'
   | 'listDefects'
   | 'ignoreDefect'
@@ -266,6 +271,31 @@ export class FakeApi implements FakeApiOps {
   ) => {
     this.calls.push({ op: 'requestAllBranchReleases', args: [key, body] });
     return this.handlers.requestAllBranchReleases?.(key, body) ?? unreachable();
+  };
+
+  getStoryDeployTargets: FakeApiOps['getStoryDeployTargets'] = (key) => {
+    this.calls.push({ op: 'getStoryDeployTargets', args: [key] });
+    return this.handlers.getStoryDeployTargets?.(key) ?? unreachable();
+  };
+
+  getStoryDeploys: FakeApiOps['getStoryDeploys'] = (key) => {
+    this.calls.push({ op: 'getStoryDeploys', args: [key] });
+    return this.handlers.getStoryDeploys?.(key) ?? unreachable();
+  };
+
+  requestDeploy: FakeApiOps['requestDeploy'] = (key, body) => {
+    this.calls.push({ op: 'requestDeploy', args: [key, body] });
+    return this.handlers.requestDeploy?.(key, body) ?? unreachable();
+  };
+
+  releaseSlotLease: FakeApiOps['releaseSlotLease'] = (leaseId) => {
+    this.calls.push({ op: 'releaseSlotLease', args: [leaseId] });
+    return this.handlers.releaseSlotLease?.(leaseId) ?? unreachable();
+  };
+
+  extendSlotLease: FakeApiOps['extendSlotLease'] = (leaseId) => {
+    this.calls.push({ op: 'extendSlotLease', args: [leaseId] });
+    return this.handlers.extendSlotLease?.(leaseId) ?? unreachable();
   };
 
   getJiraSettings: FakeApiOps['getJiraSettings'] = () => {

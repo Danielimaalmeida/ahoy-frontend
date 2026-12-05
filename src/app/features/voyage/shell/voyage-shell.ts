@@ -35,6 +35,8 @@ import { PrCommentsPanel } from '../header/pr-comments-panel';
 import { UnderWayStrip } from '../header/under-way-strip';
 import { VoyageHeader } from '../header/voyage-header';
 import { BranchReleases } from '../context/branch-releases';
+import { SlotDeploys } from '../context/slot-deploys';
+import { LeaseCard } from '../header/lease-card';
 import { DeliveryDecision } from '../tabs/plan/delivery-decision';
 
 /** What {@link runningTitle} puts before the page's title. */
@@ -53,7 +55,8 @@ export function runningTitle(title: string, runningKey: string | null): string {
 }
 
 /**
- * The voyage page at `/voyages/:key` (plan, lane 4A): breadcrumb, header, the CI wait banner while Ahoy waits for a
+ * The voyage page at `/voyages/:key` (plan, lane 4A): breadcrumb, header, the story's slot lease while it holds one or
+ * its last deploy failed, the CI wait banner while Ahoy waits for a
  * pull request's checks, the Anchored banner when halted, the delivery decision while the delivery gate is open, the
  * Knowledge panel when done or halted, the Pull request comments panel at the delivery gate or done, the section tabs
  * (one URL each, with the counts) and the outlet the tabs render in. While the voyage runs, the Under way strip follows
@@ -68,6 +71,7 @@ export function runningTitle(title: string, runningKey: string | null): string {
     CiWaitBanner,
     DeliveryDecision,
     KnowledgePanel,
+    LeaseCard,
     PrCommentsPanel,
     Banner,
     Button,
@@ -80,7 +84,7 @@ export function runningTitle(title: string, runningKey: string | null): string {
     UnderWayStrip,
     VoyageHeader,
   ],
-  providers: [VoyageContext, BranchReleases],
+  providers: [VoyageContext, BranchReleases, SlotDeploys],
   styleUrl: './voyage-shell.scss',
   template: `
     <div class="voyage">
@@ -91,6 +95,7 @@ export function runningTitle(title: string, runningKey: string | null): string {
       @switch (context.status()) {
         @case ('ready') {
           <ah-voyage-header />
+          <ah-lease-card />
           <ah-under-way-strip />
           <ah-ci-wait-banner />
           <ah-anchored-banner />

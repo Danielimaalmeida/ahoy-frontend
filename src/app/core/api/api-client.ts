@@ -60,6 +60,11 @@ import {
   isBranchReleaseRepository,
   isBranchReleaseSettingsPage,
   isStoryBranchReleases,
+  isSlotLease,
+  isSlotSettings,
+  isSlotSettingsPage,
+  isStoryDeployTargets,
+  isStoryDeploys,
   isDefect,
   isEnvironment,
   isEnvironmentsPage,
@@ -115,6 +120,14 @@ import {
   isConversationList,
 } from './guards';
 import type {
+  DeployRequest,
+  EnvironmentDeployRequest,
+  SlotLease,
+  SlotSettings,
+  SlotSettingsPage,
+  SlotSettingsRequest,
+  StoryDeployTargets,
+  StoryDeploys,
   AddMeetingTopicRequest,
   AgentDiagnosisList,
   AgentDiagnosisRequest,
@@ -922,6 +935,60 @@ export class ApiClient {
       `/stories/${segment(key)}/branch-releases/all`,
       body,
       isBranchReleaseBatch
+    );
+  }
+
+  /** The Deploy menu's slots, each with how it stands for the story, Any free slot and the story's lease. 0 AIU. */
+  getStoryDeployTargets(key: string): Promise<ApiResult<StoryDeployTargets>> {
+    return this.get(
+      'getStoryDeployTargets',
+      `/stories/${segment(key)}/deploy-targets`,
+      isStoryDeployTargets
+    );
+  }
+
+  /** The story's slot leases, newest first. 0 AIU. */
+  getStoryDeploys(key: string): Promise<ApiResult<StoryDeploys>> {
+    return this.get(
+      'getStoryDeploys',
+      `/stories/${segment(key)}/deploys`,
+      isStoryDeploys
+    );
+  }
+
+  /**
+   * Leases a slot to the story (one named, or `any`) and deploys its pull request branches into it, confirmed by the
+   * person. 0 AIU. The answer (202) is the lease, queued for the reconciler.
+   */
+  requestDeploy(
+    key: string,
+    body: DeployRequest
+  ): Promise<ApiResult<SlotLease>> {
+    return this.post(
+      'requestDeploy',
+      `/stories/${segment(key)}/deploys`,
+      body,
+      isSlotLease
+    );
+  }
+
+  /** Release now: ends a lease that holds a slot; the slot is free at once. The answer is the lease. */
+  releaseSlotLease(leaseId: string): Promise<ApiResult<SlotLease>> {
+    return this.post(
+      'releaseSlotLease',
+      `/slot-leases/${segment(leaseId)}/release`,
+      null,
+      isSlotLease
+    );
+  }
+
+  /** Extend: adds one lease length to a ready lease, never past the slots' daily end. The answer is the lease. */
+  extendSlotLease(leaseId: string): Promise<ApiResult<SlotLease>> {
+    return this.post(
+      'extendSlotLease',
+      `/slot-leases/${segment(leaseId)}/extend`,
+      null,
+      isSlotLease
     );
   }
 
@@ -2579,6 +2646,41 @@ export class ApiClient {
         null,
         { observe: 'response', timeout: REQUEST_TIMEOUT_MS }
       )
+    );
+  }
+
+  /** Changes how an environment receives a deploy: not at all, or as a slot with its key and check URLs (admins only). */
+  setEnvironmentDeploy(
+    environmentId: string,
+    body: EnvironmentDeployRequest
+  ): Promise<ApiResult<Environment>> {
+    return this.send(
+      'setEnvironmentDeploy',
+      isEnvironment,
+      this.http.put<unknown>(
+        this.url(`/settings/environments/${segment(environmentId)}/deploy`),
+        body,
+        { observe: 'response', timeout: REQUEST_TIMEOUT_MS }
+      )
+    );
+  }
+
+  /** The Slots block, its defaults, whether this deployment starts workflows, and the leases that hold a slot. */
+  getSlotSettings(): Promise<ApiResult<SlotSettingsPage>> {
+    return this.get('getSlotSettings', '/settings/slots', isSlotSettingsPage);
+  }
+
+  /** Saves the Slots block (admins only), with the version read; a change applies to the next lease. */
+  saveSlotSettings(
+    body: SlotSettingsRequest
+  ): Promise<ApiResult<SlotSettings>> {
+    return this.send(
+      'saveSlotSettings',
+      isSlotSettings,
+      this.http.put<unknown>(this.url('/settings/slots'), body, {
+        observe: 'response',
+        timeout: REQUEST_TIMEOUT_MS,
+      })
     );
   }
 

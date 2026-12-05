@@ -1352,6 +1352,69 @@ export const SIGN_IN_STEP_ACTIONS = listOf<SignInStep['action']>()([
 /** How an environment signs in, as a request names it; the password only when it is set or replaced. */
 export type SignInRequest = Schemas['SignInRequest'];
 
+/** How an environment receives a deploy: not at all, or as a slot leased to one story at a time (`deploy`). */
+export type EnvironmentDeploy = Environment['deploy'];
+
+/** The deploy kinds an environment can have. */
+export type EnvironmentDeployKind = EnvironmentDeploy['kind'];
+export const ENVIRONMENT_DEPLOY_KINDS = listOf<EnvironmentDeployKind>()([
+  'none',
+  'slot',
+]);
+
+/** Body of `setEnvironmentDeploy`: the kind, with the slot key and check URLs of a slot, and the version read. */
+export type EnvironmentDeployRequest = Schemas['EnvironmentDeployRequest'];
+
+/** When the slots switch off each day, in an IANA time zone. */
+export type DailyEnd = Schemas['DailyEnd'];
+
+/** The Slots block: the deploy workflow every slot shares, its inputs, the lease length and the daily end. */
+export type SlotSettings = Schemas['SlotSettings'];
+
+/** Body of `saveSlotSettings`; `version` is left out only for the first save. */
+export type SlotSettingsRequest = Schemas['SlotSettingsRequest'];
+
+/** Answer of `getSlotSettings`: the Slots block, its defaults, and the leases that hold a slot now. */
+export type SlotSettingsPage = Schemas['SlotSettingsPage'];
+
+/** A lease of a slot to a story: what it deploys, where it is, and when it ends. */
+export type SlotLease = Schemas['SlotLease'];
+
+/** Where a lease is: `queued`, `deploying` and `ready` hold the slot; `failed` and `released` have ended. */
+export type SlotLeaseState = SlotLease['state'];
+export const SLOT_LEASE_STATES = listOf<SlotLeaseState>()([
+  'queued',
+  'deploying',
+  'ready',
+  'failed',
+  'released',
+]);
+
+/** One repository a lease deploys: its key in the versions input, its branch and the commits asked for and found. */
+export type SlotLeaseRepository = SlotLease['repositories'][number];
+
+/** Body of `requestDeploy`: a slot environment's id or `any`, and `confirm: true`. */
+export type DeployRequest = Schemas['DeployRequest'];
+
+/** How a slot stands for a story: free, the story's own, another story's, or unusable (a check URL is missing). */
+export type SlotStanding = Schemas['SlotStanding'];
+export type SlotStandingKind = SlotStanding['kind'];
+export const SLOT_STANDING_KINDS = listOf<SlotStandingKind>()([
+  'free',
+  'this_story',
+  'other_story',
+  'unusable',
+]);
+
+/** Answer of `getStoryDeployTargets`: the Deploy menu's slots, Any free slot, and the story's own lease. */
+export type StoryDeployTargets = Schemas['StoryDeployTargets'];
+
+/** One slot of the Deploy menu. */
+export type SlotTarget = StoryDeployTargets['slots'][number];
+
+/** Answer of `getStoryDeploys`: the story's leases, newest first. */
+export type StoryDeploys = Schemas['StoryDeploys'];
+
 /**
  * Answer of `getBranchReleaseSettings`: each repository's branch release workflow and its inputs, and whether this
  * deployment's reconciler starts workflows at all.

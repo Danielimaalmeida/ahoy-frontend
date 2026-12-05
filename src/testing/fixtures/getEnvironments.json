@@ -31,6 +31,9 @@
       },
       "writes": false,
       "versionUrl": null,
+      "deploy": {
+        "kind": "none"
+      },
       "lastTest": {
         "result": "signed_in",
         "detail": null,
@@ -56,6 +59,9 @@
       },
       "writes": false,
       "versionUrl": null,
+      "deploy": {
+        "kind": "none"
+      },
       "lastTest": null,
       "version": 1,
       "updatedBy": "alex",

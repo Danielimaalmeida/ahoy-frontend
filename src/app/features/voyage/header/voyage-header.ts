@@ -18,7 +18,7 @@ import { JiraLinks } from '@core/stores/jira-links';
 import { currentRunView } from '../context/crew';
 import { VoyageContext } from '../context/voyage-context';
 import { VoyageDialogs } from '../dialogs/voyage-dialogs';
-import { DeployAllButton } from './deploy-all-button';
+import { DeployMenu } from './deploy-menu';
 import { pullRequestLabel } from '../context/pull-requests';
 import {
   canRefreshDesign,
@@ -32,8 +32,8 @@ import {
 /**
  * The voyage header (wireframes `PlanReview` and `Halted`): the key (a link to the issue in Jira when a Jira is known),
  * status badge with the API words (`awaiting_decision · plan_accepted`, `halted · run_failed`), title, and only two
- * actions in view: the primary action for the status and Release to TEST (while a repository has an open pull request
- * and a release workflow). The rest is under More: Budget, Models, Back to intake (in planning and plan review),
+ * actions in view: the primary action for the status and Deploy (while a repository has an open pull request or the
+ * story holds a slot), the menu of every environment its branches can go to. The rest is under More: Budget, Models, Back to intake (in planning and plan review),
  * Refresh design (with a design read, halted in implementation or review or at the delivery gate, or halted in design
  * after a refresh), then Stop and Cancel voyage apart at the end (`menuItems`); when only one of them applies it is a
  * button of its own. Then the phase stepper and the meta line (owner, budget, current run, revision round, the pull
@@ -48,7 +48,7 @@ import {
   imports: [
     BudgetMeter,
     Button,
-    DeployAllButton,
+    DeployMenu,
     PhaseStepper,
     RouterLink,
     Source,
@@ -159,7 +159,7 @@ import {
                   </button>
                 }
               }
-              <ah-deploy-all-button />
+              <ah-deploy-menu />
               @if (v.menu.length === 1) {
                 @for (item of v.menu; track item.id) {
                   <button

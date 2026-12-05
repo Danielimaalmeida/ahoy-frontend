@@ -7,6 +7,7 @@ import type {
   ModelPlan,
   ModelSlot,
   Refinement,
+  SlotLease,
   Story,
 } from '@core/api/types';
 import { DialogService } from '@ui/dialog/dialog';
@@ -51,6 +52,10 @@ import {
   type PackageDecisionDialogData,
 } from './package-decision-dialog';
 import { RaiseRevisionCeilingDialog } from './raise-revision-ceiling-dialog';
+import {
+  SlotDeployDialog,
+  type SlotDeployDialogData,
+} from './slot-deploy-dialog';
 import { RefreshDesignDialog } from './refresh-design-dialog';
 import { RefreshIntakeDialog } from './refresh-intake-dialog';
 import { RestartVoyageDialog } from './restart-voyage-dialog';
@@ -172,6 +177,16 @@ export class VoyageDialogs {
       BranchReleaseAllDialogData,
       BranchReleaseAllDialog
     >(BranchReleaseAllDialog, { data, width: '560px' });
+  }
+
+  /** "Deploy PROJ-123 to slot-1?" */
+  slotDeploy(
+    data: SlotDeployDialogData
+  ): DialogRef<SlotLease, SlotDeployDialog> {
+    return this.dialogs.open<SlotLease, SlotDeployDialogData, SlotDeployDialog>(
+      SlotDeployDialog,
+      { data, width: '560px' }
+    );
   }
 
   /** "Change the budget" */

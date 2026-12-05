@@ -145,7 +145,18 @@ import {
   type DefectSettingsPage,
   type DefectReproduction,
   type Environment,
+  type EnvironmentDeploy,
   type EnvironmentsPage,
+  SLOT_LEASE_STATES,
+  SLOT_STANDING_KINDS,
+  type SlotLease,
+  type SlotLeaseRepository,
+  type SlotSettings,
+  type SlotSettingsPage,
+  type SlotStanding,
+  type SlotTarget,
+  type StoryDeployTargets,
+  type StoryDeploys,
   type SignInStep,
   type EnvironmentTest,
   type Reproduction,
@@ -2507,6 +2518,22 @@ const environmentSignIn: Check = (value, at) => {
   })(value, at);
 };
 
+type SlotDeploy = Extract<EnvironmentDeploy, { readonly kind: 'slot' }>;
+
+/** How an environment receives a deploy: `none`, or a slot with its key and check URLs. */
+const environmentDeploy: Check = (value, at) => {
+  if (!isRecord(value))
+    return `${at} must be an object (got ${describe(value)})`;
+  if (value['kind'] === 'none') return null;
+  if (value['kind'] !== 'slot')
+    return `${at}.kind must be one of none, slot (got ${describe(value['kind'])})`;
+  return shape<SlotDeploy>({
+    kind: text,
+    slotKey: nonEmptyText,
+    checkUrls: recordOf(nonEmptyText),
+  })(value, at);
+};
+
 const environmentFields = {
   id: uuid,
   name: nonEmptyText,
@@ -2515,6 +2542,7 @@ const environmentFields = {
   signIn: environmentSignIn,
   writes: flag,
   versionUrl: nullable(text),
+  deploy: environmentDeploy,
   lastTest: nullable(
     shape<EnvironmentTest>({
       result: oneOf(ENVIRONMENT_TEST_RESULTS),
@@ -2556,6 +2584,120 @@ export const isEnvironmentsPage = guard<EnvironmentsPage>(
 
 /** A workflow's inputs: a map of text values by name. */
 const releaseInputs = recordOf(text);
+
+const slotLeaseRepository = shape<SlotLeaseRepository>({
+  key: nonEmptyText,
+  repo: nonEmptyText,
+  branch: nonEmptyText,
+  commitAsked: nullable(nonEmptyText),
+  commitFound: nullable(nonEmptyText),
+});
+
+const slotLease = shape<SlotLease>({
+  id: uuid,
+  storyKey: nonEmptyText,
+  environmentId: nullable(uuid),
+  slotKey: nonEmptyText,
+  baseUrl: nonEmptyText,
+  state: oneOf(SLOT_LEASE_STATES),
+  repositories: arrayOf(slotLeaseRepository),
+  workflowRepository: nonEmptyText,
+  workflow: nonEmptyText,
+  runUrl: nullable(text),
+  lastCheck: nullable(text),
+  error: nullable(text),
+  requestedBy: actor,
+  requestedByName: nullable(text),
+  requestedAt: timestamp,
+  dispatchedAt: nullable(timestamp),
+  readyAt: nullable(timestamp),
+  endsAt: nullable(timestamp),
+  deployDeadline: nullable(timestamp),
+  endedAt: nullable(timestamp),
+  endedBy: nullable(actor),
+});
+
+/** A lease of a slot, as requesting, releasing or extending one answers it. */
+export const isSlotLease = guard<SlotLease>('SlotLease', slotLease);
+
+const slotStanding = shape<SlotStanding>({
+  kind: oneOf(SLOT_STANDING_KINDS),
+  leaseId: nullable(uuid),
+  storyKey: nullable(nonEmptyText),
+  state: nullable(oneOf(SLOT_LEASE_STATES)),
+  endsAt: nullable(timestamp),
+  reason: nullable(text),
+});
+
+/** The Deploy menu's slots, as `getStoryDeployTargets` answers them. */
+export const isStoryDeployTargets = guard<StoryDeployTargets>(
+  'StoryDeployTargets',
+  shape<StoryDeployTargets>({
+    key: nonEmptyText,
+    dispatchable: flag,
+    slots: arrayOf(
+      shape<SlotTarget>({
+        environmentId: uuid,
+        name: nonEmptyText,
+        slotKey: nonEmptyText,
+        baseUrl: nonEmptyText,
+        standing: slotStanding,
+      })
+    ),
+    unavailable: nullable(text),
+    anyFree: nullable(uuid),
+    anyFreeReason: nullable(text),
+    current: nullable(slotLease),
+  })
+);
+
+/** A story's leases, as `getStoryDeploys` answers them. */
+export const isStoryDeploys = guard<StoryDeploys>(
+  'StoryDeploys',
+  shape<StoryDeploys>({
+    key: nonEmptyText,
+    dispatchable: flag,
+    leases: arrayOf(slotLease),
+  })
+);
+
+const slotSettings = shape<SlotSettings>({
+  repository: nonEmptyText,
+  workflow: nonEmptyText,
+  ref: nonEmptyText,
+  inputs: releaseInputs,
+  repositoryKeys: recordOf(nonEmptyText),
+  leaseMinutes: wholeNumber('a number of minutes', 1),
+  deployTimeoutMinutes: wholeNumber('a number of minutes', 1),
+  dailyEnd: nullable(
+    shape<NonNullable<SlotSettings['dailyEnd']>>({
+      time: nonEmptyText,
+      zone: nonEmptyText,
+    })
+  ),
+  version: wholeNumber('a version', 1),
+  updatedBy: actor,
+  updatedAt: timestamp,
+});
+
+/** The Slots block, as saving it answers it. */
+export const isSlotSettings = guard<SlotSettings>('SlotSettings', slotSettings);
+
+/** The Slots block's page, as `getSlotSettings` answers it. */
+export const isSlotSettingsPage = guard<SlotSettingsPage>(
+  'SlotSettingsPage',
+  shape<SlotSettingsPage>({
+    canEdit: flag,
+    dispatchable: flag,
+    settings: nullable(slotSettings),
+    defaults: shape<SlotSettingsPage['defaults']>({
+      inputs: releaseInputs,
+      leaseMinutes: wholeNumber('a number of minutes', 1),
+      deployTimeoutMinutes: wholeNumber('a number of minutes', 1),
+    }),
+    holding: arrayOf(slotLease),
+  })
+);
 
 const branchReleaseRepository = shape<BranchReleaseRepository>({
   id: uuid,

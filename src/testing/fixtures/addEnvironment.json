@@ -22,6 +22,9 @@
   },
   "writes": false,
   "versionUrl": null,
+  "deploy": {
+    "kind": "none"
+  },
   "lastTest": null,
   "version": 1,
   "updatedBy": "alex",
