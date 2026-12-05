@@ -13,18 +13,21 @@ import { CLOCK } from '@ui/pipes/clock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AcceptanceEvaluations } from '../context/acceptance-evaluations';
 import { VoyageContext } from '../context/voyage-context';
-import { criterionTagClass, EvaluationCard } from './evaluation-card';
+import { EvaluationCard } from './evaluation-card';
+import { resultTagClass } from './evaluation-details';
 
 const ENDED = getStoryEvaluations.evaluations[0] as StoryEvaluation;
 const INCONCLUSIVE = getStoryEvaluations.evaluations[1] as StoryEvaluation;
 const QUEUED = evaluateSlotLease as StoryEvaluation;
 
-describe('criterionTagClass', () => {
-  it('accents a failed criterion and outlines one without a clear answer', () => {
-    expect(criterionTagClass('failed')).toBe('ah-tag ah-tag--accent');
-    expect(criterionTagClass('passed')).toBe('ah-tag');
-    expect(criterionTagClass('not_testable')).toBe('ah-tag ah-tag--outline');
-    expect(criterionTagClass(null)).toBe('ah-tag ah-tag--outline');
+describe('resultTagClass', () => {
+  it('accents a failure and outlines a result without a clear answer', () => {
+    expect(resultTagClass('failed')).toBe('ah-tag ah-tag--accent');
+    expect(resultTagClass('passed')).toBe('ah-tag');
+    expect(resultTagClass('not_testable')).toBe('ah-tag ah-tag--outline');
+    expect(resultTagClass(null)).toBe('ah-tag ah-tag--outline');
+    expect(resultTagClass('inconclusive')).toBe('ah-tag ah-tag--outline');
+    expect(resultTagClass('busy')).toBe('ah-tag ah-tag--outline');
   });
 });
 
@@ -96,11 +99,11 @@ describe('EvaluationCard', () => {
   it('shows the newest evaluation: its verdict and why, the commits it tested and each criterion with its result', async () => {
     const root = await render();
     expect(text(root.querySelector('h2'))).toBe('Acceptance evaluation');
-    expect(text(root.querySelector('.ah-badge'))).toBe('Failed');
+    expect(text(root.querySelector('ah-panel-head .ah-tag'))).toBe('Failed');
     expect(text(root.querySelector('.evaluation__why'))).toBe(
       'In slot-1: AC-2 failed: the filter was saved without a name. · 1 passed, 1 failed, 1 not testable'
     );
-    expect(text(root.querySelector('.evaluation__commits'))).toContain(
+    expect(text(root.querySelector('.evaluation__facts'))).toContain(
       'example-api 3f2a9c1, example-web 9c1d0e7'
     );
     const criteria = [
@@ -114,7 +117,7 @@ describe('EvaluationCard', () => {
     expect(text(root)).toContain(
       'No message was shown and a filter without a name appeared in the list.'
     );
-    const steps = root.querySelectorAll('details');
+    const steps = root.querySelectorAll('.evaluation__criteria details');
     expect(steps).toHaveLength(2);
     expect(text(steps[1]?.querySelector('summary'))).toBe('Steps (2) for AC-2');
     expect(text(steps[1])).toContain('Saw: A third filter with no name');
@@ -134,7 +137,9 @@ describe('EvaluationCard', () => {
   it('says an evaluation in progress is under way, with no results yet', async () => {
     evaluations = [QUEUED, ENDED];
     const root = await render();
-    expect(text(root.querySelector('.ah-badge'))).toBe('Evaluating…');
+    expect(text(root.querySelector('ah-panel-head .ah-tag'))).toBe(
+      'Evaluating…'
+    );
     expect(text(root.querySelector('[role="status"]'))).toContain(
       'Ahoy is trying each acceptance criterion in slot-1.'
     );
@@ -147,7 +152,9 @@ describe('EvaluationCard', () => {
   it('says an evaluation stopped with the lease is inconclusive, and that it kept nothing', async () => {
     evaluations = [INCONCLUSIVE];
     const root = await render();
-    expect(text(root.querySelector('.ah-badge'))).toBe('Inconclusive');
+    expect(text(root.querySelector('ah-panel-head .ah-tag'))).toBe(
+      'Inconclusive'
+    );
     expect(text(root.querySelector('.evaluation__why'))).toBe(
       'In slot-2: The lease on slot-2 ended: it was released.'
     );
@@ -157,6 +164,32 @@ describe('EvaluationCard', () => {
     expect(text(root)).toContain(
       'No screenshot or recording is kept for this evaluation.'
     );
+  });
+
+  it('lists the earlier evaluations and shows one in full, reading its evidence, only once it is opened', async () => {
+    evaluations = [QUEUED, ENDED];
+    const root = await render();
+    const earlier = [
+      ...root.querySelectorAll('[aria-label="Earlier evaluations"] > li'),
+    ];
+    expect(earlier).toHaveLength(1);
+    expect(text(earlier[0]!.querySelector('summary'))).toMatch(
+      /^Failed In slot-1 · .+ · asked by Alex Example$/
+    );
+    expect(earlier[0]!.querySelector('ah-evaluation-details')).toBeNull();
+    expect(api.callsOf('getEvaluationEvidence')).toHaveLength(0);
+
+    const details = earlier[0]!.querySelector('details')!;
+    details.open = true;
+    details.dispatchEvent(new Event('toggle'));
+    for (let i = 0; i < 4; i++) {
+      await settle();
+      await fixture.whenStable();
+    }
+    expect(earlier[0]!.querySelector('ah-evaluation-details')).not.toBeNull();
+    expect(
+      api.callsOf('getEvaluationEvidence').map((c) => c.args)
+    ).toContainEqual(['PROJ-123', ENDED.evidence[0]!.id]);
   });
 
   it('shows nothing while the story has no evaluation', async () => {

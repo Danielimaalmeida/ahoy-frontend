@@ -2412,9 +2412,20 @@ const reproductionEvidence: Check = (value, at) => {
 };
 
 /**
- * A defect's latest reproduction. The contract says the verdict is set once the run ended and never before; one that
- * breaks that is refused, so the tab never shows a verdict for a run in progress or none for one that ended.
+ * A browser run's results (a reproduction's verdict, an evaluation's results) are set once the run ended and never
+ * before; an answer that breaks that is refused, so a page never shows results for a run in progress or none for one
+ * that ended.
  */
+function resultOnlyOnceEnded(value: unknown, at: string): string | null {
+  if (!isRecord(value)) return null;
+  const inProgress =
+    value['status'] === 'queued' || value['status'] === 'running';
+  return inProgress === (value['result'] === null)
+    ? null
+    : `${at}.result must be set exactly when the run has ended`;
+}
+
+/** A defect's latest reproduction: its verdict set exactly once the run ended ({@link resultOnlyOnceEnded}). */
 const defectReproduction: Check = (value, at) => {
   const why = shape<DefectReproduction>({
     runId,
@@ -2429,12 +2440,7 @@ const defectReproduction: Check = (value, at) => {
     result: nullable(reproductionResult),
     evidence: arrayOf(reproductionEvidence),
   })(value, at);
-  if (why !== null || !isRecord(value)) return why;
-  const inProgress =
-    value['status'] === 'queued' || value['status'] === 'running';
-  return inProgress === (value['result'] === null)
-    ? null
-    : `${at}.result must be set exactly when the run has ended`;
+  return why ?? resultOnlyOnceEnded(value, at);
 };
 
 const defect = shape<Defect>({
@@ -2649,10 +2655,7 @@ const acceptanceResult = shape<Acceptance>({
   ),
 });
 
-/**
- * An acceptance evaluation. As a reproduction's, its results are set once the run ended and never before; one that
- * breaks that is refused, so the story never shows results for a run in progress or none for one that ended.
- */
+/** An acceptance evaluation: its results set exactly once the run ended ({@link resultOnlyOnceEnded}). */
 const storyEvaluation: Check = (value, at) => {
   const why = shape<StoryEvaluation>({
     runId,
@@ -2674,12 +2677,7 @@ const storyEvaluation: Check = (value, at) => {
     result: nullable(acceptanceResult),
     evidence: arrayOf(reproductionEvidence),
   })(value, at);
-  if (why !== null || !isRecord(value)) return why;
-  const inProgress =
-    value['status'] === 'queued' || value['status'] === 'running';
-  return inProgress === (value['result'] === null)
-    ? null
-    : `${at}.result must be set exactly when the run has ended`;
+  return why ?? resultOnlyOnceEnded(value, at);
 };
 
 /** An evaluation, as `evaluateSlotLease` answers it. */

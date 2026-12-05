@@ -4,11 +4,11 @@ import { evidenceRead } from '@core/api/evidence-read';
 import type { DefectReproduction } from '@core/api/types';
 import {
   DEFECT_WATCH_ACTOR,
-  failedRequestLine,
   reproductionView,
   type ReproductionTone,
 } from '@domain/defects';
-import type { EvidenceReader } from '@domain/evidence';
+import type { EvidenceReader } from '@domain/browser-runs';
+import { BrowserReports } from '@ui/evidence/browser-reports';
 import { EvidenceGallery } from '@ui/evidence/evidence-gallery';
 import { AiuPipe } from '@ui/pipes/aiu.pipe';
 import { RelativePipe } from '@ui/pipes/relative.pipe';
@@ -27,7 +27,7 @@ export function reproductionTagClass(tone: ReproductionTone): string {
  */
 @Component({
   selector: 'ah-reproduction-details',
-  imports: [AiuPipe, EvidenceGallery, RelativePipe],
+  imports: [AiuPipe, BrowserReports, EvidenceGallery, RelativePipe],
   styles: `
     :host {
       display: flex;
@@ -68,8 +68,7 @@ export function reproductionTagClass(tone: ReproductionTone): string {
       padding-top: 12px;
       border-top: 1px solid var(--line-soft);
     }
-    .reproduction__steps,
-    .reproduction__list {
+    .reproduction__steps {
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -80,10 +79,6 @@ export function reproductionTagClass(tone: ReproductionTone): string {
     .reproduction__saw {
       display: block;
       color: var(--ink-muted);
-    }
-    .reproduction__list {
-      font-family: var(--font-mono);
-      font-size: 12px;
     }
   `,
   template: `
@@ -151,31 +146,11 @@ export function reproductionTagClass(tone: ReproductionTone): string {
       >
     }
 
-    @if (consoleErrors().length > 0 || failedRequests().length > 0) {
-      <section
-        class="reproduction__section"
-        [attr.aria-label]="
-          'What the browser reported in the reproduction of ' + defectKey()
-        "
-      >
-        @if (consoleErrors().length > 0) {
-          <h3 class="reproduction__title">Console errors</h3>
-          <ul class="reproduction__list">
-            @for (line of consoleErrors(); track $index) {
-              <li>{{ line }}</li>
-            }
-          </ul>
-        }
-        @if (failedRequests().length > 0) {
-          <h3 class="reproduction__title">Requests that failed</h3>
-          <ul class="reproduction__list">
-            @for (line of failedRequests(); track $index) {
-              <li>{{ line }}</li>
-            }
-          </ul>
-        }
-      </section>
-    }
+    <ah-browser-reports
+      [consoleErrors]="reproduction().result?.consoleErrors ?? []"
+      [failedRequests]="reproduction().result?.failedRequests ?? []"
+      [subject]="'the reproduction of ' + defectKey()"
+    />
   `,
 })
 export class ReproductionDetails {
@@ -210,14 +185,6 @@ export class ReproductionDetails {
   protected readonly steps = computed(
     () => this.reproduction().result?.steps ?? []
   );
-  protected readonly consoleErrors = computed(
-    () => this.reproduction().result?.consoleErrors ?? []
-  );
-  /** The requests the browser saw fail, one line each. */
-  protected readonly failedRequests = computed(() =>
-    (this.reproduction().result?.failedRequests ?? []).map(failedRequestLine)
-  );
-
   /** Reads a screenshot's or a recording's bytes under the defect. */
   protected readonly reader: EvidenceReader = async (file) =>
     evidenceRead(await this.api.getDefectEvidence(this.defectKey(), file));

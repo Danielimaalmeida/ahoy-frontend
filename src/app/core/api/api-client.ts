@@ -315,6 +315,7 @@ import type {
   ProposalTopicRequest,
 } from './types';
 import { MEETING_NOTE_IMAGE_TYPES } from './types';
+import type { EvidenceFile } from '@domain/browser-runs';
 
 /** How long a request may take before the call gives `{ kind: "network" }`: a hung request must not hang the screen. */
 export const REQUEST_TIMEOUT_MS = 30_000;
@@ -326,10 +327,7 @@ export const IMAGE_TIMEOUT_MS = 120_000;
 export const EVIDENCE_TIMEOUT_MS = 300_000;
 
 /** A kept screenshot or recording, as far as reading its bytes needs it: its id and the format it must come as. */
-export interface EvidenceFileRef {
-  readonly id: string;
-  readonly mediaType: string;
-}
+export type EvidenceFileRef = Pick<EvidenceFile, 'id' | 'mediaType'>;
 
 /** What a gateway answers with when the API behind it is down. Without problem details, these mean "no usable answer". */
 const GATEWAY_STATUSES: readonly number[] = [502, 503, 504];

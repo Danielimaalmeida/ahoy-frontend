@@ -36,16 +36,6 @@ export interface CriterionFacts {
   readonly steps: readonly { readonly action: string; readonly saw: string }[];
 }
 
-/** Whether an evaluation's run is queued or running: it has no verdict yet, and no second one can be asked for. */
-export function evaluationInProgress(
-  evaluation: { readonly status: string } | null
-): boolean {
-  return (
-    evaluation !== null &&
-    (evaluation.status === 'queued' || evaluation.status === 'running')
-  );
-}
-
 /** An evaluation's verdict in words. */
 export function verdictLabel(verdict: EvaluationVerdict): string {
   switch (verdict) {

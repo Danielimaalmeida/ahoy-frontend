@@ -1426,7 +1426,9 @@ export type StoryEvaluations = Schemas['StoryEvaluations'];
 
 /** What an evaluation found: a verdict, why, one result per criterion with its steps, and what the browser reported. */
 export type Acceptance = Schemas['Acceptance'];
+/** An evaluation's verdict: failed when any criterion failed, else not_testable when any was, else passed. */
 export type AcceptanceVerdict = Acceptance['verdict'];
+/** Every verdict, as the guards accept them. */
 export const ACCEPTANCE_VERDICTS = listOf<AcceptanceVerdict>()([
   'passed',
   'failed',
@@ -1436,7 +1438,9 @@ export const ACCEPTANCE_VERDICTS = listOf<AcceptanceVerdict>()([
 
 /** One criterion's result. */
 export type CriterionOutcome = Acceptance['criteria'][number];
+/** A criterion's result. */
 export type CriterionResult = CriterionOutcome['result'];
+/** Every criterion result, as the guards accept them. */
 export const CRITERION_RESULTS = listOf<CriterionResult>()([
   'passed',
   'failed',

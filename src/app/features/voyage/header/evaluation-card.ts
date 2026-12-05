@@ -1,271 +1,119 @@
-import { Component, computed, inject } from '@angular/core';
-import { ApiClient } from '@core/api/api-client';
-import { evidenceRead } from '@core/api/evidence-read';
-import { failedRequestLine } from '@domain/defects';
-import {
-  criteriaTally,
-  criterionResultLabel,
-  criterionRows,
-  evaluationView,
-  type CriterionResultWord,
-  type EvaluationTone,
-} from '@domain/evaluations';
-import type { EvidenceReader } from '@domain/evidence';
-import { shortCommit } from '@domain/slot-deploys';
-import { EvidenceGallery } from '@ui/evidence/evidence-gallery';
+import { Component, computed, inject, signal } from '@angular/core';
+import type { StoryEvaluation } from '@core/api/types';
+import { evaluationView } from '@domain/evaluations';
 import { Panel, PanelBody, PanelHead } from '@ui/panel/panel';
-import { AiuPipe } from '@ui/pipes/aiu.pipe';
 import { RelativePipe } from '@ui/pipes/relative.pipe';
 import { AcceptanceEvaluations } from '../context/acceptance-evaluations';
 import { VoyageContext } from '../context/voyage-context';
+import { EvaluationDetails, resultTagClass } from './evaluation-details';
 
-/** The bundle's badge colour for each verdict; the verdict is always written beside it, never shown by colour alone. */
-const VERDICT_BADGES: Readonly<Record<EvaluationTone, string>> = {
-  busy: 'running',
-  passed: 'done',
-  failed: 'halted',
-  not_testable: 'blocked',
-  inconclusive: 'queued',
-};
-
-/** The tag classes of a criterion's result: the accent for one that failed, an outline for no clear answer. */
-export function criterionTagClass(result: CriterionResultWord | null): string {
-  if (result === 'failed') return 'ah-tag ah-tag--accent';
-  return result === 'passed' ? 'ah-tag' : 'ah-tag ah-tag--outline';
+/** "Alex Example", or the actor when the person's name is unknown. */
+function askedBy(evaluation: StoryEvaluation): string {
+  return evaluation.startedByName ?? evaluation.startedBy;
 }
 
 /**
- * The story's newest acceptance evaluation as a card under the lease card (`ahoy-hosted` design §4 "Acceptance
- * evaluation"): its verdict and why, the slot and the commits it tested, who asked and what it spent; then each
- * criterion of the plan with its result, why and the steps the agent took and what it saw after each; the screenshots
- * and recording it kept (`ah-evidence-gallery`); and what the browser reported. While the run is queued or running it
- * says so. Everything the agent wrote is untrusted text and shows as text. Shown once the story has an evaluation. 0 AIU.
+ * The story's acceptance evaluations as a card under the lease card (`ahoy-hosted` design §4 "Acceptance
+ * evaluation"): the newest in full (`ah-evaluation-details`), then the earlier ones the API lists (up to 19 more), each
+ * a line with its verdict, slot, time and who asked, opened in place. An earlier one's screenshots are read only once
+ * it is opened. Shown once the story has an evaluation. 0 AIU.
  */
 @Component({
   selector: 'ah-evaluation-card',
-  imports: [
-    AiuPipe,
-    EvidenceGallery,
-    Panel,
-    PanelBody,
-    PanelHead,
-    RelativePipe,
-  ],
+  imports: [EvaluationDetails, Panel, PanelBody, PanelHead, RelativePipe],
   styles: `
     :host {
       display: contents;
     }
-    .evaluation__body {
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-      min-width: 0;
-    }
-    .evaluation__why,
-    .evaluation__commits {
-      margin: 0;
-      overflow-wrap: anywhere;
-    }
-    .evaluation__section {
+    .evaluations__earlier {
       display: flex;
       flex-direction: column;
       gap: 8px;
-      min-width: 0;
+      margin: 8px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    .evaluations__title {
+      margin: 16px 0 0;
       padding-top: 12px;
       border-top: 1px solid var(--line-soft);
-    }
-    .evaluation__title {
-      margin: 0;
       color: var(--ink-muted);
       font-size: 11px;
       font-weight: 600;
     }
-    .evaluation__criteria,
-    .evaluation__steps,
-    .evaluation__list {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      margin: 0;
-      padding-left: 20px;
+    .evaluations__summary {
       overflow-wrap: anywhere;
     }
-    .evaluation__criteria {
-      gap: 12px;
-    }
-    .evaluation__criterion {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 4px 8px;
-      align-items: baseline;
-    }
-    .evaluation__saw {
-      display: block;
-      color: var(--ink-muted);
-    }
-    .evaluation__list {
-      font-family: var(--font-mono);
-      font-size: 12px;
+    .evaluations__earlier ah-evaluation-details {
+      padding: 12px 0 0 20px;
     }
   `,
   template: `
-    @if (card(); as c) {
+    @if (latest(); as e) {
       <ah-panel>
-        <ah-panel-head heading="Acceptance evaluation" [subtitle]="c.subtitle">
-          <span [class]="'ah-badge ah-badge--' + c.badge"
-            ><i class="ah-badge__dot"></i>{{ c.view.label }}</span
-          >
+        <ah-panel-head
+          heading="Acceptance evaluation"
+          [subtitle]="'In ' + e.slotKey + ', asked by ' + askedBy(e)"
+        >
+          <span [class]="tagClass(view(e).tone)">{{ view(e).label }}</span>
         </ah-panel-head>
         <ah-panel-body>
-          <div class="evaluation__body">
-            <p class="evaluation__why">
-              {{ c.view.detail }}
-              @if (c.tally) {
-                <span class="ah-hint"> · {{ c.tally }}</span>
+          <ah-evaluation-details [storyKey]="storyKey()" [evaluation]="e" />
+          @if (earlier().length > 0) {
+            <h3 class="evaluations__title">Earlier evaluations</h3>
+            <ul class="evaluations__earlier" aria-label="Earlier evaluations">
+              @for (before of earlier(); track before.runId) {
+                <li>
+                  <details (toggle)="toggled(before.runId, $event)">
+                    <summary class="evaluations__summary">
+                      <span [class]="tagClass(view(before).tone)">{{
+                        view(before).label
+                      }}</span>
+                      In {{ before.slotKey }} ·
+                      {{ before.startedAt | ahRelative }} · asked by
+                      {{ askedBy(before) }}
+                    </summary>
+                    @if (opened().has(before.runId)) {
+                      <ah-evaluation-details
+                        [storyKey]="storyKey()"
+                        [evaluation]="before"
+                      />
+                    }
+                  </details>
+                </li>
               }
-            </p>
-            @if (c.view.tone === 'busy') {
-              <p class="ah-hint evaluation__why" role="status">
-                Ahoy is trying each acceptance criterion in
-                {{ c.evaluation.slotKey }}. The results show here when the run
-                ends.
-              </p>
-            }
-            <p class="ah-hint evaluation__commits">
-              @if (c.commits) {
-                Commits tested: <span class="ah-mono">{{ c.commits }}</span> ·
-              }
-              Started {{ c.evaluation.startedAt | ahRelative }} · Spent
-              {{ c.evaluation.nanoAiu | ahAiu: 2 }} AIU
-            </p>
-
-            <section
-              class="evaluation__section"
-              [attr.aria-label]="
-                'Acceptance criteria of ' + c.evaluation.slotKey
-              "
-            >
-              <h3 class="evaluation__title">Acceptance criteria</h3>
-              <ol class="evaluation__criteria">
-                @for (row of c.rows; track row.id) {
-                  <li>
-                    <div class="evaluation__criterion">
-                      <span class="ah-mono">{{ row.id }}</span>
-                      @if (c.evaluation.result !== null) {
-                        <span [class]="tagClass(row.outcome?.result ?? null)">{{
-                          resultLabel(row.outcome?.result ?? null)
-                        }}</span>
-                      }
-                      <span>{{ row.text ?? 'No longer in the plan' }}</span>
-                    </div>
-                    @if (row.outcome; as o) {
-                      @if (o.why.trim()) {
-                        <div>{{ o.why }}</div>
-                      }
-                      @if (o.steps.length > 0) {
-                        <details>
-                          <summary>
-                            Steps ({{ o.steps.length }}) for {{ row.id }}
-                          </summary>
-                          <ol class="evaluation__steps">
-                            @for (step of o.steps; track $index) {
-                              <li>
-                                {{ step.action }}
-                                @if (step.saw) {
-                                  <span class="evaluation__saw"
-                                    >Saw: {{ step.saw }}</span
-                                  >
-                                }
-                              </li>
-                            }
-                          </ol>
-                        </details>
-                      }
-                    }
-                  </li>
-                }
-              </ol>
-            </section>
-
-            @if (c.evaluation.evidence.length > 0) {
-              <ah-evidence-gallery
-                [files]="c.evaluation.evidence"
-                [subject]="'the evaluation in ' + c.evaluation.slotKey"
-                [reader]="reader"
-              />
-            } @else if (c.evaluation.result !== null) {
-              <span class="ah-hint"
-                >No screenshot or recording is kept for this evaluation.</span
-              >
-            }
-
-            @if (c.consoleErrors.length > 0 || c.failedRequests.length > 0) {
-              <section
-                class="evaluation__section"
-                aria-label="What the browser reported in the evaluation"
-              >
-                @if (c.consoleErrors.length > 0) {
-                  <h3 class="evaluation__title">Console errors</h3>
-                  <ul class="evaluation__list">
-                    @for (line of c.consoleErrors; track $index) {
-                      <li>{{ line }}</li>
-                    }
-                  </ul>
-                }
-                @if (c.failedRequests.length > 0) {
-                  <h3 class="evaluation__title">Requests that failed</h3>
-                  <ul class="evaluation__list">
-                    @for (line of c.failedRequests; track $index) {
-                      <li>{{ line }}</li>
-                    }
-                  </ul>
-                }
-              </section>
-            }
-          </div>
+            </ul>
+          }
         </ah-panel-body>
       </ah-panel>
     }
   `,
 })
 export class EvaluationCard {
-  private readonly api = inject(ApiClient);
   private readonly evaluations = inject(AcceptanceEvaluations);
   private readonly context = inject(VoyageContext);
+  /** The earlier evaluations opened, by run id: only those are shown in full, so only their evidence is read. */
+  private readonly open = signal<ReadonlySet<string>>(new Set());
 
-  protected readonly card = computed(() => {
-    const evaluation = this.evaluations.latest();
-    if (evaluation === null) return null;
-    const view = evaluationView(evaluation);
-    const rows = criterionRows(evaluation);
-    return {
-      evaluation,
-      view,
-      rows,
-      badge: VERDICT_BADGES[view.tone],
-      subtitle: `In ${evaluation.slotKey}, asked by ${evaluation.startedByName ?? evaluation.startedBy}`,
-      tally: criteriaTally(rows),
-      commits: Object.entries(evaluation.commits)
-        .map(([repo, commit]) => `${repo} ${shortCommit(commit)}`)
-        .join(', '),
-      consoleErrors: evaluation.result?.consoleErrors ?? [],
-      failedRequests: (evaluation.result?.failedRequests ?? []).map(
-        failedRequestLine
-      ),
-    };
-  });
+  protected readonly tagClass = resultTagClass;
+  protected readonly view = evaluationView;
+  protected readonly askedBy = askedBy;
+  protected readonly latest = this.evaluations.latest;
+  protected readonly earlier = computed(() =>
+    this.evaluations.evaluations().slice(1)
+  );
+  protected readonly opened = this.open.asReadonly();
+  protected readonly storyKey = computed(() => this.context.key() ?? '');
 
-  protected tagClass(result: CriterionResultWord | null): string {
-    return criterionTagClass(result);
+  /** Records an earlier evaluation opened or closed, so its details (and its evidence) show only while open. */
+  protected toggled(runId: string, event: Event): void {
+    if (!(event.target instanceof HTMLDetailsElement)) return;
+    const isOpen = event.target.open;
+    this.open.update((open) => {
+      const next = new Set(open);
+      if (isOpen) next.add(runId);
+      else next.delete(runId);
+      return next;
+    });
   }
-
-  protected resultLabel(result: CriterionResultWord | null): string {
-    return criterionResultLabel(result);
-  }
-
-  /** Reads a screenshot's or a recording's bytes under the story. */
-  protected readonly reader: EvidenceReader = async (file) =>
-    evidenceRead(
-      await this.api.getEvaluationEvidence(this.context.key() ?? '', file)
-    );
 }

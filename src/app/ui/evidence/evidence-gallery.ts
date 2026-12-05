@@ -8,8 +8,8 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { evidenceView } from '@domain/defects';
-import type { EvidenceFile, EvidenceReader } from '@domain/evidence';
+import { evidenceView } from '@domain/browser-runs';
+import type { EvidenceFile, EvidenceReader } from '@domain/browser-runs';
 import { Button } from '@ui/button/button';
 import { CLOCK } from '@ui/pipes/clock';
 import { Skeleton } from '@ui/skeleton/skeleton';

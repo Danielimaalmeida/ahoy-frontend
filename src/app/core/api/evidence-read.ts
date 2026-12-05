@@ -1,4 +1,4 @@
-import type { EvidenceRead } from '@domain/evidence';
+import type { EvidenceRead } from '@domain/browser-runs';
 import { techLine } from '@core/commands/command-error';
 import { isNotFound, type ApiResult } from './api-error';
 

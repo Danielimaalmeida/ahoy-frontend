@@ -10,14 +10,12 @@ import {
 import { ApiClient } from '@core/api/api-client';
 import type { StoryEvaluation, StoryEvaluations } from '@core/api/types';
 import type { CommandOutcome } from '@core/commands/command-runner';
-import { evaluationInProgress } from '@domain/evaluations';
+import { runInProgress } from '@domain/browser-runs';
 import { VoyageContext } from './voyage-context';
 
-/**
- * How often an evaluation that is queued or running is read again, and for how many reads at most (about an hour: the
- * run ends no event on the story, so this is how the page sees it end).
- */
+/** How often an evaluation that is queued or running is read again: its end sends no event on the story. */
 export const EVALUATION_FOLLOW_MS = 15_000;
+/** How many follow reads at most, about an hour; a later event, version or reload reads it again. */
 export const EVALUATION_FOLLOW_READS = 240;
 
 /**
@@ -80,7 +78,10 @@ export class AcceptanceEvaluations {
   );
 
   /** Whether the newest evaluation is queued or running: Evaluate waits for it to end. */
-  readonly inProgress = computed(() => evaluationInProgress(this.latest()));
+  readonly inProgress = computed(() => {
+    const latest = this.latest();
+    return latest !== null && runInProgress(latest.status);
+  });
 
   /** A command of the voyage is being sent: no second one can be sent meanwhile. */
   readonly pending = this.context.commands.pending;
@@ -97,13 +98,13 @@ export class AcceptanceEvaluations {
   }
 
   /** Reads the evaluations again; a read that is not one of the follow's starts the follow over. */
-  async load(key = this.context.key(), following = false): Promise<void> {
+  async load(key = this.context.key(), byTheFollow = false): Promise<void> {
     if (key === null) return;
     const mine = ++this.sequence;
     const result = await this.api.getStoryEvaluations(key);
     if (mine !== this.sequence) return;
     if (result.ok) this.read.set(result.value);
-    if (!following) this.followsLeft = EVALUATION_FOLLOW_READS;
+    if (!byTheFollow) this.followsLeft = EVALUATION_FOLLOW_READS;
     this.followRunning(key);
   }
 

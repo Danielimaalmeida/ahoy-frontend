@@ -48,7 +48,7 @@ export function techLine(error: ApiError): string {
 }
 
 /** The API's own words for a problem, when it sent a `detail`; otherwise `fallback`. */
-function detailOr(error: ApiError, fallback: string): string {
+export function detailOr(error: ApiError, fallback: string): string {
   return error.kind === 'problem' &&
     error.detail !== undefined &&
     error.detail.trim() !== ''

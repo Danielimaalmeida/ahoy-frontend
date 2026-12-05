@@ -5,15 +5,16 @@ import {
   hasProblemCode,
   isInvalidState,
   isNotFound,
-  type ApiError,
 } from '@core/api/api-error';
 import type { StoryEvaluation } from '@core/api/types';
 import {
+  detailOr,
   commandErrorView,
   techLine,
   type CommandErrorView,
 } from '@core/commands/command-error';
 import type { CommandOutcome } from '@core/commands/command-runner';
+import { phaseCapNanoAiu } from '@domain/phase-settings';
 import { Banner } from '@ui/banner/banner';
 import { formatCap } from '@ui/budget-meter/budget-meter';
 import { DialogShell } from '@ui/dialog/dialog';
@@ -31,13 +32,6 @@ export interface EvaluateDialogData {
   readonly slotKey: string;
 }
 
-/** The API's own words for a refusal, when it sent them; otherwise `fallback`. */
-function detailOr(error: ApiError, fallback: string): string {
-  return error.kind === 'problem' && error.detail?.trim()
-    ? error.detail.trim()
-    : fallback;
-}
-
 /**
  * What the dialog says when the evaluation was not queued. A refusal about the lease or the story (the lease is no
  * longer ready, the plan has no criteria, one is in progress, the slot's environment was removed, evaluation is not set
@@ -53,8 +47,11 @@ export function evaluateErrorView(
   if (hasProblemCode(error, 'unavailable'))
     return {
       variant: 'error',
-      heading: "Ahoy can't evaluate stories here yet",
-      text: detailOr(error, 'This deployment has no acceptance phase.'),
+      heading: "Ahoy can't evaluate stories right now",
+      text: detailOr(
+        error,
+        'This deployment has no acceptance phase, or its settings could not be read.'
+      ),
       tech,
     };
   if (isInvalidState(error))
@@ -102,11 +99,11 @@ export function evaluateErrorView(
       (confirm)="submit()"
     >
       <span ahDialogLead
-        >Ahoy opens {{ slotKey }} in a browser, signs in, tries each acceptance
-        criterion of the plan and says for each whether it passed, failed or
-        could not be tested, with what it did and saw. It writes nothing to Jira
-        or the pull requests. Releasing the slot, or its lease ending, stops
-        it.</span
+        >Ahoy opens {{ slotKey }} in a browser, signs in to its environment if
+        it has a sign-in, tries each acceptance criterion of the plan and says
+        for each whether it passed, failed or could not be tested, with what it
+        did and saw. It writes nothing to Jira or the pull requests. Releasing
+        the slot, or its lease ending, stops it.</span
       >
       <ah-banner ahDialogCost variant="cost" [heading]="costHeading()"
         >It runs on your Copilot token and is charged to you. The cap is the
@@ -151,10 +148,7 @@ export class EvaluateDialog {
   private async readCap(): Promise<void> {
     const phases = await this.api.getPhaseSettings();
     if (!phases.ok) return;
-    this.capNanoAiu.set(
-      phases.value.phases.find((p) => p.phase === ACCEPTANCE_PHASE)?.runsOn
-        .budgetNanoAiu ?? null
-    );
+    this.capNanoAiu.set(phaseCapNanoAiu(phases.value.phases, ACCEPTANCE_PHASE));
   }
 
   protected async submit(): Promise<void> {

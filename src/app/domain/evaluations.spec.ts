@@ -3,7 +3,6 @@ import {
   criteriaTally,
   criterionResultLabel,
   criterionRows,
-  evaluationInProgress,
   evaluationView,
   verdictLabel,
   type EvaluationFacts,
@@ -33,16 +32,6 @@ const ENDED: EvaluationFacts = {
     ],
   },
 };
-
-describe('evaluationInProgress', () => {
-  it('is true only while the run is queued or running', () => {
-    expect(evaluationInProgress({ status: 'queued' })).toBe(true);
-    expect(evaluationInProgress({ status: 'running' })).toBe(true);
-    expect(evaluationInProgress({ status: 'succeeded' })).toBe(false);
-    expect(evaluationInProgress({ status: 'cancelled' })).toBe(false);
-    expect(evaluationInProgress(null)).toBe(false);
-  });
-});
 
 describe('verdictLabel and criterionResultLabel', () => {
   it('say each verdict and result in plain words, and "No result" for none', () => {
