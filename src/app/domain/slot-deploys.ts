@@ -18,15 +18,15 @@ export interface StandingWords {
 }
 
 /** A lease's states that hold its slot. */
-export const HOLDING_STATES: readonly LeaseState[] = [
+export const HOLDING_STATES = [
   'queued',
   'deploying',
   'ready',
-];
+] as const satisfies readonly LeaseState[];
 
 /** Whether a lease in `state` holds its slot. */
 export function holdsSlot(state: LeaseState): boolean {
-  return HOLDING_STATES.includes(state);
+  return (HOLDING_STATES as readonly LeaseState[]).includes(state);
 }
 
 /** "11:40", in the browser's time zone; "—" for a time that cannot be read. */
@@ -207,4 +207,23 @@ const DAILY_END = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** Whether `time` is a daily end time the API takes (HH:MM, 24 hours). */
 export function isDailyEndTime(time: string): boolean {
   return DAILY_END.test(time);
+}
+
+/** The person looking, as far as the lease rules need: their actor and whether they are an admin. */
+export interface LeaseViewer {
+  readonly actor: string;
+  readonly admin: boolean;
+}
+
+/**
+ * Whether `viewer` may release or extend a lease (`ahoy-hosted` design §4): who asked for it, the story's owner or an
+ * admin. True while the viewer is not known yet, so that the API, which checks again, decides.
+ */
+export function mayChangeLease(
+  requestedBy: string,
+  owner: string | null,
+  viewer: LeaseViewer | null
+): boolean {
+  if (viewer === null) return true;
+  return viewer.admin || viewer.actor === requestedBy || viewer.actor === owner;
 }

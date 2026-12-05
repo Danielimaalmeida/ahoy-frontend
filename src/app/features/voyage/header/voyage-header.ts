@@ -11,6 +11,7 @@ import { RouterLink } from '@angular/router';
 import { ownerLabel, shortSha } from '@domain/identifiers';
 import { BudgetMeter } from '@ui/budget-meter/budget-meter';
 import { Button } from '@ui/button/button';
+import { clickedOutside, menuKey } from '@ui/menu/menu-keys';
 import { Source } from '@ui/tags/source';
 import { PhaseStepper } from '@ui/phase-stepper/phase-stepper';
 import { StatusBadge } from '@ui/status-badge/status-badge';
@@ -469,40 +470,14 @@ export class VoyageHeader {
 
   /** The menu's keys: arrows and Home/End move between items, Escape closes it back to More, Tab closes it. */
   protected menuKey(event: KeyboardEvent): void {
-    const items = this.menuButtons();
-    const at = items.findIndex((item) => item === document.activeElement);
-    const move = (to: number): void => {
-      event.preventDefault();
-      items[(to + items.length) % items.length]?.focus();
-    };
-    switch (event.key) {
-      case 'ArrowDown':
-        return move(at + 1);
-      case 'ArrowUp':
-        return move(at - 1);
-      case 'Home':
-        return move(0);
-      case 'End':
-        return move(items.length - 1);
-      case 'Escape':
-        event.preventDefault();
-        return this.closeMenu(true);
-      case 'Tab':
-        return this.closeMenu(false);
-    }
+    menuKey(event, this.menuButtons(), (refocus) => this.closeMenu(refocus));
   }
 
   /** Closes the menu on a click anywhere outside it. */
   protected closeOutside(event: Event): void {
     if (!this.menuOpen()) return;
     const wrap = this.host.nativeElement.querySelector('.header__more');
-    if (
-      wrap !== null &&
-      event.target instanceof Node &&
-      wrap.contains(event.target)
-    )
-      return;
-    this.closeMenu(false);
+    if (clickedOutside(event, wrap)) this.closeMenu(false);
   }
 
   /** Scrolls to the open gate's decision (above the tabs) and puts the focus on its first card. */

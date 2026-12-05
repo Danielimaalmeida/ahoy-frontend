@@ -5,6 +5,7 @@ import {
   isDailyEndTime,
   isSlotKey,
   mapText,
+  mayChangeLease,
   minutesSince,
   readCheckUrls,
   readRepositoryKeys,
@@ -128,5 +129,20 @@ describe('slot deploys in words', () => {
     expect(isDailyEndTime('19:00')).toBe(true);
     expect(isDailyEndTime('24:00')).toBe(false);
     expect(isDailyEndTime('7:00')).toBe(false);
+  });
+});
+
+describe('mayChangeLease', () => {
+  it('lets who asked, the story owner or an admin change a lease, and nobody else', () => {
+    const person = (actor: string, admin = false) => ({ actor, admin });
+    expect(mayChangeLease('q100', 'q200', person('q100'))).toBe(true);
+    expect(mayChangeLease('q100', 'q200', person('q200'))).toBe(true);
+    expect(mayChangeLease('q100', 'q200', person('q300', true))).toBe(true);
+    expect(mayChangeLease('q100', 'q200', person('q300'))).toBe(false);
+    expect(mayChangeLease('q100', null, person('q300'))).toBe(false);
+  });
+
+  it('leaves the answer to the API while the person is not known', () => {
+    expect(mayChangeLease('q100', 'q200', null)).toBe(true);
   });
 });

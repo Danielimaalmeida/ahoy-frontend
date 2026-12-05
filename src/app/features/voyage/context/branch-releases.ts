@@ -61,6 +61,8 @@ export class BranchReleases {
   private follow: ReturnType<typeof setTimeout> | null = null;
   /** The reads left while a release stays queued. */
   private followsLeft = 0;
+  /** Set once the voyage closes: a read still in flight then starts no new follow. */
+  private destroyed = false;
 
   /** The id of the voyage's newest `branch_release.*` event, or null before the first. */
   private readonly lastReleaseEvent = computed(() => {
@@ -102,7 +104,10 @@ export class BranchReleases {
       const target = this.target();
       if (target !== null) untracked(() => void this.load(target.key));
     });
-    inject(DestroyRef).onDestroy(() => this.stopFollowing());
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      this.stopFollowing();
+    });
   }
 
   /** What each work package can release, by its id, worked out once per read. */
@@ -187,7 +192,7 @@ export class BranchReleases {
     const queued =
       read?.dispatchable === true &&
       read.releases.some((r) => r.status === 'queued');
-    if (!queued || this.followsLeft <= 0) return;
+    if (this.destroyed || !queued || this.followsLeft <= 0) return;
     this.follow = setTimeout(() => {
       this.follow = null;
       this.followsLeft--;

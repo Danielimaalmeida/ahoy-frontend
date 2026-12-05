@@ -205,6 +205,12 @@ describe('DeployMenu', () => {
     ...root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
   ];
 
+  /** An item that cannot be chosen: marked `aria-disabled`, never `disabled`, so the keyboard still reaches it. */
+  const off = (item: HTMLButtonElement | undefined): boolean =>
+    item !== undefined &&
+    !item.disabled &&
+    item.getAttribute('aria-disabled') === 'true';
+
   async function openMenu(root: HTMLElement): Promise<void> {
     buttonNamed(root, /^Deploy/).click();
     await flush();
@@ -215,7 +221,7 @@ describe('DeployMenu', () => {
     await openMenu(root);
     const entries = items(root).map((b) => ({
       text: entryText(b),
-      disabled: b.disabled,
+      disabled: off(b),
     }));
     expect(entries.map((e) => e.text)).toEqual([
       'Any free slot Ahoy picks one: slot-1 is next',
@@ -311,7 +317,7 @@ describe('DeployMenu', () => {
     };
     let root = await render();
     await openMenu(root);
-    expect(items(root)[0]!.disabled).toBe(true);
+    expect(off(items(root)[0])).toBe(true);
     expect(entryText(items(root)[0])).toBe(
       'Any free slot No slot is free: slot-1 PROJ-118 (ready)'
     );
@@ -329,8 +335,42 @@ describe('DeployMenu', () => {
       'The slots switch off at 19:00'
     );
     const slotItems = items(root).slice(0, 4);
-    expect(slotItems.every((b) => b.disabled)).toBe(true);
-    expect(items(root)[4]!.disabled).toBe(false);
+    expect(slotItems.every((b) => off(b))).toBe(true);
+    expect(off(items(root)[4])).toBe(false);
+  });
+
+  it("offers no slot while the story's own lease deploys, says why, and keeps the menu open on a click", async () => {
+    targets = {
+      ...TARGETS,
+      current: { ...TARGETS.current!, state: 'deploying' },
+    };
+    const root = await render();
+    await openMenu(root);
+    expect(text(root.querySelector('[role="menu"]'))).toContain(
+      'slot-1 is still deploying. Deploy again once it is ready, or release it from its card.'
+    );
+    const slotItems = items(root).slice(0, 4);
+    expect(slotItems.every((b) => off(b))).toBe(true);
+    expect(off(items(root)[4])).toBe(false);
+
+    slotItems[0]!.click();
+    await flush();
+    expect(root.querySelector('[role="menu"]')).not.toBeNull();
+    expect(
+      document.querySelector('.cdk-overlay-container .ah-dialog')
+    ).toBeNull();
+    expect(deploysSent).toEqual([]);
+  });
+
+  it('names its two groups for screen readers', async () => {
+    const root = await render();
+    await openMenu(root);
+    const groups = [...root.querySelectorAll('[role="menu"] [role="group"]')];
+    expect(
+      groups.map((g) =>
+        text(document.getElementById(g.getAttribute('aria-labelledby')!))
+      )
+    ).toEqual(['Temporary slot', 'Shared environment']);
   });
 
   it('opens the TEST confirmation, which names each repository once, and queues them all in one request', async () => {
@@ -359,7 +399,7 @@ describe('DeployMenu', () => {
     ]);
   });
 
-  it('opens on ArrowDown with the focus on the first item and closes on Escape back to Deploy', async () => {
+  it('opens on ArrowDown with the focus on the first item, reaches a slot that cannot be chosen, and closes on Escape back to Deploy', async () => {
     const root = await render();
     const deploy = buttonNamed(root, /^Deploy/);
     deploy.dispatchEvent(
@@ -373,6 +413,11 @@ describe('DeployMenu', () => {
     );
     expect(document.activeElement).toBe(items(root)[1]);
     items(root)[1]!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })
+    );
+    expect(document.activeElement).toBe(items(root)[2]);
+    expect(off(items(root)[2])).toBe(true);
+    items(root)[2]!.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
     );
     await flush();

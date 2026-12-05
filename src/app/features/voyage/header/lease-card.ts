@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import type { SlotLease } from '@core/api/types';
+import type { SlotLease, SlotLeaseState } from '@core/api/types';
+import type { CommandOutcome } from '@core/commands/command-runner';
 import {
   clockTime,
   deployWindowMinutes,
@@ -18,8 +19,9 @@ import { SlotDeploys } from '../context/slot-deploys';
 /**
  * The story's slot lease as a card under the header (`ahoy-hosted` design §4 "Deploys"): where it is (queued,
  * deploying, ready or failed), the slot and its link, the run, the branches with the commit the slot runs, when it
- * ends, and **Extend** and **Release now**. A failed lease says why and that the slot is free again. Shown while the
- * story holds a slot, or its newest lease failed. 0 AIU.
+ * ends, and **Extend** and **Release now**, offered only to who asked for the lease, the story's owner or an admin
+ * (the API refuses anyone else). A failed lease says why and that the slot is free again. Shown while the story holds
+ * a slot, or its newest lease failed. 0 AIU.
  */
 @Component({
   selector: 'ah-lease-card',
@@ -28,28 +30,9 @@ import { SlotDeploys } from '../context/slot-deploys';
     :host {
       display: contents;
     }
-    .lease__state {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: var(--radius-pill);
-      font-size: 13px;
-      font-weight: 600;
-    }
-    .lease__state--queued {
-      background: var(--status-queued-bg);
-      color: var(--status-queued-fg);
-    }
-    .lease__state--deploying {
-      background: var(--status-running-bg);
-      color: var(--status-running-fg);
-    }
-    .lease__state--ready {
-      background: var(--status-done-bg);
-      color: var(--status-done-fg);
-    }
-    .lease__state--failed {
-      background: var(--status-halted-bg);
-      color: var(--status-halted-fg);
+    .lease__url {
+      margin: 0 0 var(--space-2);
+      overflow-wrap: anywhere;
     }
     .lease__steps {
       margin: 0;
@@ -73,13 +56,24 @@ import { SlotDeploys } from '../context/slot-deploys';
     @if (view(); as v) {
       <ah-panel>
         <ah-panel-head [heading]="v.heading" [subtitle]="v.subtitle">
-          <span
-            class="lease__state"
-            [class]="'lease__state lease__state--' + v.lease.state"
-            >{{ v.stateLabel }}</span
+          <span [class]="'ah-badge ah-badge--' + v.badge"
+            ><i class="ah-badge__dot"></i>{{ v.stateLabel }}</span
           >
         </ah-panel-head>
         <ah-panel-body>
+          @if (v.lease.state !== 'failed') {
+            <p class="lease__url">
+              {{ v.lease.slotKey }}:
+              <a [href]="v.lease.baseUrl" target="_blank" rel="noopener">{{
+                v.lease.baseUrl
+              }}</a>
+              @if (v.lease.state !== 'ready') {
+                <span class="ah-hint">
+                  (it runs the new branches once the deploy is ready)</span
+                >
+              }
+            </p>
+          }
           @switch (v.lease.state) {
             @case ('queued') {
               <p class="ah-hint">
@@ -127,15 +121,15 @@ import { SlotDeploys } from '../context/slot-deploys';
             <table ahTable aria-label="Branches deployed">
               <thead>
                 <tr>
-                  <th>Repository</th>
-                  <th>Branch</th>
-                  <th ahNowrap>Commit running</th>
+                  <th scope="col">Repository</th>
+                  <th scope="col">Branch</th>
+                  <th scope="col" ahNowrap>Commit running</th>
                 </tr>
               </thead>
               <tbody>
                 @for (r of v.lease.repositories; track r.key) {
                   <tr>
-                    <td>{{ r.key }}</td>
+                    <th scope="row">{{ r.key }}</th>
                     <td class="ah-mono">{{ r.branch }}</td>
                     <td ahNowrap class="ah-mono">
                       {{ commit(r.commitFound) }}
@@ -143,7 +137,7 @@ import { SlotDeploys } from '../context/slot-deploys';
                   </tr>
                 }
                 <tr>
-                  <td>Other services</td>
+                  <th scope="row">Other services</th>
                   <td class="ah-mono">main</td>
                   <td ahNowrap class="ah-hint">not checked</td>
                 </tr>
@@ -158,27 +152,36 @@ import { SlotDeploys } from '../context/slot-deploys';
                   rel="noopener"
                   >Open {{ v.lease.slotKey }}</a
                 >
+                @if (canChange()) {
+                  <button
+                    type="button"
+                    ahButton
+                    [attr.aria-disabled]="pending() ? 'true' : null"
+                    (click)="extend(v.lease)"
+                  >
+                    Extend
+                  </button>
+                }
+              }
+              @if (canChange()) {
                 <button
                   type="button"
-                  ahButton
-                  [disabled]="pending()"
-                  (click)="extend(v.lease)"
+                  ahButton="danger-outline"
+                  [attr.aria-disabled]="pending() ? 'true' : null"
+                  (click)="release(v.lease)"
                 >
-                  Extend
+                  {{
+                    v.lease.state === 'ready'
+                      ? 'Release now'
+                      : 'Cancel and release'
+                  }}
                 </button>
+              } @else {
+                <span class="ah-hint"
+                  >Only {{ v.requester }}, the story's owner or an admin can
+                  extend or release it.</span
+                >
               }
-              <button
-                type="button"
-                ahButton="danger-outline"
-                [disabled]="pending()"
-                (click)="release(v.lease)"
-              >
-                {{
-                  v.lease.state === 'ready'
-                    ? 'Release now'
-                    : 'Cancel and release'
-                }}
-              </button>
               @if (error(); as e) {
                 <span class="ah-hint" role="alert">{{ e }}</span>
               }
@@ -196,6 +199,7 @@ export class LeaseCard {
   private readonly lastError = signal<string | null>(null);
 
   protected readonly pending = this.deploys.pending;
+  protected readonly canChange = this.deploys.canChange;
   protected readonly dispatchable = computed(
     () => this.deploys.targets()?.dispatchable === true
   );
@@ -207,6 +211,8 @@ export class LeaseCard {
     return {
       lease,
       stateLabel: leaseStateLabel(lease.state),
+      badge: LEASE_BADGES[lease.state],
+      requester: lease.requestedByName ?? lease.requestedBy,
       heading: headingOf(lease),
       subtitle: subtitleOf(lease),
       waited: waitedText(lease, this.clock()),
@@ -218,20 +224,23 @@ export class LeaseCard {
   }
 
   protected async extend(lease: SlotLease): Promise<void> {
+    if (this.pending()) return;
     const outcome = await this.deploys.extend(lease.id);
-    this.report(
-      outcome,
-      (l) => `${l.slotKey} is yours until ${clockTime(l.endsAt ?? '')}.`
+    this.report(outcome, (l) =>
+      l.endsAt === null
+        ? `${l.slotKey} extended.`
+        : `${l.slotKey} is yours until ${clockTime(l.endsAt)}.`
     );
   }
 
   protected async release(lease: SlotLease): Promise<void> {
+    if (this.pending()) return;
     const outcome = await this.deploys.release(lease.id);
     this.report(outcome, (l) => `${l.slotKey} released.`);
   }
 
   private report(
-    outcome: Awaited<ReturnType<SlotDeploys['release']>>,
+    outcome: CommandOutcome<SlotLease>,
     done: (lease: SlotLease) => string
   ): void {
     if (outcome.kind === 'skipped') return;
@@ -244,6 +253,15 @@ export class LeaseCard {
     this.lastError.set(view === null ? null : (view.text ?? view.heading));
   }
 }
+
+/** The bundle's badge colour for each lease state; the state is always written beside it, never shown by colour alone. */
+const LEASE_BADGES: Readonly<Record<SlotLeaseState, string>> = {
+  queued: 'queued',
+  deploying: 'running',
+  ready: 'done',
+  failed: 'halted',
+  released: 'queued',
+};
 
 function headingOf(lease: SlotLease): string {
   switch (lease.state) {

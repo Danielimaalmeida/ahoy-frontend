@@ -404,7 +404,9 @@ import {
                                   ahButton="ghost"
                                   size="sm"
                                   type="button"
-                                  [disabled]="releasing() !== null"
+                                  [attr.aria-disabled]="
+                                    releasing() !== null ? 'true' : null
+                                  "
                                   [attr.aria-label]="
                                     'Release ' +
                                     e.deploy.slotKey +

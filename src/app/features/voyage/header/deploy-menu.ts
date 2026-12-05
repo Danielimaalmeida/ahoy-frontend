@@ -14,6 +14,7 @@ import {
   standingText,
 } from '@domain/slot-deploys';
 import { Button } from '@ui/button/button';
+import { clickedOutside, menuKey } from '@ui/menu/menu-keys';
 import { BranchReleases } from '../context/branch-releases';
 import { SlotDeploys } from '../context/slot-deploys';
 import { VoyageContext } from '../context/voyage-context';
@@ -45,8 +46,9 @@ interface DeployEntry {
  * request branches can go to. **Any free slot** first (the story's own slot when it holds one, else the first free
  * one; disabled with the reason when none is), then each slot with how it stands (free, the story's own, or who holds
  * it and until when: that one cannot be chosen), then **TEST**, which opens the branch releases' confirmation ("it
- * changes TEST for everyone"). The count is the story's active deploys: the slot it holds and its releases still
- * queued. Shown while a repository of the story has an open pull request or the story holds a slot, never on a
+ * changes TEST for everyone"). While the story's own lease deploys, no slot can be chosen (the API refuses it). An
+ * entry that cannot be chosen is `aria-disabled`, so the keyboard still reaches it and reads its reason. The count is
+ * the story's active deploys: the slot it holds and its releases still queued. Shown while a repository of the story has an open pull request or the story holds a slot, never on a
  * cancelled voyage. 0 AIU.
  */
 @Component({
@@ -132,7 +134,7 @@ interface DeployEntry {
         aria-controls="voyage-deploy"
         [attr.aria-expanded]="open()"
         [attr.aria-label]="label()"
-        [disabled]="pending()"
+        [attr.aria-disabled]="pending() ? 'true' : null"
         (click)="toggle()"
         (keydown.arrowdown)="openOnFirst($event)"
       >
@@ -157,48 +159,56 @@ interface DeployEntry {
           aria-label="Deploy to"
         >
           @if (slots().length > 0) {
-            <p class="deploy__group" role="presentation">Temporary slot</p>
-            @if (unavailable(); as reason) {
-              <p class="deploy__note ah-hint" role="presentation">
-                {{ reason }}
+            <div role="group" aria-labelledby="voyage-deploy-slots">
+              <p class="deploy__group" id="voyage-deploy-slots">
+                Temporary slot
               </p>
-            }
-            @for (entry of slotEntries(); track entry.id) {
+              @if (slotNote(); as note) {
+                <p class="deploy__note ah-hint">{{ note }}</p>
+              }
+              @for (entry of slotEntries(); track entry.id) {
+                <button
+                  type="button"
+                  role="menuitem"
+                  ahButton="ghost"
+                  [attr.aria-disabled]="entry.disabled ? 'true' : null"
+                  [attr.aria-label]="entry.label + ', ' + entry.hint"
+                  (click)="choose(entry)"
+                  (keydown)="menuKey($event)"
+                >
+                  <span class="deploy__entry">
+                    <span>{{ entry.label }}</span>
+                    <span class="deploy__entry-hint ah-hint">{{
+                      entry.hint
+                    }}</span>
+                  </span>
+                </button>
+              }
+            </div>
+          }
+          <div role="group" aria-labelledby="voyage-deploy-shared">
+            <p class="deploy__group" id="voyage-deploy-shared">
+              Shared environment
+            </p>
+            @if (testEntry(); as test) {
               <button
                 type="button"
                 role="menuitem"
                 ahButton="ghost"
-                [disabled]="entry.disabled"
-                [attr.aria-label]="entry.label + ', ' + entry.hint"
-                (click)="choose(entry.id)"
+                [attr.aria-disabled]="test.disabled ? 'true' : null"
+                [attr.aria-label]="test.label + ', ' + test.hint"
+                (click)="choose(test)"
                 (keydown)="menuKey($event)"
               >
                 <span class="deploy__entry">
-                  <span>{{ entry.label }}</span>
+                  <span>{{ test.label }}</span>
                   <span class="deploy__entry-hint ah-hint">{{
-                    entry.hint
+                    test.hint
                   }}</span>
                 </span>
               </button>
             }
-          }
-          <p class="deploy__group" role="presentation">Shared environment</p>
-          <button
-            type="button"
-            role="menuitem"
-            ahButton="ghost"
-            [disabled]="testEntry().disabled"
-            [attr.aria-label]="testEntry().label + ', ' + testEntry().hint"
-            (click)="choose('test')"
-            (keydown)="menuKey($event)"
-          >
-            <span class="deploy__entry">
-              <span>{{ testEntry().label }}</span>
-              <span class="deploy__entry-hint ah-hint">{{
-                testEntry().hint
-              }}</span>
-            </span>
-          </button>
+          </div>
         </div>
       }
     }
@@ -237,9 +247,24 @@ export class DeployMenu {
   protected readonly slots = computed(
     (): readonly SlotTarget[] => this.deploys.targets()?.slots ?? []
   );
-  protected readonly unavailable = computed(
-    () => this.deploys.targets()?.unavailable ?? null
-  );
+  /**
+   * The story's own lease while it deploys: the API refuses any other deploy to a slot until it is ready or released
+   * (`409 invalid_state`), so the slots wait for it.
+   */
+  private readonly deploying = computed(() => {
+    const lease = this.deploys.lease();
+    return lease?.state === 'deploying' ? lease : null;
+  });
+
+  /** Why no slot can be chosen now: slots are not set up, or the story's own lease is still deploying. */
+  protected readonly slotNote = computed((): string | null => {
+    const unavailable = this.deploys.targets()?.unavailable ?? null;
+    if (unavailable !== null) return unavailable;
+    const deploying = this.deploying();
+    return deploying === null
+      ? null
+      : `${deploying.slotKey} is still deploying. Deploy again once it is ready, or release it from its card.`;
+  });
 
   protected readonly visible = computed(() => {
     if (this.context.story()?.status === 'cancelled') return false;
@@ -267,7 +292,7 @@ export class DeployMenu {
   protected readonly slotEntries = computed((): DeployEntry[] => {
     const targets = this.deploys.targets();
     if (targets === null) return [];
-    const blocked = targets.unavailable !== null;
+    const blocked = this.slotNote() !== null;
     const next = targets.slots.find((s) => s.environmentId === targets.anyFree);
     return [
       {
@@ -301,56 +326,34 @@ export class DeployMenu {
   });
 
   protected toggle(): void {
+    if (this.pending()) return;
     if (this.open()) this.close(false);
     else this.show();
   }
 
-  /** ArrowDown on Deploy opens the menu on its first item that can be chosen. */
+  /** ArrowDown on Deploy opens the menu on its first item. */
   protected openOnFirst(event: Event): void {
     event.preventDefault();
-    this.show();
+    if (!this.pending()) this.show();
   }
 
-  protected choose(id: string): void {
+  /** Opens the entry's confirmation; an entry that cannot be chosen keeps the menu open, its reason beside it. */
+  protected choose(entry: DeployEntry): void {
+    if (entry.disabled) return;
     this.close(true);
-    if (id === 'test') this.openTest();
-    else this.openSlot(id);
+    if (entry.id === 'test') this.openTest();
+    else this.openSlot(entry.id);
   }
 
   /** The menu's keys: arrows and Home/End move between items, Escape closes it back to Deploy, Tab closes it. */
   protected menuKey(event: KeyboardEvent): void {
-    const items = this.items();
-    const at = items.findIndex((item) => item === document.activeElement);
-    const move = (to: number): void => {
-      event.preventDefault();
-      items[(to + items.length) % items.length]?.focus();
-    };
-    switch (event.key) {
-      case 'ArrowDown':
-        return move(at + 1);
-      case 'ArrowUp':
-        return move(at - 1);
-      case 'Home':
-        return move(0);
-      case 'End':
-        return move(items.length - 1);
-      case 'Escape':
-        event.preventDefault();
-        return this.close(true);
-      case 'Tab':
-        return this.close(false);
-    }
+    menuKey(event, this.items(), (refocus) => this.close(refocus));
   }
 
   /** Closes the menu on a click anywhere outside it. */
   protected closeOutside(event: Event): void {
-    if (!this.open()) return;
-    if (
-      event.target instanceof Node &&
-      this.host.nativeElement.contains(event.target)
-    )
-      return;
-    this.close(false);
+    if (this.open() && clickedOutside(event, this.host.nativeElement))
+      this.close(false);
   }
 
   private openTest(): void {
@@ -401,7 +404,7 @@ export class DeployMenu {
   private items(): HTMLButtonElement[] {
     return [
       ...this.host.nativeElement.querySelectorAll<HTMLButtonElement>(
-        '.deploy__menu [role="menuitem"]:not(:disabled)'
+        '.deploy__menu [role="menuitem"]'
       ),
     ];
   }

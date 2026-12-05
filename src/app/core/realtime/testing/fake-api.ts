@@ -56,6 +56,7 @@ export type FakeApiOps = Pick<
   | 'getSetup'
   | 'keepPhaseDefaults'
   | 'decideHumanGate'
+  | 'getMe'
 >;
 
 /** A call the fake saw. */
@@ -361,5 +362,10 @@ export class FakeApi implements FakeApiOps {
   decideHumanGate: FakeApiOps['decideHumanGate'] = (key, body) => {
     this.calls.push({ op: 'decideHumanGate', args: [key, body] });
     return this.handlers.decideHumanGate?.(key, body) ?? unreachable();
+  };
+
+  getMe: FakeApiOps['getMe'] = () => {
+    this.calls.push({ op: 'getMe', args: [] });
+    return this.handlers.getMe?.() ?? unreachable();
   };
 }

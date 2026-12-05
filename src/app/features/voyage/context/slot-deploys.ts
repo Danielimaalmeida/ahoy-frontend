@@ -11,7 +11,8 @@ import { ApiClient } from '@core/api/api-client';
 import type { ApiResult } from '@core/api/api-error';
 import type { SlotLease, StoryDeployTargets } from '@core/api/types';
 import type { CommandOutcome } from '@core/commands/command-runner';
-import { holdsSlot } from '@domain/slot-deploys';
+import { MeStore } from '@core/stores/me-store';
+import { holdsSlot, mayChangeLease } from '@domain/slot-deploys';
 import { VoyageContext } from './voyage-context';
 
 /** How often a lease that is queued or deploying is read again, and for how many reads at most (about 40 minutes). */
@@ -30,6 +31,7 @@ export const LEASE_FOLLOW_READS = 160;
 export class SlotDeploys {
   private readonly api = inject(ApiClient);
   private readonly context = inject(VoyageContext);
+  private readonly me = inject(MeStore);
 
   private readonly read = signal<StoryDeployTargets | null>(null);
   /** The newest lease the story has had, ended or not, as last read or answered. */
@@ -38,6 +40,8 @@ export class SlotDeploys {
   private sequence = 0;
   private follow: ReturnType<typeof setTimeout> | null = null;
   private followsLeft = 0;
+  /** Set once the voyage closes: a read still in flight then starts no new follow. */
+  private destroyed = false;
 
   /** The id of the voyage's newest `deploy.*` event, or null before the first. */
   private readonly lastDeployEvent = computed(() => {
@@ -86,6 +90,21 @@ export class SlotDeploys {
       : null;
   });
 
+  /**
+   * Whether the person may release or extend the lease on the card: who asked for it, the story's owner or an admin.
+   * True until the person is read, so that the API decides.
+   */
+  readonly canChange = computed((): boolean => {
+    const lease = this.lease();
+    if (lease === null) return false;
+    const me = this.me.me();
+    return mayChangeLease(
+      lease.requestedBy,
+      this.context.story()?.owner ?? null,
+      me === null ? null : { actor: me.actor, admin: me.admin }
+    );
+  });
+
   /** A deploy, release or extension is being asked for: no second one can be sent meanwhile. */
   readonly pending = this.context.commands.pending;
 
@@ -94,7 +113,11 @@ export class SlotDeploys {
       const target = this.target();
       if (target !== null) untracked(() => void this.load(target.key));
     });
-    inject(DestroyRef).onDestroy(() => this.stopFollowing());
+    void this.me.load();
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      this.stopFollowing();
+    });
   }
 
   /** Reads the menu and the newest lease again; a read that is not one of the follow's starts the follow over. */
@@ -152,7 +175,7 @@ export class SlotDeploys {
       holdsSlot(lease.state) &&
       lease.state !== 'ready' &&
       this.targets()?.dispatchable === true;
-    if (!moving || this.followsLeft <= 0) return;
+    if (this.destroyed || !moving || this.followsLeft <= 0) return;
     this.follow = setTimeout(() => {
       this.follow = null;
       this.followsLeft--;

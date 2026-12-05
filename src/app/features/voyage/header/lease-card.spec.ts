@@ -1,7 +1,8 @@
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { ok } from '@core/api/api-error';
+import { fail, ok } from '@core/api/api-error';
 import type {
+  Me,
   SlotLease,
   Story,
   StoryDeployTargets,
@@ -31,6 +32,7 @@ describe('LeaseCard', () => {
   let story: Story;
   let current: SlotLease | null;
   let leases: SlotLease[];
+  let me: Me | null;
   let fixture: ComponentFixture<LeaseCard>;
 
   beforeEach(() => {
@@ -41,6 +43,11 @@ describe('LeaseCard', () => {
     });
     current = READY;
     leases = [READY];
+    me = null;
+    configure();
+  });
+
+  function configure(): void {
     const net = new FakeFetch();
     net.stream();
     api
@@ -58,6 +65,9 @@ describe('LeaseCard', () => {
       )
       .on('listStoryEvents', () =>
         Promise.resolve(ok({ items: [], lastEventId: null }))
+      )
+      .on('getMe', () =>
+        Promise.resolve(me === null ? fail({ kind: 'network' }) : ok(me))
       )
       .on('getStoryDeployTargets', () =>
         Promise.resolve(ok({ ...TARGETS, current }))
@@ -83,7 +93,7 @@ describe('LeaseCard', () => {
         SlotDeploys,
       ],
     });
-  });
+  }
 
   async function render(): Promise<HTMLElement> {
     TestBed.inject(VoyageContext).open('PROJ-123');
@@ -115,10 +125,15 @@ describe('LeaseCard', () => {
     expect(text(root.querySelector('h2'))).toMatch(
       /^Running on slot-1 until \d\d:\d\d$/
     );
-    expect(text(root.querySelector('.lease__state'))).toBe('Ready');
+    expect(text(root.querySelector('.ah-badge'))).toBe('Ready');
     const rows = [...root.querySelectorAll('tbody tr')].map((r) =>
-      [...r.querySelectorAll('td')].map((td) => text(td)).join(' ')
+      [...r.querySelectorAll('th, td')].map((cell) => text(cell)).join(' ')
     );
+    expect(
+      [...root.querySelectorAll('tbody th')].every(
+        (th) => th.getAttribute('scope') === 'row'
+      )
+    ).toBe(true);
     expect(rows).toEqual([
       'example-api feature/PROJ-123-api 3f2a9c1',
       'example-web feature/PROJ-123-web 9c1d0e7',
@@ -159,6 +174,9 @@ describe('LeaseCard', () => {
     };
     const root = await render();
     expect(text(root.querySelector('h2'))).toBe('Deploy to slot-1');
+    expect(text(root.querySelector('.lease__url'))).toBe(
+      'slot-1: https://slot-1.example.com (it runs the new branches once the deploy is ready)'
+    );
     const steps = text(root.querySelector('[aria-label="Deploy steps"]'));
     expect(steps).toContain('Workflow started: slot-deploy.yaml · its run');
     expect(steps).toContain('(4 of 20 min)');
@@ -187,5 +205,78 @@ describe('LeaseCard', () => {
     leases = [releaseSlotLease as SlotLease];
     const root = await render();
     expect(root.querySelector('h2')).toBeNull();
+  });
+
+  const buttonNames = (root: Element): string[] =>
+    [...root.querySelectorAll('button')].map((b) => text(b));
+
+  it('hides Extend and Release from someone who neither asked, owns the story nor is an admin', async () => {
+    me = {
+      actor: 'sam@example.com',
+      name: 'Sam Example',
+      admin: false,
+      side: 'us',
+    };
+    const root = await render();
+    expect(buttonNames(root)).not.toContain('Extend');
+    expect(buttonNames(root)).not.toContain('Release now');
+    expect(text(root)).toContain(
+      "Only Alex Example, the story's owner or an admin can extend or release it."
+    );
+  });
+
+  it('offers Extend and Release to an admin, and to who asked for the lease', async () => {
+    me = {
+      actor: 'sam@example.com',
+      name: 'Sam Example',
+      admin: true,
+      side: 'us',
+    };
+    let root = await render();
+    expect(buttonNames(root)).toEqual(
+      expect.arrayContaining(['Extend', 'Release now'])
+    );
+
+    fixture.destroy();
+    TestBed.resetTestingModule();
+    me = {
+      actor: 'alex@example.com',
+      name: 'Alex Example',
+      admin: false,
+      side: 'us',
+    };
+    story = { ...story, owner: 'kim@example.com' };
+    configure();
+    root = await render();
+    expect(buttonNames(root)).toEqual(
+      expect.arrayContaining(['Extend', 'Release now'])
+    );
+  });
+
+  it('keeps Extend and Release focusable but inert while a request is under way', async () => {
+    let answer: (lease: SlotLease) => void = () => undefined;
+    api.on(
+      'releaseSlotLease',
+      () =>
+        new Promise((resolve) => {
+          answer = (lease) => resolve(ok(lease));
+        })
+    );
+    const root = await render();
+    const release = buttonNamed(root, /^Release now$/);
+    release.click();
+    await flush();
+    expect(release.disabled).toBe(false);
+    expect(release.getAttribute('aria-disabled')).toBe('true');
+    expect(buttonNamed(root, /^Extend$/).getAttribute('aria-disabled')).toBe(
+      'true'
+    );
+    release.click();
+    buttonNamed(root, /^Extend$/).click();
+    await flush();
+    expect(api.callsOf('releaseSlotLease')).toHaveLength(1);
+    expect(api.callsOf('extendSlotLease')).toHaveLength(0);
+    answer(releaseSlotLease as SlotLease);
+    await flush();
   });
 });
