@@ -9,6 +9,7 @@ import { FakeClock, settle } from '@core/realtime/testing/fake-clock';
 import { FakeFetch } from '@core/realtime/testing/fake-fetch';
 import { provideFakes } from '@core/realtime/testing/providers';
 import { BranchReleases } from '../context/branch-releases';
+import { SlotDeploys } from '../context/slot-deploys';
 import { VoyageContext } from '../context/voyage-context';
 import { VoyageHeader } from './voyage-header';
 
@@ -53,6 +54,7 @@ describe('VoyageHeader', () => {
         provideRouter([]),
         VoyageContext,
         BranchReleases,
+        SlotDeploys,
       ],
     });
   });

@@ -23,6 +23,10 @@ import {
 import { requestViolations } from '@testing/fixtures/contract';
 import addEnvironment from '@testing/fixtures/addEnvironment.json';
 import getEnvironments from '@testing/fixtures/getEnvironments.json';
+import getSlotSettings from '@testing/fixtures/getSlotSettings.json';
+import releaseSlotLease from '@testing/fixtures/releaseSlotLease.json';
+import saveSlotSettings from '@testing/fixtures/saveSlotSettings.json';
+import setEnvironmentDeploy from '@testing/fixtures/setEnvironmentDeploy.json';
 import listEnvironmentSettingsEvents from '@testing/fixtures/listEnvironmentSettingsEvents.json';
 import testEnvironment from '@testing/fixtures/testEnvironment.json';
 import updateEnvironment from '@testing/fixtures/updateEnvironment.json';
@@ -64,9 +68,14 @@ describe('the Environments section of Team settings', () => {
       (r) => r.method === 'GET' && r.url === `${BASE}/settings/events`
     );
 
+  /** Every read of the Slots block still open. */
+  const slotReads = () =>
+    http.match((r) => r.method === 'GET' && r.url === `${BASE}/settings/slots`);
+
   async function answer(page: object = getEnvironments): Promise<void> {
     pageRead().flush(page);
     historyRead().flush(listEnvironmentSettingsEvents);
+    for (const read of slotReads()) read.flush(getSlotSettings);
     await settle();
   }
 
@@ -126,6 +135,7 @@ describe('the Environments section of Team settings', () => {
 
   afterEach(() => {
     removeOverlays();
+    for (const read of slotReads()) read.flush(getSlotSettings);
     http.verify();
   });
 
@@ -636,5 +646,143 @@ describe('the Environments section of Team settings', () => {
     await answer({ ...getEnvironments, secretsConfigured: false });
     expect(bannerHeadings(root)).toEqual(['Passwords cannot be saved yet']);
     expect(buttonsNamed(root, 'Add environment')).toHaveLength(1);
+  });
+
+  describe('deploys to slots', () => {
+    /** Demo as slot-1, held by PROJ-123 in the Slots fixture. */
+    /** The text of the `dd` after the `dt` named `term`. */
+    const described = (term: string): string =>
+      text(
+        [...root.querySelectorAll('dt')].find((d) => text(d) === term)
+          ?.nextElementSibling
+      );
+
+    const slotPage = (): object => ({
+      ...getEnvironments,
+      environments: [
+        TEST,
+        {
+          ...DEMO,
+          deploy: {
+            kind: 'slot',
+            slotKey: 'slot-1',
+            checkUrls: { 'example-api': 'https://demo.example.com/api/info' },
+          },
+        },
+      ],
+    });
+
+    it('shows how each environment receives a deploy, who holds a slot, and the Slots block', async () => {
+      await answer(slotPage());
+      expect(text(row('TEST'))).toContain('None');
+      const demo = text(row('Demo'));
+      expect(demo).toContain('Slot slot-1');
+      expect(demo).toMatch(/PROJ-123 · Ready until \d\d:\d\d/);
+      expect(buttonsNamed(root, 'Release slot-1 from PROJ-123')).toHaveLength(
+        1
+      );
+      expect(described('Workflow')).toBe(
+        'example/ops · slot-deploy.yaml on main'
+      );
+      expect(described('Daily end')).toBe('19:00 (Europe/Lisbon)');
+      expect(buttonsNamed(root, 'Edit slots')).toHaveLength(1);
+    });
+
+    it('makes an environment a slot with its key and check URLs, as the contract takes them', async () => {
+      await answer();
+      buttonNamed(root, 'Deploy settings of Demo').click();
+      await settle();
+      choose(field<HTMLSelectElement>(dialog(), 'Deploy'), 'slot');
+      await settle();
+      type(field(dialog(), 'Slot key'), 'slot-1');
+      type(
+        field<HTMLTextAreaElement>(dialog(), 'Check URLs'),
+        'example-api=http://demo.example.com/api/info'
+      );
+      await settle();
+      expect(text(dialog())).toContain(
+        'Line 1: the URL of example-api must start with https://.'
+      );
+      type(
+        field<HTMLTextAreaElement>(dialog(), 'Check URLs'),
+        'example-api=https://demo.example.com/api/info'
+      );
+      await settle();
+      buttonNamed(dialog(), 'Save').click();
+      await settle();
+      const put = http.expectOne({
+        method: 'PUT',
+        url: `${BASE}/settings/environments/${DEMO.id}/deploy`,
+      });
+      expect(put.request.body).toEqual({
+        version: DEMO.version,
+        kind: 'slot',
+        slotKey: 'slot-1',
+        checkUrls: { 'example-api': 'https://demo.example.com/api/info' },
+      });
+      expect(
+        requestViolations('setEnvironmentDeploy', put.request.body)
+      ).toEqual([]);
+      put.flush(setEnvironmentDeploy);
+      await settle();
+      await answer(slotPage());
+      expect(toasts()).toContain('Demo is slot slot-1.');
+    });
+
+    it('saves the Slots block with the version read, as the contract takes it', async () => {
+      await answer();
+      buttonNamed(root, 'Edit slots').click();
+      await settle();
+      type(field(dialog(), 'Lease length'), '600');
+      await settle();
+      expect(text(dialog())).toContain('From 15 to 480 minutes.');
+      type(field(dialog(), 'Lease length'), '90');
+      type(field(dialog(), 'Daily end'), '18:30');
+      await settle();
+      buttonNamed(dialog(), 'Save').click();
+      await settle();
+      const put = http.expectOne({
+        method: 'PUT',
+        url: `${BASE}/settings/slots`,
+      });
+      expect(put.request.body).toEqual({
+        version: 2,
+        repository: 'example/ops',
+        workflow: 'slot-deploy.yaml',
+        ref: 'main',
+        inputs: {
+          slot: '{{slot}}',
+          lease: '{{lease}}',
+          versions: '{{versions}}',
+        },
+        repositoryKeys: { 'example/web-app': 'example-web' },
+        leaseMinutes: 90,
+        deployTimeoutMinutes: 20,
+        dailyEnd: { time: '18:30', zone: 'Europe/Lisbon' },
+      });
+      expect(requestViolations('saveSlotSettings', put.request.body)).toEqual(
+        []
+      );
+      put.flush(saveSlotSettings);
+      await settle();
+      await answer();
+      expect(toasts()).toContain('Slots saved. The next lease uses them.');
+    });
+
+    it("releases a story's lease of a slot", async () => {
+      await answer(slotPage());
+      buttonNamed(root, 'Release slot-1 from PROJ-123').click();
+      await settle();
+      const lease = getSlotSettings.holding[0]!;
+      http
+        .expectOne({
+          method: 'POST',
+          url: `${BASE}/slot-leases/${lease.id}/release`,
+        })
+        .flush(releaseSlotLease);
+      await settle();
+      await answer(slotPage());
+      expect(toasts()).toContain('slot-1 released from PROJ-123.');
+    });
   });
 });

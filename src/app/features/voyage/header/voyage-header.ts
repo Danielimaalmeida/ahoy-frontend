@@ -11,6 +11,7 @@ import { RouterLink } from '@angular/router';
 import { ownerLabel, shortSha } from '@domain/identifiers';
 import { BudgetMeter } from '@ui/budget-meter/budget-meter';
 import { Button } from '@ui/button/button';
+import { clickedOutside, menuKey } from '@ui/menu/menu-keys';
 import { Source } from '@ui/tags/source';
 import { PhaseStepper } from '@ui/phase-stepper/phase-stepper';
 import { StatusBadge } from '@ui/status-badge/status-badge';
@@ -18,7 +19,7 @@ import { JiraLinks } from '@core/stores/jira-links';
 import { currentRunView } from '../context/crew';
 import { VoyageContext } from '../context/voyage-context';
 import { VoyageDialogs } from '../dialogs/voyage-dialogs';
-import { DeployAllButton } from './deploy-all-button';
+import { DeployMenu } from './deploy-menu';
 import { pullRequestLabel } from '../context/pull-requests';
 import {
   canRefreshDesign,
@@ -32,8 +33,8 @@ import {
 /**
  * The voyage header (wireframes `PlanReview` and `Halted`): the key (a link to the issue in Jira when a Jira is known),
  * status badge with the API words (`awaiting_decision · plan_accepted`, `halted · run_failed`), title, and only two
- * actions in view: the primary action for the status and Release to TEST (while a repository has an open pull request
- * and a release workflow). The rest is under More: Budget, Models, Back to intake (in planning and plan review),
+ * actions in view: the primary action for the status and Deploy (while a repository has an open pull request or the
+ * story holds a slot), the menu of every environment its branches can go to. The rest is under More: Budget, Models, Back to intake (in planning and plan review),
  * Refresh design (with a design read, halted in implementation or review or at the delivery gate, or halted in design
  * after a refresh), then Stop and Cancel voyage apart at the end (`menuItems`); when only one of them applies it is a
  * button of its own. Then the phase stepper and the meta line (owner, budget, current run, revision round, the pull
@@ -48,7 +49,7 @@ import {
   imports: [
     BudgetMeter,
     Button,
-    DeployAllButton,
+    DeployMenu,
     PhaseStepper,
     RouterLink,
     Source,
@@ -159,7 +160,7 @@ import {
                   </button>
                 }
               }
-              <ah-deploy-all-button />
+              <ah-deploy-menu />
               @if (v.menu.length === 1) {
                 @for (item of v.menu; track item.id) {
                   <button
@@ -469,40 +470,14 @@ export class VoyageHeader {
 
   /** The menu's keys: arrows and Home/End move between items, Escape closes it back to More, Tab closes it. */
   protected menuKey(event: KeyboardEvent): void {
-    const items = this.menuButtons();
-    const at = items.findIndex((item) => item === document.activeElement);
-    const move = (to: number): void => {
-      event.preventDefault();
-      items[(to + items.length) % items.length]?.focus();
-    };
-    switch (event.key) {
-      case 'ArrowDown':
-        return move(at + 1);
-      case 'ArrowUp':
-        return move(at - 1);
-      case 'Home':
-        return move(0);
-      case 'End':
-        return move(items.length - 1);
-      case 'Escape':
-        event.preventDefault();
-        return this.closeMenu(true);
-      case 'Tab':
-        return this.closeMenu(false);
-    }
+    menuKey(event, this.menuButtons(), (refocus) => this.closeMenu(refocus));
   }
 
   /** Closes the menu on a click anywhere outside it. */
   protected closeOutside(event: Event): void {
     if (!this.menuOpen()) return;
     const wrap = this.host.nativeElement.querySelector('.header__more');
-    if (
-      wrap !== null &&
-      event.target instanceof Node &&
-      wrap.contains(event.target)
-    )
-      return;
-    this.closeMenu(false);
+    if (clickedOutside(event, wrap)) this.closeMenu(false);
   }
 
   /** Scrolls to the open gate's decision (above the tabs) and puts the focus on its first card. */

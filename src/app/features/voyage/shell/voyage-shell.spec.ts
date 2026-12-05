@@ -160,7 +160,7 @@ function clickMore(element: Element): void {
 function visibleButtons(element: Element): string[] {
   return [
     ...element.querySelectorAll(
-      '.header__actions > a, .header__actions > button, .header__actions > ah-deploy-all-button button, .header__more > button'
+      '.header__actions > a, .header__actions > button, .header__actions > ah-deploy-menu > button, .header__more > button'
     ),
   ].map((b) => text(b));
 }

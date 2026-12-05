@@ -22,6 +22,9 @@
   },
   "writes": false,
   "versionUrl": null,
+  "deploy": {
+    "kind": "none"
+  },
   "lastTest": {
     "result": "signed_in",
     "detail": null,

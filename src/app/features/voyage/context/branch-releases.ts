@@ -27,7 +27,7 @@ export type ReleasableTarget = BranchReleaseTarget & {
   readonly workflow: NonNullable<BranchReleaseTarget['workflow']>;
 };
 
-/** What "Release to TEST" would do: one release per repository with a workflow, and the repositories left out. */
+/** What Deploy › TEST would do: one release per repository with a workflow, and the repositories left out. */
 export interface AllReleases {
   /** The first package of each repository with a workflow, in plan order: a repository's packages share its branch. */
   readonly releasable: readonly ReleasableTarget[];
@@ -47,7 +47,7 @@ export interface PackageRelease {
  * releases so far. Read when the voyage opens, when its version moves and when a `branch_release.*` event arrives (the
  * reconciler's start or refusal, or someone else's request, none of which moves the version); while a release is
  * queued, also read every few seconds for a minute, in case the event stream is down. A failed read keeps what was
- * read before. Provided by the voyage's shell, so the header's Release to TEST and the Work packages tab share one
+ * read before. Provided by the voyage's shell, so the header's Deploy menu and the Work packages tab share one
  * read. 0 AIU.
  */
 @Injectable()
@@ -61,6 +61,8 @@ export class BranchReleases {
   private follow: ReturnType<typeof setTimeout> | null = null;
   /** The reads left while a release stays queued. */
   private followsLeft = 0;
+  /** Set once the voyage closes: a read still in flight then starts no new follow. */
+  private destroyed = false;
 
   /** The id of the voyage's newest `branch_release.*` event, or null before the first. */
   private readonly lastReleaseEvent = computed(() => {
@@ -102,7 +104,10 @@ export class BranchReleases {
       const target = this.target();
       if (target !== null) untracked(() => void this.load(target.key));
     });
-    inject(DestroyRef).onDestroy(() => this.stopFollowing());
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      this.stopFollowing();
+    });
   }
 
   /** What each work package can release, by its id, worked out once per read. */
@@ -187,7 +192,7 @@ export class BranchReleases {
     const queued =
       read?.dispatchable === true &&
       read.releases.some((r) => r.status === 'queued');
-    if (!queued || this.followsLeft <= 0) return;
+    if (this.destroyed || !queued || this.followsLeft <= 0) return;
     this.follow = setTimeout(() => {
       this.follow = null;
       this.followsLeft--;

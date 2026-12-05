@@ -1,12 +1,14 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { ApiError } from '@core/api/api-error';
-import type { EnvironmentRow } from '@core/api/types';
+import type { EnvironmentRow, SlotLease } from '@core/api/types';
 import {
   environmentUseProgress,
   signInLabel,
   signInTestView,
 } from '@domain/environments';
+import { inputsSummary } from '@domain/branch-releases';
+import { clockTime, leaseStateLabel } from '@domain/slot-deploys';
 import { absoluteDayTime } from '@domain/time';
 import { Banner } from '@ui/banner/banner';
 import { Button } from '@ui/button/button';
@@ -18,6 +20,10 @@ import { Skeleton } from '@ui/skeleton/skeleton';
 import { Table } from '@ui/table/table';
 import { ToastService } from '@ui/toast/toast';
 import {
+  EnvironmentDeployDialog,
+  type EnvironmentDeployDialogData,
+} from './environment-deploy-dialog';
+import {
   EnvironmentDialog,
   type EnvironmentDialogData,
 } from './environment-dialog';
@@ -25,13 +31,20 @@ import { EnvironmentsSettingsStore } from './environments-settings-store';
 import { SECTION_STYLES } from './section-styles';
 import { settingsErrorView } from './settings-errors';
 import { SettingsHistory } from './settings-history';
+import {
+  SlotSettingsDialog,
+  type SlotSettingsDialogData,
+} from './slot-settings-dialog';
 
 /**
  * Team settings › Environments (`ahoy-hosted` design §5 "Defect reproduction"): the deployed environments a browser
  * may open to reproduce a defect, the origins it may load in each, how it signs in and whether its account may change
  * data. Every origin must be on the hosts Team settings › Defects allows. "Test sign-in" starts a run in the cluster that
  * signs in and stops, at 0 AIU, and the row then says what it found. Which environment defects are reproduced in is
- * chosen in Team settings › Defects. Reading and changing these is 0 AIU.
+ * chosen in Team settings › Defects. Each environment also says how it receives a deploy (`ahoy-hosted` design §4
+ * "Deploys"): not at all, or as a slot leased to one story at a time, with its key and check URLs; the Slots panel
+ * holds what every slot shares (the deploy workflow, its inputs, the lease length and the daily end), and an admin can
+ * release a story's lease here. Reading and changing these is 0 AIU.
  */
 @Component({
   selector: 'ah-environments-settings-page',
@@ -114,6 +127,19 @@ import { SettingsHistory } from './settings-history';
       .actions > * + * {
         margin-left: 6px;
       }
+      .slots {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: 6px 16px;
+        margin: 0;
+      }
+      .slots dt {
+        color: var(--ink-muted);
+      }
+      .slots dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
     `,
   ],
   template: `
@@ -177,7 +203,7 @@ import { SettingsHistory } from './settings-history';
           keep its password encrypted. One without a sign-in can be added.
         </ah-banner>
       }
-      @if (testFailure(); as problem) {
+      @if (actionFailure(); as problem) {
         <ah-banner
           [variant]="problem.variant"
           [heading]="problem.heading"
@@ -293,6 +319,7 @@ import { SettingsHistory } from './settings-history';
                       <th scope="col">Environment</th>
                       <th scope="col">Sign-in</th>
                       <th scope="col">Sign-in test</th>
+                      <th scope="col">Deploy</th>
                       @if (store.canEdit()) {
                         <th scope="col"><span class="ah-sr">Actions</span></th>
                       }
@@ -364,6 +391,44 @@ import { SettingsHistory } from './settings-history';
                             <span class="ah-cell-sub">{{ line }}</span>
                           }
                         </td>
+                        <td class="said">
+                          @if (e.deploy.kind === 'slot') {
+                            Slot
+                            <span class="ah-mono">{{ e.deploy.slotKey }}</span>
+                            @if (leaseOf(e); as lease) {
+                              <span class="ah-cell-sub">{{
+                                leaseLine(lease)
+                              }}</span>
+                              @if (store.canEdit()) {
+                                <button
+                                  ahButton="ghost"
+                                  size="sm"
+                                  type="button"
+                                  [attr.aria-disabled]="
+                                    releasing() !== null ? 'true' : null
+                                  "
+                                  [attr.aria-label]="
+                                    'Release ' +
+                                    e.deploy.slotKey +
+                                    ' from ' +
+                                    lease.storyKey
+                                  "
+                                  (click)="release(lease)"
+                                >
+                                  {{
+                                    releasing() === lease.id
+                                      ? 'Releasing…'
+                                      : 'Release'
+                                  }}
+                                </button>
+                              }
+                            } @else {
+                              <span class="ah-cell-sub">Free</span>
+                            }
+                          } @else {
+                            <span class="ah-muted">None</span>
+                          }
+                        </td>
                         @if (store.canEdit()) {
                           <td class="actions">
                             <button
@@ -384,6 +449,15 @@ import { SettingsHistory } from './settings-history';
                               ahButton="ghost"
                               size="sm"
                               type="button"
+                              [attr.aria-label]="'Deploy settings of ' + e.name"
+                              (click)="editDeploy(e)"
+                            >
+                              Deploy
+                            </button>
+                            <button
+                              ahButton="ghost"
+                              size="sm"
+                              type="button"
                               [attr.aria-label]="'Edit ' + e.name"
                               (click)="edit(e)"
                             >
@@ -397,6 +471,72 @@ import { SettingsHistory } from './settings-history';
                 </table>
               </div>
             }
+          </ah-panel>
+          <ah-panel>
+            <ah-panel-head
+              heading="Slots"
+              subtitle="Shared by every slot. A change applies to the next lease."
+            >
+              @if (store.canEdit() && store.slots(); as slots) {
+                <button
+                  ahButton
+                  size="sm"
+                  type="button"
+                  ahPanelActions
+                  (click)="editSlots()"
+                >
+                  {{ slots.settings ? 'Edit slots' : 'Set up slots' }}
+                </button>
+              }
+            </ah-panel-head>
+            <ah-panel-body>
+              @if (slotsFailure(); as problem) {
+                <ah-banner
+                  [variant]="problem.variant"
+                  [heading]="problem.heading"
+                  [tech]="problem.tech ?? ''"
+                  >{{ problem.text }}</ah-banner
+                >
+              } @else if (store.slots(); as slots) {
+                @if (!slots.dispatchable) {
+                  <ah-banner
+                    variant="notice"
+                    heading="This deployment cannot start workflows"
+                    >Its reconciler reads no real GitHub, so a lease stays
+                    queued.</ah-banner
+                  >
+                }
+                @if (slots.settings; as set) {
+                  <dl class="slots">
+                    <dt>Workflow</dt>
+                    <dd class="ah-mono">
+                      {{ set.repository }} · {{ set.workflow }} on {{ set.ref }}
+                    </dd>
+                    <dt>Inputs</dt>
+                    <dd class="ah-mono">{{ inputs(set.inputs) }}</dd>
+                    <dt>Lease</dt>
+                    <dd>
+                      {{ set.leaseMinutes }} min; the deploy may take
+                      {{ set.deployTimeoutMinutes }} min
+                    </dd>
+                    <dt>Daily end</dt>
+                    <dd>
+                      @if (set.dailyEnd; as end) {
+                        {{ end.time }} ({{ end.zone }})
+                      } @else {
+                        None
+                      }
+                    </dd>
+                  </dl>
+                } @else {
+                  <p class="ah-muted">
+                    No deploy workflow yet. Once it is set and an environment is
+                    a slot, a story can deploy its branches to a slot from its
+                    Deploy menu.
+                  </p>
+                }
+              }
+            </ah-panel-body>
           </ah-panel>
         </div>
 
@@ -425,9 +565,9 @@ export class EnvironmentsSettingsPage {
   });
   /** The id of the environment whose Test sign-in is being asked for, if any: one at a time. */
   protected readonly testing = signal<string | null>(null);
-  private readonly testError = signal<ApiError | null>(null);
-  protected readonly testFailure = computed(() => {
-    const error = this.testError();
+  private readonly actionError = signal<ApiError | null>(null);
+  protected readonly actionFailure = computed(() => {
+    const error = this.actionError();
     return error === null ? null : settingsErrorView(error);
   });
 
@@ -444,8 +584,80 @@ export class EnvironmentsSettingsPage {
       : progress;
   });
 
+  /** The id of the lease being released, if any: one at a time. */
+  protected readonly releasing = signal<string | null>(null);
+  protected readonly slotsFailure = computed(() => {
+    const error = this.store.slotsError();
+    return error === null ? null : settingsErrorView(error, 'read');
+  });
+
   constructor() {
     void this.store.load();
+  }
+
+  /** The lease that holds an environment's slot, if any. */
+  protected leaseOf(row: EnvironmentRow): SlotLease | null {
+    if (row.deploy.kind !== 'slot') return null;
+    const key = row.deploy.slotKey.toLowerCase();
+    return (
+      this.store
+        .slots()
+        ?.holding.find((l) => l.slotKey.toLowerCase() === key) ?? null
+    );
+  }
+
+  /** "PROJ-118 · Ready until 11:40", or "PROJ-118 · Deploying". */
+  protected leaseLine(lease: SlotLease): string {
+    const state = leaseStateLabel(lease.state);
+    return lease.endsAt === null
+      ? `${lease.storyKey} · ${state}`
+      : `${lease.storyKey} · ${state} until ${clockTime(lease.endsAt)}`;
+  }
+
+  /** "slot=… · lease=…", or "no inputs". */
+  protected inputs(values: Readonly<Record<string, string>>): string {
+    return inputsSummary(values);
+  }
+
+  /** Opens how an environment receives a deploy. */
+  protected editDeploy(environment: EnvironmentRow): void {
+    const page = this.store.page();
+    if (page === null) return;
+    this.dialogs.open<boolean, EnvironmentDeployDialogData>(
+      EnvironmentDeployDialog,
+      {
+        data: {
+          store: this.store,
+          allowedHosts: page.allowedHosts,
+          environment,
+        },
+        width: '560px',
+      }
+    );
+  }
+
+  /** Opens the Slots block. */
+  protected editSlots(): void {
+    const slots = this.store.slots();
+    if (slots === null) return;
+    this.dialogs.open<boolean, SlotSettingsDialogData>(SlotSettingsDialog, {
+      data: { store: this.store, page: slots },
+      width: '600px',
+    });
+  }
+
+  /** Release: ends a story's lease of a slot, so the slot is free at once. A refusal shows why. */
+  protected async release(lease: SlotLease): Promise<void> {
+    if (this.releasing() !== null) return;
+    this.releasing.set(lease.id);
+    this.actionError.set(null);
+    const result = await this.store.releaseLease(lease.id);
+    this.releasing.set(null);
+    if (!result.ok) {
+      this.actionError.set(result.error);
+      return;
+    }
+    this.toasts.show(`${lease.slotKey} released from ${lease.storyKey}.`);
   }
 
   /** "A browser opens only an environment's own origins. Team settings › Defects allows: test.example.com." */
@@ -508,11 +720,11 @@ export class EnvironmentsSettingsPage {
   protected async test(environment: EnvironmentRow): Promise<void> {
     if (this.testing() !== null) return;
     this.testing.set(environment.id);
-    this.testError.set(null);
+    this.actionError.set(null);
     const result = await this.store.test(environment.id);
     this.testing.set(null);
     if (!result.ok) {
-      this.testError.set(result.error);
+      this.actionError.set(result.error);
       return;
     }
     this.toasts.show(

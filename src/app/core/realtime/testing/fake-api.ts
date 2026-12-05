@@ -38,6 +38,11 @@ export type FakeApiOps = Pick<
   | 'getStoryBranchReleases'
   | 'requestBranchRelease'
   | 'requestAllBranchReleases'
+  | 'getStoryDeployTargets'
+  | 'getStoryDeploys'
+  | 'requestDeploy'
+  | 'releaseSlotLease'
+  | 'extendSlotLease'
   | 'getJiraSettings'
   | 'listDefects'
   | 'ignoreDefect'
@@ -51,6 +56,7 @@ export type FakeApiOps = Pick<
   | 'getSetup'
   | 'keepPhaseDefaults'
   | 'decideHumanGate'
+  | 'getMe'
 >;
 
 /** A call the fake saw. */
@@ -268,6 +274,31 @@ export class FakeApi implements FakeApiOps {
     return this.handlers.requestAllBranchReleases?.(key, body) ?? unreachable();
   };
 
+  getStoryDeployTargets: FakeApiOps['getStoryDeployTargets'] = (key) => {
+    this.calls.push({ op: 'getStoryDeployTargets', args: [key] });
+    return this.handlers.getStoryDeployTargets?.(key) ?? unreachable();
+  };
+
+  getStoryDeploys: FakeApiOps['getStoryDeploys'] = (key) => {
+    this.calls.push({ op: 'getStoryDeploys', args: [key] });
+    return this.handlers.getStoryDeploys?.(key) ?? unreachable();
+  };
+
+  requestDeploy: FakeApiOps['requestDeploy'] = (key, body) => {
+    this.calls.push({ op: 'requestDeploy', args: [key, body] });
+    return this.handlers.requestDeploy?.(key, body) ?? unreachable();
+  };
+
+  releaseSlotLease: FakeApiOps['releaseSlotLease'] = (leaseId) => {
+    this.calls.push({ op: 'releaseSlotLease', args: [leaseId] });
+    return this.handlers.releaseSlotLease?.(leaseId) ?? unreachable();
+  };
+
+  extendSlotLease: FakeApiOps['extendSlotLease'] = (leaseId) => {
+    this.calls.push({ op: 'extendSlotLease', args: [leaseId] });
+    return this.handlers.extendSlotLease?.(leaseId) ?? unreachable();
+  };
+
   getJiraSettings: FakeApiOps['getJiraSettings'] = () => {
     this.calls.push({ op: 'getJiraSettings', args: [] });
     return this.handlers.getJiraSettings?.() ?? unreachable();
@@ -331,5 +362,10 @@ export class FakeApi implements FakeApiOps {
   decideHumanGate: FakeApiOps['decideHumanGate'] = (key, body) => {
     this.calls.push({ op: 'decideHumanGate', args: [key, body] });
     return this.handlers.decideHumanGate?.(key, body) ?? unreachable();
+  };
+
+  getMe: FakeApiOps['getMe'] = () => {
+    this.calls.push({ op: 'getMe', args: [] });
+    return this.handlers.getMe?.() ?? unreachable();
   };
 }

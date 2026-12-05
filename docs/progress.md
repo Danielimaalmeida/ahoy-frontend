@@ -1,6 +1,6 @@
 # Ahoy frontend · progress
 
-Updated 2026-11-20. The one status page: what is proven and how, what is not, and what comes next. Replace it after
+Updated 2026-12-05. The one status page: what is proven and how, what is not, and what comes next. Replace it after
 each item; never append to it. The detail of a change (its checks, test counts and screenshots) goes in its commit and
 pull request, and git history keeps every earlier version of this page (`git show cbb8f39:docs/progress.md` is the last
 long one, with an entry per branch since 2026-10-30). The review of both repositories, with its proposals (not yet
@@ -58,31 +58,39 @@ agreed), is `ahoy-hosted`'s `docs/harness-review-2026-10-20.md`; the user kept M
   week on a one-off meeting, and Stop repeating.
   Besides its tests, it was opened in Chromium against a local `ahoy-hosted` API with fictional data at 1280px and 390px.
 
+- **On `feat/deploy-slots`** (not merged; needs `ahoy-hosted`'s PR #139 deployed first, its contract is vendored at
+  `bf3dc4f`): one Deploy menu in the voyage header replaces Deploy and Release to TEST (Any free slot, each slot with
+  its state, then TEST through Branch releases); a lease card under the header (queued, deploying, ready, failed; the
+  commits running; Open slot, Extend, Release); in Team settings › Environments, an environment's Deploy (none or a
+  slot) and the Slots block (workflow, inputs, lease, daily end). Unit and component tests only, with substitutes
+  (Node 22, private packages stubbed, no build); not opened in a browser and not run against an API.
+
 ## Not checked yet
 
 What each feature still needs beyond the tests above. Its pull request has the detail.
 
-| Feature                                                                                                         | Not checked yet                                                                                                                                           |
-| --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Needs you: phase in words with "Phase N of 8"; a "Defect" tag from `issueType`                                  | A browser (mockup only); an API with ahoy-hosted's `issueType` (no tag until it is deployed)                                                              |
-| The Product page (`/product`, admins only): proposals, look-ups, Apply, a model each, team defaults, read keys  | A browser after this branch; the stream on an API; a live session; Apply on a real Jira                                                                   |
-| Team settings › Figma › Runner key (generate, show once, copy, replace, remove)                                 | A browser and an API; a run fetching node trees with the key saved in GitHub                                                                              |
-| Environments, Defects › Reproduction, the verdict and Reproduce in Backlog › Defects                            | A Test sign-in and a reproduction that ran (a cluster Job); a screen reader; 200% zoom                                                                    |
-| A reproduction's steps, screenshots and recording under its defect; the Defects cards below 1280px              | Evidence a real run kept, a 24 MiB recording, an expired file; a screen reader; 200% zoom                                                                 |
-| Create in Confluence, Team settings › Confluence                                                                | A real Confluence; updating a page once it exists is not built                                                                                            |
-| Each person on a side of a meeting (People, `MeStore`)                                                          | A browser                                                                                                                                                 |
-| Backlog layouts; still pages on load (Voyages, Meetings, All hands)                                             | All hands: a browser. A voyage with a long history now delays All hands' first paint (a trade-off)                                                        |
-| The 7 empty states (Voyages, Meetings, notes)                                                                   | A browser, against the designs; the first-use copy for Voyages and Meetings is ours, not the designer's                                                   |
-| The `local` configuration (`npm run start:local`, no WebEAM)                                                    | A browser against a running API                                                                                                                           |
-| Design system re-sync, `docs/accessibility.md`, the a11y fixes                                                  | The `focus`, `line-strong` and dark `danger` overrides are not yet published to the design-system artifact                                                |
-| Metrics › Trends                                                                                                | Seen on the in-browser mock before the review fixes, not after; not against an API                                                                        |
-| Defects table, defect start as a named person                                                                   | A browser or an API                                                                                                                                       |
-| Plan panel and its models in Team settings › Phases                                                             | An API with a saved panel                                                                                                                                 |
-| D23 steps 1 to 5: meeting side names, People, Setup, My Copilot token, MCP defaults                             | An API                                                                                                                                                    |
-| Meeting notes UX (move a topic anywhere, one-off Jira target, search)                                           | Against a local API                                                                                                                                       |
+| Feature                                                                                                         | Not checked yet                                                                                                                                            |
+| --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Needs you: phase in words with "Phase N of 8"; a "Defect" tag from `issueType`                                  | A browser (mockup only); an API with ahoy-hosted's `issueType` (no tag until it is deployed)                                                               |
+| The Product page (`/product`, admins only): proposals, look-ups, Apply, a model each, team defaults, read keys  | A browser after this branch; the stream on an API; a live session; Apply on a real Jira                                                                    |
+| Team settings › Figma › Runner key (generate, show once, copy, replace, remove)                                 | A browser and an API; a run fetching node trees with the key saved in GitHub                                                                               |
+| Environments, Defects › Reproduction, the verdict and Reproduce in Backlog › Defects                            | A Test sign-in and a reproduction that ran (a cluster Job); a screen reader; 200% zoom                                                                     |
+| A reproduction's steps, screenshots and recording under its defect; the Defects cards below 1280px              | Evidence a real run kept, a 24 MiB recording, an expired file; a screen reader; 200% zoom                                                                  |
+| Create in Confluence, Team settings › Confluence                                                                | A real Confluence; updating a page once it exists is not built                                                                                             |
+| Each person on a side of a meeting (People, `MeStore`)                                                          | A browser                                                                                                                                                  |
+| Backlog layouts; still pages on load (Voyages, Meetings, All hands)                                             | All hands: a browser. A voyage with a long history now delays All hands' first paint (a trade-off)                                                         |
+| The 7 empty states (Voyages, Meetings, notes)                                                                   | A browser, against the designs; the first-use copy for Voyages and Meetings is ours, not the designer's                                                    |
+| The `local` configuration (`npm run start:local`, no WebEAM)                                                    | A browser against a running API                                                                                                                            |
+| Design system re-sync, `docs/accessibility.md`, the a11y fixes                                                  | The `focus`, `line-strong` and dark `danger` overrides are not yet published to the design-system artifact                                                 |
+| Metrics › Trends                                                                                                | Seen on the in-browser mock before the review fixes, not after; not against an API                                                                         |
+| Defects table, defect start as a named person                                                                   | A browser or an API                                                                                                                                        |
+| Plan panel and its models in Team settings › Phases                                                             | An API with a saved panel                                                                                                                                  |
+| D23 steps 1 to 5: meeting side names, People, Setup, My Copilot token, MCP defaults                             | An API                                                                                                                                                     |
+| Meeting notes UX (move a topic anywhere, one-off Jira target, search)                                           | Against a local API                                                                                                                                        |
 | Meeting series: Repeats, the series page, Edit (this session or from it on), Stop repeating                     | A run of the repo's checks with the real `@acme-fedev` packages (a local auth stub stood in); a screen reader; a retry after the first session fails; TEST |
-| Voyage page tidy-up: header More menu, Jira link on the key, phase names, PR comments folded, delivery decision | Against a local API and a real Jira link from Settings; a screen reader on the More menu                                                                  |
-| Cancel and Start again, Deploy and Release to TEST, Assess comments, running indicator, artifacts list          | A browser or an API                                                                                                                                       |
+| Voyage page tidy-up: header More menu, Jira link on the key, phase names, PR comments folded, delivery decision | Against a local API and a real Jira link from Settings; a screen reader on the More menu                                                                   |
+| Cancel and Start again, Deploy and Release to TEST, Assess comments, running indicator, artifacts list          | A browser or an API                                                                                                                                        |
+| Deploy menu to a slot or TEST, the lease card, Environments › Deploy and the Slots block                        | The repo's checks with `@acme-fedev` and a build; a browser; a local API; a real `slot-deploy` run on a slot; a screen reader                              |
 | Team settings › Pull request comments › Copilot review (comment or native); Assess comments counts Copilot's    | None of the repo's checks ran (no `@acme-fedev` registry in the cloud session); a browser; an API with ahoy-hosted's `copilotComment`                      |
 
 ## Proof
@@ -108,28 +116,30 @@ What each feature still needs beyond the tests above. Its pull request has the d
    config files `main` had removed as unread (now removed again). Pull `main` into the company copy before the next
    sync, and delete there what `main` deletes: `.prettierrc.json`, `eslint.config.mjs`, `.tool-versions` and
    `proxy.conf.mjs`.
-1. **The Product page's session cap** (`feat/conversation-cap-ceiling`, with `ahoy-hosted`'s branch of the same name):
+1. **Deploy to a slot** (`feat/deploy-slots` with `ahoy-hosted`'s PR #139): review and merge the API first, deploy it
+   with migration 0068, then the front end; then set up Slots in Team settings and deploy one story to a free slot.
+2. **The Product page's session cap** (`feat/conversation-cap-ceiling`, with `ahoy-hosted`'s branch of the same name):
    the Cap field takes up to the conversation's `budgetCapNanoAiu` (`AHOY_MAX_PHASE_BUDGET_AIU`); review and merge,
    the API first or together. Then the user tries the page against `npm run dev -- --simulate` and says whether the
    per-conversation look-ups stand.
-2. **Defect reproduction** (`ahoy-hosted`'s PRs #126 to #128 and #130 are merged; the allowed hosts and evidence days
+3. **Defect reproduction** (`ahoy-hosted`'s PRs #126 to #128 and #130 are merged; the allowed hosts and evidence days
    in Team settings › Defects are `feat/reproduction-settings-ui`, with PR #132, to merge together). On TEST, after the
    deploy: check the allowed hosts, add the environment, Test sign-in, then one Reproduce from the Backlog, and open
    its verdict to see the screenshots and the recording, before turning Reproduce before starting on.
-3. On a machine with the private registry and Node 24, repeat the full check with the real `@acme-fedev/auth`:
+4. On a machine with the private registry and Node 24, repeat the full check with the real `@acme-fedev/auth`:
    `npm ci`, then `npm run build && npm run typecheck && npm run lint && npm test && npm run format`. Fix or drop
    `test:scripts`.
-4. Make CI run where the reusable workflows and the registry exist (the company GHES), and require it before merging.
-5. **Before the next TEST deploy** (with `ahoy-hosted`'s, see its `docs/progress.md`): mount a `/config.json` with
+5. Make CI run where the reusable workflows and the registry exist (the company GHES), and require it before merging.
+6. **Before the next TEST deploy** (with `ahoy-hosted`'s, see its `docs/progress.md`): mount a `/config.json` with
    FIO's `auth` (realm and client from `environment.test.ts`, and the three redirect URIs exactly as FIO's client
    registered them: today's build sends `<origin>/`, and `<origin>//ui/oauth/silent-refresh.html` for silent refresh)
    and `jiraBaseUrl` (`https://atc.acmegroup.net/jira`), then sign in once on TEST; after that, drop the values from
    `environment.test.ts` so the image carries no team's (audit #16).
-6. **After the deploy, on TEST:** an admin saves our team's two meeting side names in Team settings › Meetings (or the
+7. **After the deploy, on TEST:** an admin saves our team's two meeting side names in Team settings › Meetings (or the
    meeting pages and Confluence copies say "Us" and "Stakeholders"); each person saves and tests their Copilot token in
    My Copilot token; check the plan panel's section as an admin; check the 7 empty states against the designs (light,
    dark, 390px), agree the first-use copy with the designer, and move the 3 app icons into the design system.
-7. Run the app against a local `ahoy-hosted` (`npm run dev -- --simulate`, 0 AIU, every migration applied): start a
+8. Run the app against a local `ahoy-hosted` (`npm run dev -- --simulate`, 0 AIU, every migration applied): start a
    voyage, approve the plan, follow it to `done`; then Unblock, Retry and Accept on a package, Refresh design and
    Meetings (an action ticked done, two browsers on one meeting in progress, a screenshot pasted into a note and opened
    large, a meeting cancelled and one marked done, a question answered after its meeting ended and reopened, a topic
@@ -141,11 +151,11 @@ What each feature still needs beyond the tests above. Its pull request has the d
    raise one with the confirmation, and save a catalogue; at the delivery gate, Assess comments with a note; set a
    defects query and priorities, wait for a pass, ignore a defect and undo it; add a repository's release workflow and
    deploy a package's branch with a fake `gh`).
-8. Meetings, next slices in `ahoy-hosted` `design.md` §5: a topic from a note and a story placeholder in one click, then
+9. Meetings, next slices in `ahoy-hosted` `design.md` §5: a topic from a note and a story placeholder in one click, then
    updating a meeting's Confluence page once it exists.
-9. Only if the review's freeze is not agreed: the hosted features with no screen yet (the review's follow-ups and the
-   fixers' answers beside the delivery gate, the anchor amendment beside a `child_ready` rejection).
-10. **Meeting series** (PR #98 with `ahoy-hosted`'s #134, after its #133): review and merge the API first, deploy it, then
+10. Only if the review's freeze is not agreed: the hosted features with no screen yet (the review's follow-ups and the
+    fixers' answers beside the delivery gate, the anchor amendment beside a `child_ready` rejection).
+11. **Meeting series** (PR #98 with `ahoy-hosted`'s #134, after its #133): review and merge the API first, deploy it, then
     the front end. Then the user tries a series on a local API: creating one, Edit from a session, Stop repeating, and
     Every week on a one-off meeting.
 

@@ -2349,6 +2349,196 @@
         }
       }
     },
+    "/stories/{key}/deploy-targets": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/StoryKey"
+        }
+      ],
+      "get": {
+        "operationId": "getStoryDeployTargets",
+        "tags": ["stories"],
+        "summary": "The slots of the story's Deploy menu, each with how it stands, and whether Any free slot is offered.",
+        "description": "Each slot (an environment of Team settings › Environments whose deploy kind is `slot`), in slot key order,\nwith its standing: `free`, `this_story` (the story's own lease), `other_story` (who holds it and until when)\nor `unusable` (a repository the story would deploy has no check URL). `unavailable` says why no slot can be\nasked for at all; `anyFree` is the slot Any free slot would take (the story's own slot if it holds one, else\nthe first free one), or null with `anyFreeReason`. `current` is the story's lease that holds a slot. TEST is\nnot listed: the menu's TEST entry is Branch releases'. Spends nothing.\n",
+        "responses": {
+          "200": {
+            "description": "The menu's slots.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoryDeployTargets"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/stories/{key}/deploys": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/StoryKey"
+        }
+      ],
+      "get": {
+        "operationId": "getStoryDeploys",
+        "tags": ["stories"],
+        "summary": "The story's slot leases, newest first.",
+        "responses": {
+          "200": {
+            "description": "The leases.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoryDeploys"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "requestDeploy",
+        "tags": ["stories"],
+        "summary": "Lease a slot to the story and deploy its pull request branches into it. 0 AIU.",
+        "description": "Records a lease, `queued`, in the transaction that picks the slot: `target` is a slot environment's id, or\n`any` for the story's own slot if it holds one, else the first free slot. A slot the story holds is taken again\nunder a new lease, and another slot moves the story there; either way the old lease is released. The reconciler then starts the Slots block's workflow with its\ninputs filled, follows its run and reads the slot's check URLs until they show the lease and the commits.\n`confirm` must be true (`400`). `409 invalid_state` for a cancelled story, one without an open pull request,\nno free slot (nothing waits in a queue), a slot another story holds or without a check URL for a repository\nthe story deploys, while the story's lease is `deploying`, or within one lease length of the slots' daily end.\nAnyone allowed into Ahoy may deploy.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeployRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The lease, queued.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlotLease"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/slot-leases/{leaseId}/release": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/LeaseId"
+        }
+      ],
+      "post": {
+        "operationId": "releaseSlotLease",
+        "tags": ["stories"],
+        "summary": "Release now. Ends a lease that holds a slot; the slot is free at once.",
+        "description": "Who asked for the lease, the story's owner or an admin. `409 invalid_state` when it has already ended.\n",
+        "responses": {
+          "200": {
+            "description": "The lease, released.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlotLease"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/slot-leases/{leaseId}/extend": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/LeaseId"
+        }
+      ],
+      "post": {
+        "operationId": "extendSlotLease",
+        "tags": ["stories"],
+        "summary": "Extend. One more lease length for a ready lease, never past the slots' daily end.",
+        "description": "Who asked for the lease, the story's owner or an admin. `409 invalid_state` when the lease is not `ready` or\nalready ends at the daily end.\n",
+        "responses": {
+          "200": {
+            "description": "The lease, with its new end.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlotLease"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/stories/{key}/branch-releases/all": {
       "parameters": [
         {
@@ -7735,6 +7925,124 @@
         }
       }
     },
+    "/settings/slots": {
+      "get": {
+        "operationId": "getSlotSettings",
+        "tags": ["settings"],
+        "summary": "Team settings › Environments › Slots, and the leases that hold a slot now.",
+        "description": "`settings` is null until an admin saves the block; `defaults` are what a new block starts with. `holding` are\nthe leases that hold a slot, for the list's \"Now\" column and an admin's Release. Anyone allowed into Ahoy\nreads it.\n",
+        "responses": {
+          "200": {
+            "description": "The Slots block.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlotSettingsPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "saveSlotSettings",
+        "tags": ["settings"],
+        "summary": "Save the Slots block (admins only). A change applies to the next lease.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SlotSettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The block as saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlotSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/settings/environments/{environmentId}/deploy": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/EnvironmentId"
+        }
+      ],
+      "put": {
+        "operationId": "setEnvironmentDeploy",
+        "tags": ["settings"],
+        "summary": "Set how an environment receives a deploy, `none` or `slot` with its key and check URLs (admins only).",
+        "description": "`version` is the environment's, as read. Each check URL is an https URL on the hosts Team settings › Defects ›\nReproduction allows, read without a session; it must show the commit the slot runs and the lease id.\n`409 invalid_state` while the slot is leased and the change would take it away or rename it.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnvironmentDeployRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The environment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Environment"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/settings/environments/{environmentId}": {
       "parameters": [
         {
@@ -8383,6 +8691,15 @@
       },
       "MeetingStoryDraftId": {
         "name": "draftId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "LeaseId": {
+        "name": "leaseId",
         "in": "path",
         "required": true,
         "schema": {
@@ -18119,6 +18436,7 @@
           "signIn",
           "writes",
           "versionUrl",
+          "deploy",
           "lastTest",
           "version",
           "updatedBy",
@@ -18231,6 +18549,9 @@
           "versionUrl": {
             "type": ["string", "null"]
           },
+          "deploy": {
+            "$ref": "#/components/schemas/EnvironmentDeploy"
+          },
           "lastTest": {
             "oneOf": [
               {
@@ -18275,6 +18596,541 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "EnvironmentDeploy": {
+        "description": "How the environment receives a deploy: not at all, or as a slot (design §4 \"Deploys\").",
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "none"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "slotKey", "checkUrls"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "slot"
+              },
+              "slotKey": {
+                "type": "string"
+              },
+              "checkUrls": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "Repository key to the URL that shows the commit the slot runs and the lease id."
+              }
+            }
+          }
+        ]
+      },
+      "EnvironmentDeployRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["version", "kind"],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["none", "slot"]
+          },
+          "slotKey": {
+            "type": ["string", "null"],
+            "maxLength": 63
+          },
+          "checkUrls": {
+            "type": "object",
+            "maxProperties": 10,
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 500
+            }
+          }
+        }
+      },
+      "DailyEnd": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["time", "zone"],
+        "properties": {
+          "time": {
+            "type": "string",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+          },
+          "zone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "An IANA time zone (Europe/Lisbon)."
+          }
+        }
+      },
+      "SlotSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "repository",
+          "workflow",
+          "ref",
+          "inputs",
+          "repositoryKeys",
+          "leaseMinutes",
+          "deployTimeoutMinutes",
+          "dailyEnd",
+          "version",
+          "updatedBy",
+          "updatedAt"
+        ],
+        "properties": {
+          "repository": {
+            "type": "string"
+          },
+          "workflow": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "inputs": {
+            "$ref": "#/components/schemas/BranchReleaseInputs"
+          },
+          "repositoryKeys": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "leaseMinutes": {
+            "type": "integer"
+          },
+          "deployTimeoutMinutes": {
+            "type": "integer"
+          },
+          "dailyEnd": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DailyEnd"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "updatedBy": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SlotSettingsRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["repository", "workflow", "ref"],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The version read; left out only for the first save."
+          },
+          "repository": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "workflow": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "inputs": {
+            "$ref": "#/components/schemas/BranchReleaseInputsRequest"
+          },
+          "repositoryKeys": {
+            "type": "object",
+            "maxProperties": 50,
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          "leaseMinutes": {
+            "type": "integer",
+            "minimum": 15,
+            "maximum": 480
+          },
+          "deployTimeoutMinutes": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 120
+          },
+          "dailyEnd": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DailyEnd"
+              }
+            ]
+          }
+        }
+      },
+      "SlotSettingsPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "canEdit",
+          "dispatchable",
+          "settings",
+          "defaults",
+          "holding"
+        ],
+        "properties": {
+          "canEdit": {
+            "type": "boolean"
+          },
+          "dispatchable": {
+            "type": "boolean",
+            "description": "Whether the reconciler, as it last reported, starts workflows; where it does not, leases stay queued."
+          },
+          "settings": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SlotSettings"
+              }
+            ]
+          },
+          "defaults": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["inputs", "leaseMinutes", "deployTimeoutMinutes"],
+            "properties": {
+              "inputs": {
+                "$ref": "#/components/schemas/BranchReleaseInputs"
+              },
+              "leaseMinutes": {
+                "type": "integer"
+              },
+              "deployTimeoutMinutes": {
+                "type": "integer"
+              }
+            }
+          },
+          "holding": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SlotLease"
+            }
+          }
+        }
+      },
+      "SlotLease": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "storyKey",
+          "environmentId",
+          "slotKey",
+          "baseUrl",
+          "state",
+          "repositories",
+          "workflowRepository",
+          "workflow",
+          "runUrl",
+          "lastCheck",
+          "error",
+          "requestedBy",
+          "requestedByName",
+          "requestedAt",
+          "dispatchedAt",
+          "readyAt",
+          "endsAt",
+          "deployDeadline",
+          "endedAt",
+          "endedBy"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The lease id, sent as the workflow's lease input."
+          },
+          "storyKey": {
+            "type": "string"
+          },
+          "environmentId": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "slotKey": {
+            "type": "string"
+          },
+          "baseUrl": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": ["queued", "deploying", "ready", "failed", "released"],
+            "description": "`queued`, `deploying` and `ready` hold the slot; `failed` and `released` have ended."
+          },
+          "repositories": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "key",
+                "repo",
+                "branch",
+                "commitAsked",
+                "commitFound"
+              ],
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "description": "The repository's key in the versions input."
+                },
+                "repo": {
+                  "type": "string",
+                  "description": "The plan alias."
+                },
+                "branch": {
+                  "type": "string"
+                },
+                "commitAsked": {
+                  "type": ["string", "null"],
+                  "description": "The pull request's head when it was dispatched."
+                },
+                "commitFound": {
+                  "type": ["string", "null"],
+                  "description": "The commit the slot was found running."
+                }
+              }
+            }
+          },
+          "workflowRepository": {
+            "type": "string"
+          },
+          "workflow": {
+            "type": "string"
+          },
+          "runUrl": {
+            "type": ["string", "null"]
+          },
+          "lastCheck": {
+            "type": ["string", "null"],
+            "description": "What the check URLs last showed, while deploying."
+          },
+          "error": {
+            "type": ["string", "null"]
+          },
+          "requestedBy": {
+            "type": "string"
+          },
+          "requestedByName": {
+            "type": ["string", "null"]
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dispatchedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "readyAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "deployDeadline": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "endedBy": {
+            "type": ["string", "null"]
+          }
+        }
+      },
+      "DeployRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["target", "confirm"],
+        "properties": {
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "`any`, or a slot environment's id."
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Must be true: the deploy replaces what the slot runs."
+          }
+        }
+      },
+      "SlotStanding": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "leaseId",
+          "storyKey",
+          "state",
+          "endsAt",
+          "reason"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["free", "this_story", "other_story", "unusable"]
+          },
+          "leaseId": {
+            "type": ["string", "null"]
+          },
+          "storyKey": {
+            "type": ["string", "null"]
+          },
+          "state": {
+            "type": ["string", "null"],
+            "enum": ["queued", "deploying", "ready", "failed", "released", null]
+          },
+          "endsAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "reason": {
+            "type": ["string", "null"]
+          }
+        }
+      },
+      "StoryDeployTargets": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "dispatchable",
+          "slots",
+          "unavailable",
+          "anyFree",
+          "anyFreeReason",
+          "current"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "dispatchable": {
+            "type": "boolean"
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "environmentId",
+                "name",
+                "slotKey",
+                "baseUrl",
+                "standing"
+              ],
+              "properties": {
+                "environmentId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "slotKey": {
+                  "type": "string"
+                },
+                "baseUrl": {
+                  "type": "string"
+                },
+                "standing": {
+                  "$ref": "#/components/schemas/SlotStanding"
+                }
+              }
+            }
+          },
+          "unavailable": {
+            "type": ["string", "null"]
+          },
+          "anyFree": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "anyFreeReason": {
+            "type": ["string", "null"]
+          },
+          "current": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SlotLease"
+              }
+            ]
+          }
+        }
+      },
+      "StoryDeploys": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "dispatchable", "leases"],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "dispatchable": {
+            "type": "boolean"
+          },
+          "leases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SlotLease"
+            }
           }
         }
       },

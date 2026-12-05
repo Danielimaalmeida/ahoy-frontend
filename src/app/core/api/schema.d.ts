@@ -1099,6 +1099,108 @@ export interface paths {
     readonly patch?: never;
     readonly trace?: never;
   };
+  readonly '/stories/{key}/deploy-targets': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly key: components['parameters']['StoryKey'];
+      };
+      readonly cookie?: never;
+    };
+    /**
+     * The slots of the story's Deploy menu, each with how it stands, and whether Any free slot is offered.
+     * @description Each slot (an environment of Team settings › Environments whose deploy kind is `slot`), in slot key order,
+     *     with its standing: `free`, `this_story` (the story's own lease), `other_story` (who holds it and until when)
+     *     or `unusable` (a repository the story would deploy has no check URL). `unavailable` says why no slot can be
+     *     asked for at all; `anyFree` is the slot Any free slot would take (the story's own slot if it holds one, else
+     *     the first free one), or null with `anyFreeReason`. `current` is the story's lease that holds a slot. TEST is
+     *     not listed: the menu's TEST entry is Branch releases'. Spends nothing.
+     */
+    readonly get: operations['getStoryDeployTargets'];
+    readonly put?: never;
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/stories/{key}/deploys': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly key: components['parameters']['StoryKey'];
+      };
+      readonly cookie?: never;
+    };
+    /** The story's slot leases, newest first. */
+    readonly get: operations['getStoryDeploys'];
+    readonly put?: never;
+    /**
+     * Lease a slot to the story and deploy its pull request branches into it. 0 AIU.
+     * @description Records a lease, `queued`, in the transaction that picks the slot: `target` is a slot environment's id, or
+     *     `any` for the story's own slot if it holds one, else the first free slot. A slot the story holds is taken again
+     *     under a new lease, and another slot moves the story there; either way the old lease is released. The reconciler then starts the Slots block's workflow with its
+     *     inputs filled, follows its run and reads the slot's check URLs until they show the lease and the commits.
+     *     `confirm` must be true (`400`). `409 invalid_state` for a cancelled story, one without an open pull request,
+     *     no free slot (nothing waits in a queue), a slot another story holds or without a check URL for a repository
+     *     the story deploys, while the story's lease is `deploying`, or within one lease length of the slots' daily end.
+     *     Anyone allowed into Ahoy may deploy.
+     */
+    readonly post: operations['requestDeploy'];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/slot-leases/{leaseId}/release': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly leaseId: components['parameters']['LeaseId'];
+      };
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /**
+     * Release now. Ends a lease that holds a slot; the slot is free at once.
+     * @description Who asked for the lease, the story's owner or an admin. `409 invalid_state` when it has already ended.
+     */
+    readonly post: operations['releaseSlotLease'];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/slot-leases/{leaseId}/extend': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly leaseId: components['parameters']['LeaseId'];
+      };
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /**
+     * Extend. One more lease length for a ready lease, never past the slots' daily end.
+     * @description Who asked for the lease, the story's owner or an admin. `409 invalid_state` when the lease is not `ready` or
+     *     already ends at the daily end.
+     */
+    readonly post: operations['extendSlotLease'];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
   readonly '/stories/{key}/branch-releases/all': {
     readonly parameters: {
       readonly query?: never;
@@ -3615,6 +3717,53 @@ export interface paths {
      *     case ignored. Every change is in `settings_events` (`environment.created`).
      */
     readonly post: operations['addEnvironment'];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/settings/slots': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    /**
+     * Team settings › Environments › Slots, and the leases that hold a slot now.
+     * @description `settings` is null until an admin saves the block; `defaults` are what a new block starts with. `holding` are
+     *     the leases that hold a slot, for the list's "Now" column and an admin's Release. Anyone allowed into Ahoy
+     *     reads it.
+     */
+    readonly get: operations['getSlotSettings'];
+    /** Save the Slots block (admins only). A change applies to the next lease. */
+    readonly put: operations['saveSlotSettings'];
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/settings/environments/{environmentId}/deploy': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly environmentId: components['parameters']['EnvironmentId'];
+      };
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    /**
+     * Set how an environment receives a deploy, `none` or `slot` with its key and check URLs (admins only).
+     * @description `version` is the environment's, as read. Each check URL is an https URL on the hosts Team settings › Defects ›
+     *     Reproduction allows, read without a session; it must show the commit the slot runs and the lease id.
+     *     `409 invalid_state` while the slot is leased and the change would take it away or rename it.
+     */
+    readonly put: operations['setEnvironmentDeploy'];
+    readonly post?: never;
     readonly delete?: never;
     readonly options?: never;
     readonly head?: never;
@@ -6874,6 +7023,7 @@ export interface components {
       /** @description Whether its account may change data; false: read-only. */
       readonly writes: boolean;
       readonly versionUrl: string | null;
+      readonly deploy: components['schemas']['EnvironmentDeploy'];
       readonly lastTest: null | {
         /** @enum {string} */
         readonly result: 'signed_in' | 'refused' | 'unreachable' | 'failed';
@@ -6888,6 +7038,166 @@ export interface components {
       readonly updatedByName: string | null;
       /** Format: date-time */
       readonly updatedAt: string;
+    };
+    /** @description How the environment receives a deploy: not at all, or as a slot (design §4 "Deploys"). */
+    readonly EnvironmentDeploy:
+      | {
+          /** @constant */
+          readonly kind: 'none';
+        }
+      | {
+          /** @constant */
+          readonly kind: 'slot';
+          readonly slotKey: string;
+          /** @description Repository key to the URL that shows the commit the slot runs and the lease id. */
+          readonly checkUrls: {
+            readonly [key: string]: string;
+          };
+        };
+    readonly EnvironmentDeployRequest: {
+      readonly version: number;
+      /** @enum {string} */
+      readonly kind: 'none' | 'slot';
+      readonly slotKey?: string | null;
+      readonly checkUrls?: {
+        readonly [key: string]: string;
+      };
+    };
+    readonly DailyEnd: {
+      readonly time: string;
+      /** @description An IANA time zone (Europe/Lisbon). */
+      readonly zone: string;
+    };
+    readonly SlotSettings: {
+      readonly repository: string;
+      readonly workflow: string;
+      readonly ref: string;
+      readonly inputs: components['schemas']['BranchReleaseInputs'];
+      readonly repositoryKeys: {
+        readonly [key: string]: string;
+      };
+      readonly leaseMinutes: number;
+      readonly deployTimeoutMinutes: number;
+      readonly dailyEnd: null | components['schemas']['DailyEnd'];
+      readonly version: number;
+      readonly updatedBy: string;
+      /** Format: date-time */
+      readonly updatedAt: string;
+    };
+    readonly SlotSettingsRequest: {
+      /** @description The version read; left out only for the first save. */
+      readonly version?: number;
+      readonly repository: string;
+      readonly workflow: string;
+      readonly ref: string;
+      readonly inputs?: components['schemas']['BranchReleaseInputsRequest'];
+      readonly repositoryKeys?: {
+        readonly [key: string]: string;
+      };
+      readonly leaseMinutes?: number;
+      readonly deployTimeoutMinutes?: number;
+      readonly dailyEnd?: null | components['schemas']['DailyEnd'];
+    };
+    readonly SlotSettingsPage: {
+      readonly canEdit: boolean;
+      /** @description Whether the reconciler, as it last reported, starts workflows; where it does not, leases stay queued. */
+      readonly dispatchable: boolean;
+      readonly settings: null | components['schemas']['SlotSettings'];
+      readonly defaults: {
+        readonly inputs: components['schemas']['BranchReleaseInputs'];
+        readonly leaseMinutes: number;
+        readonly deployTimeoutMinutes: number;
+      };
+      readonly holding: readonly components['schemas']['SlotLease'][];
+    };
+    readonly SlotLease: {
+      /**
+       * Format: uuid
+       * @description The lease id, sent as the workflow's lease input.
+       */
+      readonly id: string;
+      readonly storyKey: string;
+      /** Format: uuid */
+      readonly environmentId: string | null;
+      readonly slotKey: string;
+      readonly baseUrl: string;
+      /**
+       * @description `queued`, `deploying` and `ready` hold the slot; `failed` and `released` have ended.
+       * @enum {string}
+       */
+      readonly state: 'queued' | 'deploying' | 'ready' | 'failed' | 'released';
+      readonly repositories: readonly {
+        /** @description The repository's key in the versions input. */
+        readonly key: string;
+        /** @description The plan alias. */
+        readonly repo: string;
+        readonly branch: string;
+        /** @description The pull request's head when it was dispatched. */
+        readonly commitAsked: string | null;
+        /** @description The commit the slot was found running. */
+        readonly commitFound: string | null;
+      }[];
+      readonly workflowRepository: string;
+      readonly workflow: string;
+      readonly runUrl: string | null;
+      /** @description What the check URLs last showed, while deploying. */
+      readonly lastCheck: string | null;
+      readonly error: string | null;
+      readonly requestedBy: string;
+      readonly requestedByName: string | null;
+      /** Format: date-time */
+      readonly requestedAt: string;
+      /** Format: date-time */
+      readonly dispatchedAt: string | null;
+      /** Format: date-time */
+      readonly readyAt: string | null;
+      /** Format: date-time */
+      readonly endsAt: string | null;
+      /** Format: date-time */
+      readonly deployDeadline: string | null;
+      /** Format: date-time */
+      readonly endedAt: string | null;
+      readonly endedBy: string | null;
+    };
+    readonly DeployRequest: {
+      /** @description `any`, or a slot environment's id. */
+      readonly target: string;
+      /** @description Must be true: the deploy replaces what the slot runs. */
+      readonly confirm: boolean;
+    };
+    readonly SlotStanding: {
+      /** @enum {string} */
+      readonly kind: 'free' | 'this_story' | 'other_story' | 'unusable';
+      readonly leaseId: string | null;
+      readonly storyKey: string | null;
+      /** @enum {string|null} */
+      readonly state:
+        'queued' | 'deploying' | 'ready' | 'failed' | 'released' | null;
+      /** Format: date-time */
+      readonly endsAt: string | null;
+      readonly reason: string | null;
+    };
+    readonly StoryDeployTargets: {
+      readonly key: string;
+      readonly dispatchable: boolean;
+      readonly slots: readonly {
+        /** Format: uuid */
+        readonly environmentId: string;
+        readonly name: string;
+        readonly slotKey: string;
+        readonly baseUrl: string;
+        readonly standing: components['schemas']['SlotStanding'];
+      }[];
+      readonly unavailable: string | null;
+      /** Format: uuid */
+      readonly anyFree: string | null;
+      readonly anyFreeReason: string | null;
+      readonly current: null | components['schemas']['SlotLease'];
+    };
+    readonly StoryDeploys: {
+      readonly key: string;
+      readonly dispatchable: boolean;
+      readonly leases: readonly components['schemas']['SlotLease'][];
     };
     readonly EnvironmentRequest: {
       readonly name: string;
@@ -7427,6 +7737,7 @@ export interface components {
     readonly ConversationId: string;
     readonly ProposalId: string;
     readonly MeetingStoryDraftId: string;
+    readonly LeaseId: string;
     readonly EnvironmentId: string;
     readonly SonarServerId: string;
     readonly SonarRepositoryId: string;
@@ -8853,6 +9164,141 @@ export interface operations {
         };
         content: {
           readonly 'application/json': components['schemas']['BranchRelease'];
+        };
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+      readonly 409: components['responses']['Problem'];
+    };
+  };
+  readonly getStoryDeployTargets: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly key: components['parameters']['StoryKey'];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description The menu's slots. */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['StoryDeployTargets'];
+        };
+      };
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+    };
+  };
+  readonly getStoryDeploys: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly key: components['parameters']['StoryKey'];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description The leases. */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['StoryDeploys'];
+        };
+      };
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+    };
+  };
+  readonly requestDeploy: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly key: components['parameters']['StoryKey'];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly 'application/json': components['schemas']['DeployRequest'];
+      };
+    };
+    readonly responses: {
+      /** @description The lease, queued. */
+      readonly 202: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['SlotLease'];
+        };
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+      readonly 409: components['responses']['Problem'];
+    };
+  };
+  readonly releaseSlotLease: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly leaseId: components['parameters']['LeaseId'];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description The lease, released. */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['SlotLease'];
+        };
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+      readonly 409: components['responses']['Problem'];
+    };
+  };
+  readonly extendSlotLease: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly leaseId: components['parameters']['LeaseId'];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description The lease, with its new end. */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['SlotLease'];
         };
       };
       readonly 400: components['responses']['Problem'];
@@ -12537,6 +12983,88 @@ export interface operations {
       readonly 401: components['responses']['Problem'];
       readonly 403: components['responses']['Problem'];
       readonly 503: components['responses']['Problem'];
+    };
+  };
+  readonly getSlotSettings: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description The Slots block. */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['SlotSettingsPage'];
+        };
+      };
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+    };
+  };
+  readonly saveSlotSettings: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly 'application/json': components['schemas']['SlotSettingsRequest'];
+      };
+    };
+    readonly responses: {
+      /** @description The block as saved. */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['SlotSettings'];
+        };
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+      readonly 409: components['responses']['Problem'];
+    };
+  };
+  readonly setEnvironmentDeploy: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly environmentId: components['parameters']['EnvironmentId'];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly 'application/json': components['schemas']['EnvironmentDeployRequest'];
+      };
+    };
+    readonly responses: {
+      /** @description The environment. */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['Environment'];
+        };
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+      readonly 409: components['responses']['Problem'];
     };
   };
   readonly updateEnvironment: {

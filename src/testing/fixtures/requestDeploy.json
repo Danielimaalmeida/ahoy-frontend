@@ -1,0 +1,38 @@
+{
+  "id": "5b0e9c2a-7d41-4f3e-9a6b-2c8d1e0f4a7b",
+  "storyKey": "PROJ-123",
+  "environmentId": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f",
+  "slotKey": "slot-1",
+  "baseUrl": "https://slot-1.example.com",
+  "state": "queued",
+  "repositories": [
+    {
+      "key": "example-api",
+      "repo": "api",
+      "branch": "feature/PROJ-123-api",
+      "commitAsked": null,
+      "commitFound": null
+    },
+    {
+      "key": "example-web",
+      "repo": "web",
+      "branch": "feature/PROJ-123-web",
+      "commitAsked": null,
+      "commitFound": null
+    }
+  ],
+  "workflowRepository": "example/ops",
+  "workflow": "slot-deploy.yaml",
+  "runUrl": null,
+  "lastCheck": null,
+  "error": null,
+  "requestedBy": "alex@example.com",
+  "requestedByName": "Alex Example",
+  "requestedAt": "2026-12-05T10:31:00.000Z",
+  "dispatchedAt": null,
+  "readyAt": null,
+  "endsAt": null,
+  "deployDeadline": null,
+  "endedAt": null,
+  "endedBy": null
+}

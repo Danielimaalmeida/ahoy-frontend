@@ -1,0 +1,22 @@
+{
+  "repository": "example/ops",
+  "workflow": "slot-deploy.yaml",
+  "ref": "main",
+  "inputs": {
+    "slot": "{{slot}}",
+    "lease": "{{lease}}",
+    "versions": "{{versions}}"
+  },
+  "repositoryKeys": {
+    "example/web-app": "example-web"
+  },
+  "leaseMinutes": 60,
+  "deployTimeoutMinutes": 20,
+  "dailyEnd": {
+    "time": "19:00",
+    "zone": "Europe/Lisbon"
+  },
+  "version": 2,
+  "updatedBy": "alex@example.com",
+  "updatedAt": "2026-12-05T09:00:00.000Z"
+}
