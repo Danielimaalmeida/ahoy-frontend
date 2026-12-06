@@ -77,47 +77,72 @@ export function planContent(key: string): PlanContent {
   };
 }
 
-/** The implementation plan of a revision; a later round answers the reason of the send-back. */
+/** The implementation plan of a revision, in the outline the Cartographer's brief defines; a later round answers the reason of the send-back. */
 export function implementationPlan(
   key: string,
   title: string,
   round: number,
   revisionReason: string | null
 ): string {
+  const extra =
+    round > 1
+      ? `| AC${round + 1} | Revision ${round} adds what the review asked for | WP2 | 1 |\n`
+      : '';
   const lines = [
-    `# Implementation plan: ${key} ${title}`,
+    `# ${key} — ${title}`,
     '',
-    '## Summary',
-    '',
+    '## In short',
     `${title}, in two work packages: the API first, then the web front end.`,
     '',
-    '## Acceptance criteria',
+    '**Before you approve, check:**',
+    '- Existing behaviour is unchanged for everyone else (AC2).',
     '',
-    '- AC1 The change is visible on the page the ticket names.',
-    '- AC2 Existing behaviour is unchanged for everyone else.',
+    '## What changes',
+    '```',
+    'api    branch feature/' + key + '    WP1, implementer',
+    '  ~ the API response            gains the field the page needs (AC1)',
+    '```',
+    '',
+    '```',
+    'web    branch feature/' + key + '    WP2, implementer, after WP1',
+    '  ~ the page                    shows the new field (AC1)',
+    '  = the shared components       reused for the empty and the filled state (AC2)',
+    '```',
+    '',
+    '## Decisions',
+    '**D1 — The API changes first.**',
+    '- Why: the page needs the field before it can show it.',
+    '',
+    '## Not in this delivery',
+    '- Changes to other pages.',
+    '',
+    '## Acceptance criteria',
+    '| AC  | Criterion                                        | WP  | Tests |',
+    '|-----|--------------------------------------------------|-----|-------|',
+    '| AC1 | The change is visible on the page the ticket names | WP1, WP2 | 2 |',
+    '| AC2 | Existing behaviour is unchanged for everyone else | WP2 | 1 |',
   ];
-  if (round > 1)
-    lines.push(
-      `- AC${round + 1} Revision ${round} adds what the review asked for.`
-    );
+  if (extra !== '') lines.push(extra.trimEnd());
   lines.push(
     '',
-    '## WP1 API',
+    '## Risks',
+    '- R1 — The field is missing for old records → the page shows its empty state.',
     '',
-    '- Add the field the page needs to the API response.',
-    '- Cover it with a contract test.',
+    'None: flow, API contract, assumptions, actions outside this delivery.',
     '',
-    '## WP2 Web',
+    '---',
     '',
-    '- Show the new field on the page.',
-    '- Add a component test for the empty and the filled state.',
+    '## For the implementer and the reviewer',
+    '**WP1 — implementer**',
+    '- Tests drive: the API response, with and without the field.',
+    '',
+    '**WP2 — implementer**',
+    '- Tests drive: the page, in its empty and its filled state.',
     ''
   );
   if (revisionReason !== null)
     lines.push(
-      '## Changes in this revision',
-      '',
-      `- Answers the review: ${revisionReason.replace(/\s+/g, ' ')}`,
+      `Answers the review: ${revisionReason.replace(/\s+/g, ' ')}`,
       ''
     );
   return lines.join('\n');

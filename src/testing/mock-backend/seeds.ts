@@ -39,53 +39,149 @@ import type { NewEvent, World } from './world';
 
 const AIU = 1_000_000_000;
 
-/** The plan PROJ-123 is waiting on (revision 2), as in `src/testing/fixtures/getArtifactContent.json`. */
-const PROJ_123_PLAN_2 = `# Implementation plan: PROJ-123 Show invoice due date on the billing page
+/** The plan PROJ-123 is waiting on (revision 2), in the outline the Cartographer's brief defines. */
+const PROJ_123_PLAN_2 = `# PROJ-123 — Show invoice due date on the billing page
 
-## Summary
+## In short
+Each open invoice shows its due date on the billing page and in the invoice list, in the customer's timezone, and is marked overdue once the date has passed.
+Two repositories: \`billing-api\` returns the dates, \`billing-web\` shows them.
 
-Show each invoice's due date on the billing page and in the invoice list,
-in the customer's timezone, with a clear overdue state.
+**Before you approve, check:**
+- Due dates and the overdue mark use the customer's timezone, not the server's, as the review asked (D1).
+- A paid invoice shows no due date at all, not a struck-through one (D2).
+- The "Overdue" badge is new in the design system and not in the Figma file (D3).
+- Exports keep ISO 8601 dates, not the viewer's locale format (D4).
+
+## What changes
+\`\`\`
+billing-api    branch feature/PROJ-123-invoice-due-date    WP1, billing-api-implementer
+  ~ src/invoices/InvoiceDto.java          gains dueDate and isOverdue (AC1, AC4)
+  + src/invoices/OverdueCalculator.java   isOverdue against the customer's timezone (AC4, D1)
+  ~ src/invoices/InvoiceService.java      fills the two fields; none for a paid invoice (AC1, D2)
+  = src/customers/CustomerTimezone.java   gives the timezone the calculator uses
+\`\`\`
+
+\`\`\`
+billing-web    branch feature/PROJ-123-invoice-due-date    WP2, billing-web-implementer, after WP1
+  ~ src/billing/BillingPage.tsx           shows the due date of each invoice (AC1, AC3)
+  ~ src/billing/InvoiceList.tsx           due date column, overdue first (AC2, AC5)
+  + an overdue badge component            the "Overdue" badge (AC5, D3)
+  = formatDate                            formats the date like the page's other dates (AC3)
+\`\`\`
+
+## Decisions
+**D1 — Due dates and "overdue" use the customer's timezone \`(Q1)\`.**
+- Why: today the server's timezone decides, so an invoice due tonight turns overdue early for customers west of it.
+- Rejected: the viewer's timezone. Two people would disagree on what is overdue.
+
+**D2 — A paid invoice shows no due date.**
+- Why: the date no longer applies once the invoice is paid.
+
+**D3 — The "Overdue" badge is a new component of the design system.**
+- Why: no existing badge has the warning tone the design shows.
+- Rejected: a coloured date. Colour alone does not tell.
+
+**D4 — Exports keep ISO 8601.**
+- Why: other systems read them.
+
+## Not in this delivery
+- Due-date reminder emails — a separate story \`(Q2)\`.
+- Sorting the whole invoice list by due date — the page only puts overdue invoices first.
 
 ## Acceptance criteria
+| AC  | Criterion                                           | WP       | Tests |
+|-----|-----------------------------------------------------|----------|-------|
+| AC1 | The billing page shows the due date of each invoice | WP1, WP2 | 2     |
+| AC2 | The invoice list has a due date column              | WP2      | 1     |
+| AC3 | Dates use the viewer's locale; exports use ISO 8601 | WP2      | 1     |
+| AC4 | Due dates and overdue use the customer's timezone   | WP1      | 2     |
+| AC5 | Overdue invoices show an "Overdue" badge            | WP2      | 1     |
 
-- AC1 The billing page shows the due date of each invoice.
-- AC2 The invoice list has a due date column.
-- AC3 Dates use the viewer's locale format; exports use ISO 8601.
-- AC4 Due dates and overdue checks use the customer's timezone.
-- AC5 Overdue invoices show an "Overdue" badge.
+## Risks
+- R1 — Customers with no timezone saved → the calculator falls back to UTC, and AC4's test covers it.
 
-## WP1 Due date in the invoice API
+None: flow, API contract, assumptions, actions outside this delivery.
 
-- Add \`dueDate\` and \`isOverdue\` to the invoice response.
-- Compute \`isOverdue\` against the customer's timezone, not the server's.
+---
 
-## WP2 Billing page and invoice list
+## For the implementer and the reviewer
+**WP1 — billing-api-implementer**
+- Tests drive: \`InvoiceService\`, with invoices due around midnight in two timezones.
+- Constraint: D1, D2.
 
-- Show the due date on the billing page and as a column in the invoice list.
-- An "Overdue" badge and sort order for overdue invoices.
+**WP2 — billing-web-implementer**
+- Tests drive: \`InvoiceList\`, rendered with test invoices and a fixed date.
+- Constraint: the badge colour comes from the design tokens (D3).
+
+| AC  | Tests (\`test_ids\`)                          |
+|-----|---------------------------------------------|
+| AC1 | \`shows the due date\`, \`returns dueDate\`      |
+| AC2 | \`lists the due date column\`                  |
+| AC3 | \`formats the date for the viewer\`            |
+| AC4 | \`uses the customer's timezone\`, \`falls back to UTC\` |
+| AC5 | \`marks an overdue invoice\`                   |
+
+Sources: \`plan-sources.md\`. Questions answered: Q1, Q2.
 `;
 
 /** Revision 1 of the same plan, the one jordan sent back. */
-const PROJ_123_PLAN_1 = `# Implementation plan: PROJ-123 Show invoice due date on the billing page
+const PROJ_123_PLAN_1 = `# PROJ-123 — Show invoice due date on the billing page
 
-## Summary
+## In short
+Each open invoice shows its due date on the billing page and in the invoice list.
+Two repositories: \`billing-api\` returns the dates, \`billing-web\` shows them.
 
-Show each invoice's due date on the billing page and in the invoice list.
+**Before you approve, check:**
+- A paid invoice shows no due date at all, not a struck-through one (D2).
+- Exports keep ISO 8601 dates, not the viewer's locale format (D4).
+
+## What changes
+\`\`\`
+billing-api    branch feature/PROJ-123-invoice-due-date    WP1, billing-api-implementer
+  ~ src/invoices/InvoiceDto.java          gains dueDate (AC1)
+  ~ src/invoices/InvoiceService.java      fills it; none for a paid invoice (AC1, D2)
+\`\`\`
+
+\`\`\`
+billing-web    branch feature/PROJ-123-invoice-due-date    WP2, billing-web-implementer, after WP1
+  ~ src/billing/BillingPage.tsx           shows the due date of each invoice (AC1, AC3)
+  ~ src/billing/InvoiceList.tsx           due date column (AC2)
+  = formatDate                            formats the date like the page's other dates (AC3)
+\`\`\`
+
+## Decisions
+**D2 — A paid invoice shows no due date.**
+- Why: the date no longer applies once the invoice is paid.
+
+**D4 — Exports keep ISO 8601.**
+- Why: other systems read them.
+
+## Not in this delivery
+- Due-date reminder emails — a separate story.
 
 ## Acceptance criteria
+| AC  | Criterion                                           | WP       | Tests |
+|-----|-----------------------------------------------------|----------|-------|
+| AC1 | The billing page shows the due date of each invoice | WP1, WP2 | 2     |
+| AC2 | The invoice list has a due date column              | WP2      | 1     |
+| AC3 | Dates use the viewer's locale; exports use ISO 8601 | WP2      | 1     |
 
-- AC1 The billing page shows the due date of each invoice.
-- AC2 The invoice list has a due date column.
-- AC3 Dates use the viewer's locale format; exports use ISO 8601.
+None: risks, flow, API contract, assumptions, actions outside this delivery.
 
-## WP1 Due date in the invoice API
+---
 
-- Add \`dueDate\` to the invoice response.
+## For the implementer and the reviewer
+**WP1 — billing-api-implementer**
+- Tests drive: \`InvoiceService\`.
 
-## WP2 Billing page and invoice list
+**WP2 — billing-web-implementer**
+- Tests drive: \`InvoiceList\`.
 
-- Show the due date on the billing page and as a column in the invoice list.
+| AC  | Tests (\`test_ids\`)               |
+|-----|----------------------------------|
+| AC1 | \`shows the due date\`, \`returns dueDate\` |
+| AC2 | \`lists the due date column\`       |
+| AC3 | \`formats the date for the viewer\` |
 `;
 
 const PROJ_123_SOURCES_BEFORE = `# Plan sources

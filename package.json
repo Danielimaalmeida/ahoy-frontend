@@ -48,7 +48,6 @@
     "tokens:check": "node scripts/build-tokens.mjs --check"
   },
   "dependencies": {
-    "@angular/animations": "22.2.1",
     "@angular/cdk": "22.2.1",
     "@angular/common": "22.2.1",
     "@angular/compiler": "22.2.1",
@@ -56,7 +55,6 @@
     "@angular/forms": "22.2.1",
     "@angular/platform-browser": "22.2.1",
     "@angular/router": "22.2.1",
-    "@acme-ds/components": "12.2.0",
     "diff": "9.0.0",
     "marked": "18.1.0",
     "rxjs": "7.8.2",

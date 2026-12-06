@@ -1,7 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { FedevAuthService, MockAuthService } from '@acme-fedev/auth';
 import { environment } from '../environments/environment';
-import { createAppConfig, LOCAL_USER } from './app.config';
+import {
+  createAppConfig,
+  initializeSilentTokenRefresh,
+  LOCAL_USER,
+} from './app.config';
 
 describe('createAppConfig', () => {
   it('signs in the local user through the auth library mock when the environment asks for it', () => {
@@ -27,5 +31,70 @@ describe('createAppConfig', () => {
     expect(TestBed.inject(FedevAuthService)).not.toBeInstanceOf(
       MockAuthService
     );
+  });
+
+  it('sets up silent access-token refresh after authentication initializes', async () => {
+    const calls: string[] = [];
+    const auth = {
+      initialize: vi.fn(async () => {
+        calls.push('initialize');
+      }),
+      isUserAuthenticated: vi.fn(() => true),
+      setupAutomaticSilentRefresh: vi.fn(() => {
+        calls.push('setup');
+      }),
+    };
+
+    await initializeSilentTokenRefresh(auth, true);
+
+    expect(auth.setupAutomaticSilentRefresh).toHaveBeenCalledWith(
+      undefined,
+      'access_token',
+      true
+    );
+    expect(calls).toEqual(['initialize', 'setup']);
+  });
+
+  it('does not set up silent refresh when disabled', async () => {
+    const auth = {
+      initialize: vi.fn(async () => undefined),
+      isUserAuthenticated: vi.fn(() => true),
+      setupAutomaticSilentRefresh: vi.fn(),
+    };
+
+    await initializeSilentTokenRefresh(auth, false);
+
+    expect(auth.initialize).not.toHaveBeenCalled();
+    expect(auth.setupAutomaticSilentRefresh).not.toHaveBeenCalled();
+  });
+
+  it('still lets the app start when silent refresh fails to set up', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const auth = {
+      initialize: vi.fn(async () => undefined),
+      isUserAuthenticated: vi.fn(() => true),
+      setupAutomaticSilentRefresh: vi.fn(() => {
+        throw new Error('no discovery document');
+      }),
+    };
+
+    await expect(initializeSilentTokenRefresh(auth, true)).resolves.toBe(
+      undefined
+    );
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+
+  it('does not set up silent refresh when the user is unauthenticated', async () => {
+    const auth = {
+      initialize: vi.fn(async () => undefined),
+      isUserAuthenticated: vi.fn(() => false),
+      setupAutomaticSilentRefresh: vi.fn(),
+    };
+
+    await initializeSilentTokenRefresh(auth, true);
+
+    expect(auth.initialize).toHaveBeenCalledOnce();
+    expect(auth.setupAutomaticSilentRefresh).not.toHaveBeenCalled();
   });
 });

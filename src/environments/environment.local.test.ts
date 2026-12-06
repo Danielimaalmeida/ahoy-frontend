@@ -16,6 +16,7 @@ export const environment = {
   skipIssuerCheck: true,
   useHttpBasicAuth: false,
   callDiscoveryDocument: false,
+  setupAutomaticSilentRefresh: true,
   loginUrl: `${oauth2Host}/auth/oauth2/realms/root/realms/alpha/authorize`,
   logoutUrl: `${oauth2Host}/auth/oauth2/realms/root/realms/alpha/connect/endSession`,
   tokenEndpoint: `${oauth2Host}/auth/oauth2/realms/root/realms/alpha/access_token`,

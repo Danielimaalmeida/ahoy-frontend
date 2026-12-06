@@ -1,21 +1,17 @@
 import {
   Component,
-  computed,
+  type ElementRef,
   inject,
   input,
+  linkedSignal,
   model,
   output,
+  viewChild,
 } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
-import {
-  DsBadgeModule,
-  DsButtonModule,
-  DsFormFieldModule,
-  DsHeaderModule,
-  type DsHeaderUserInfo,
-  DsIconModule,
-  DsMenuModule,
-} from '@acme-ds/components';
+import { Button } from '@ui/button/button';
+import { Icon } from '@ui/icon/icon';
+import { Logo } from '@ui/logo/logo';
 import { ChristmasService } from '@ui/theme/christmas.service';
 
 /** The state of the live event stream: connected, trying again, or given up (the page is not updating itself). */
@@ -30,19 +26,18 @@ export interface TopBarUser {
 
 const EXACT = { exact: true } as const;
 const PREFIX = { exact: false } as const;
+let nextMenuId = 0;
 /** Temporary Christmas decoration: a six-armed snowflake in a 24×24 box, drawn with strokes. */
 const SNOWFLAKE_PATH =
   'M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5M4.3 10.3 7.6 9 7 5.6M19.7 13.7 16.4 15l.6 3.4M4.3 13.7 7.6 15 7 18.4M19.7 10.3 16.4 9l.6-3.4';
 
 /**
- * The app header on every screen: ACME Density's `ds-header` (ACME Group logos, the app name linking home, the imprint and
- * the user menu with Team settings and Log out) around the destinations (ghost `ds-button`s on links, with a `ds-badge`
- * for the count), search (`ds-form-field` with a `ds-input`), the Live indicator and **Start voyage** (the only primary
- * `ds-button`). `ds-header` is sticky. The current destination carries `aria-current="page"`; **Needs you** shows how
- * many voyages need a person (hidden at 0). When the stream drops, "Live" becomes a "Reconnecting to live updates…"
- * pill. The search text is two-way: `queryChange` emits as the person types, and `query` puts back the text of the
- * current `?q=`. The user menu shows the name and e-mail and emits `logout`; authentication remains the shell's
- * responsibility.
+ * The app header on every screen: the logo, the three destinations, search, the Live indicator, **Start voyage** (the only
+ * primary button) and the signed-in person. It wraps on narrow screens and is never sticky. The current destination
+ * carries `aria-current="page"`; **Needs you** shows how many voyages need a person (hidden at 0). When the stream
+ * drops, "Live" becomes a "Reconnecting to live updates…" pill. The search text is two-way: `queryChange` emits as the
+ * person types, and `query` puts back the text of the current `?q=`. The account disclosure shows the name and e-mail
+ * and emits `logout`; authentication remains the shell's responsibility.
  *
  * ```html
  * <ah-top-bar [needsYou]="store.needsYou().length" [live]="bus.state()" [user]="user()" [(query)]="query" />
@@ -50,171 +45,186 @@ const SNOWFLAKE_PATH =
  */
 @Component({
   selector: 'ah-top-bar',
-  imports: [
-    DsBadgeModule,
-    DsButtonModule,
-    DsFormFieldModule,
-    DsHeaderModule,
-    DsIconModule,
-    DsMenuModule,
-    RouterLink,
-    RouterLinkActive,
-  ],
+  imports: [Button, Icon, Logo, RouterLink, RouterLinkActive],
   styleUrl: './top-bar.scss',
   host: {
     '[class.christmas]': 'christmas.enabled()',
+    '(document:click)': 'dismissOutside($event)',
+    '(document:keydown.escape)': 'closeMenu(true)',
   },
   template: `
-    <ds-header
-      appName="Ahoy"
-      homeLink="/"
-      brandLogos="ACME"
-      [userInfo]="headerUser()"
-      [menuTemplate]="accountMenu"
-      (requestLogout)="logout.emit(null)"
-    >
-      <div class="ah-topbar__content">
-        <nav class="ah-nav" aria-label="Main">
+    <header class="ah-topbar">
+      <ah-logo />
+      <nav class="ah-nav" aria-label="Main">
+        <a
+          class="ah-nav__item"
+          routerLink="/"
+          routerLinkActive
+          ariaCurrentWhenActive="page"
+          [routerLinkActiveOptions]="exact"
+          >Needs you
+          @if (needsYou() > 0) {
+            <span class="ah-count">{{ needsYou() }}</span>
+          }
+        </a>
+        <a
+          class="ah-nav__item"
+          routerLink="/meetings"
+          routerLinkActive
+          ariaCurrentWhenActive="page"
+          [routerLinkActiveOptions]="prefix"
+          >Meetings</a
+        >
+        @if (product()) {
           <a
-            ds-button
-            variant="ghost"
-            class="ah-nav__link"
-            routerLink="/"
-            routerLinkActive
-            ariaCurrentWhenActive="page"
-            [routerLinkActiveOptions]="exact"
-            >Needs you
-            @if (needsYou() > 0) {
-              <ds-badge
-                class="ah-nav__count"
-                tone="info"
-                label="voyages need you"
-                labelVisibility="invisible"
-                [counter]="needsYou()"
-              />
-            }
-          </a>
-          <a
-            ds-button
-            variant="ghost"
-            class="ah-nav__link"
-            routerLink="/meetings"
+            class="ah-nav__item"
+            routerLink="/product"
             routerLinkActive
             ariaCurrentWhenActive="page"
             [routerLinkActiveOptions]="prefix"
-            >Meetings</a
+            >Product</a
           >
-          @if (product()) {
-            <a
-              ds-button
-              variant="ghost"
-              class="ah-nav__link"
-              routerLink="/product"
-              routerLinkActive
-              ariaCurrentWhenActive="page"
-              [routerLinkActiveOptions]="prefix"
-              >Product</a
+        }
+        <a
+          class="ah-nav__item"
+          routerLink="/voyages"
+          routerLinkActive
+          ariaCurrentWhenActive="page"
+          [routerLinkActiveOptions]="prefix"
+          >Voyages</a
+        >
+        <a
+          class="ah-nav__item"
+          routerLink="/docks"
+          routerLinkActive
+          ariaCurrentWhenActive="page"
+          [routerLinkActiveOptions]="prefix"
+          >Backlog</a
+        >
+        <a
+          class="ah-nav__item"
+          routerLink="/metrics"
+          routerLinkActive
+          ariaCurrentWhenActive="page"
+          [routerLinkActiveOptions]="prefix"
+          >Metrics</a
+        >
+        <a
+          class="ah-nav__item"
+          routerLink="/crew"
+          routerLinkActive
+          ariaCurrentWhenActive="page"
+          [routerLinkActiveOptions]="prefix"
+          >Crew</a
+        >
+      </nav>
+      <input
+        class="ah-search"
+        type="search"
+        placeholder="Search by key or title"
+        aria-label="Search voyages"
+        [value]="query()"
+        (input)="onSearch($event)"
+      />
+      <span role="status">
+        @switch (live()) {
+          @case ('live') {
+            <span class="ah-live">Live</span>
+          }
+          @case ('reconnecting') {
+            <span class="ah-badge ah-badge--input"
+              >Reconnecting to live updates…</span
             >
           }
-          <a
-            ds-button
-            variant="ghost"
-            class="ah-nav__link"
-            routerLink="/voyages"
-            routerLinkActive
-            ariaCurrentWhenActive="page"
-            [routerLinkActiveOptions]="prefix"
-            >Voyages</a
-          >
-          <a
-            ds-button
-            variant="ghost"
-            class="ah-nav__link"
-            routerLink="/docks"
-            routerLinkActive
-            ariaCurrentWhenActive="page"
-            [routerLinkActiveOptions]="prefix"
-            >Backlog</a
-          >
-          <a
-            ds-button
-            variant="ghost"
-            class="ah-nav__link"
-            routerLink="/metrics"
-            routerLinkActive
-            ariaCurrentWhenActive="page"
-            [routerLinkActiveOptions]="prefix"
-            >Metrics</a
-          >
-          <a
-            ds-button
-            variant="ghost"
-            class="ah-nav__link"
-            routerLink="/crew"
-            routerLinkActive
-            ariaCurrentWhenActive="page"
-            [routerLinkActiveOptions]="prefix"
-            >Crew</a
-          >
-        </nav>
-        <ds-form-field class="ah-topbar__search">
-          <ds-icon icon="search" tone="base" />
-          <input
-            ds-input
-            class="ah-topbar__search-input"
-            type="search"
-            placeholder="Search by key or title"
-            aria-label="Search voyages"
-            [value]="query()"
-            (input)="onSearch($event)"
-          />
-        </ds-form-field>
-        <span role="status">
-          @switch (live()) {
-            @case ('live') {
-              <span class="ah-live">Live</span>
-            }
-            @case ('reconnecting') {
-              <span class="ah-badge ah-badge--input"
-                >Reconnecting to live updates…</span
-              >
-            }
-            @case ('offline') {
-              <span class="ah-badge ah-badge--queued"
-                >Live updates are off</span
-              >
-            }
+          @case ('offline') {
+            <span class="ah-badge ah-badge--queued">Live updates are off</span>
           }
-        </span>
-        <button
-          type="button"
-          class="christmas-toggle"
-          aria-label="Christmas decorations"
-          [attr.aria-pressed]="christmas.enabled()"
-          [attr.title]="
-            christmas.enabled()
-              ? 'Turn off Christmas decorations'
-              : 'Turn on Christmas decorations'
-          "
-          (click)="christmas.toggle()"
-        >
-          <span aria-hidden="true">🎄</span>
-        </button>
-        <a
-          ds-button
-          variant="primary"
-          icon="ship"
-          class="ah-topbar__start"
-          routerLink="/voyages/new"
-          >Start voyage</a
-        >
-      </div>
-    </ds-header>
-    <ng-template #accountMenu>
-      <ds-menu-item icon="settings" isHoverable routerLink="/settings"
-        >Team settings</ds-menu-item
+        }
+      </span>
+      <button
+        type="button"
+        class="christmas-toggle"
+        aria-label="Christmas decorations"
+        [attr.aria-pressed]="christmas.enabled()"
+        [attr.title]="
+          christmas.enabled()
+            ? 'Turn off Christmas decorations'
+            : 'Turn on Christmas decorations'
+        "
+        (click)="christmas.toggle()"
       >
-    </ng-template>
+        <span aria-hidden="true">🎄</span>
+      </button>
+      <a ahButton="primary" routerLink="/voyages/new"
+        ><ah-icon name="sail" />Start voyage</a
+      >
+      @if (user(); as person) {
+        <div #account class="account" (focusout)="onFocusOut($event)">
+          <button
+            #trigger
+            type="button"
+            class="account__trigger"
+            [class.account__trigger--open]="menuOpen()"
+            [attr.aria-label]="'Account for ' + (person.name || person.email)"
+            [attr.aria-expanded]="menuOpen()"
+            [attr.aria-controls]="menuOpen() ? menuId : null"
+            [attr.title]="person.email"
+            (click)="menuOpen.set(!menuOpen())"
+          >
+            <span class="ah-avatar" aria-hidden="true">{{
+              person.initials
+            }}</span>
+            <svg
+              class="account__chevron"
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+          @if (menuOpen()) {
+            <section
+              [id]="menuId"
+              class="account__menu"
+              aria-label="Your account"
+            >
+              <div class="account__identity">
+                <span class="ah-avatar account__avatar" aria-hidden="true">{{
+                  person.initials
+                }}</span>
+                <div class="account__details">
+                  @if (person.name) {
+                    <strong class="account__name">{{ person.name }}</strong>
+                  }
+                  @if (person.email) {
+                    <span class="account__email">{{ person.email }}</span>
+                  }
+                </div>
+              </div>
+              <a
+                class="account__item"
+                routerLink="/settings"
+                (click)="closeMenu()"
+              >
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4" />
+                </svg>
+                Team settings
+              </a>
+              <button type="button" class="account__logout" (click)="logOut()">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path
+                    d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 7l-5 5 5 5M5 12h10"
+                  />
+                </svg>
+                Log out
+              </button>
+            </section>
+          }
+        </div>
+      }
+    </header>
     <!-- Temporary Christmas decorations: delete this block, the toggle, ChristmasService and the "Christmas" section of top-bar.scss. -->
     @if (christmas.enabled()) {
       <div class="festive" aria-hidden="true">
@@ -255,17 +265,42 @@ export class TopBar {
   protected readonly snowflakePath = SNOWFLAKE_PATH;
   protected readonly exact = EXACT;
   protected readonly prefix = PREFIX;
-  protected readonly headerUser = computed<
-    Partial<DsHeaderUserInfo> | undefined
-  >(() => {
-    const person = this.user();
-    if (!person) return undefined;
-    return {
-      username: person.name || person.email,
-      department: person.name ? person.email : undefined,
-      strongAuth: false,
-    };
+  protected readonly menuId = `ah-user-menu-${nextMenuId++}`;
+  protected readonly menuOpen = linkedSignal({
+    source: this.user,
+    computation: () => false,
   });
+  private readonly account = viewChild<ElementRef<HTMLElement>>('account');
+  private readonly trigger =
+    viewChild<ElementRef<HTMLButtonElement>>('trigger');
+
+  protected closeMenu(restoreFocus = false): void {
+    if (!this.menuOpen()) return;
+    this.menuOpen.set(false);
+    if (restoreFocus) this.trigger()?.nativeElement.focus();
+  }
+
+  protected dismissOutside(event: Event): void {
+    if (
+      event.target instanceof Node &&
+      !this.account()?.nativeElement.contains(event.target)
+    )
+      this.closeMenu();
+  }
+
+  protected onFocusOut(event: FocusEvent): void {
+    if (
+      !(event.relatedTarget instanceof Node) ||
+      !this.account()?.nativeElement.contains(event.relatedTarget)
+    ) {
+      this.closeMenu();
+    }
+  }
+
+  protected logOut(): void {
+    this.closeMenu(true);
+    this.logout.emit(null);
+  }
 
   protected onSearch(event: Event): void {
     if (event.target instanceof HTMLInputElement)

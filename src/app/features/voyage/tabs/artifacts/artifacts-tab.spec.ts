@@ -154,7 +154,7 @@ function hasRow(page: Page, path: string): boolean {
   );
 }
 
-/** The state the list shows for one file ("same", "+7 −2", "new"…). */
+/** The state the list shows for one file ("same", "+38 −13", "new"…). */
 function status(page: Page, path: string): string {
   return text(row(page, path).querySelector('.artifacts__status'));
 }
@@ -259,7 +259,7 @@ describe('Artifacts tab on the mock', () => {
     expect(selected(page, 'artifacts-target')).toBe(CURRENT);
 
     expect(status(page, 'jira-snapshot.md')).toBe('same');
-    expect(status(page, 'implementation-plan.md')).toBe('+7 −2');
+    expect(status(page, 'implementation-plan.md')).toBe('+38 −13');
     expect(status(page, 'plan-sources.md')).toBe('+2');
     expect(status(page, 'plan-round-1.md')).toBe('new');
     expect(status(page, 'questions.json')).toBe('same');
@@ -279,18 +279,20 @@ describe('Artifacts tab on the mock', () => {
       (hunk) => text(hunk)
     );
     expect(hunks).toEqual([
-      '@@ Summary @@',
+      '@@ In short @@',
+      '@@ What changes @@',
+      '@@ Decisions @@',
+      '@@ Not in this delivery @@',
       '@@ Acceptance criteria @@',
-      '@@ WP1 Due date in the invoice API @@',
-      '@@ WP2 Billing page and invoice list @@',
+      '@@ For the implementer and the reviewer @@',
     ]);
     expect(text(diff)).toContain(
-      "+ - AC4 Due dates and overdue checks use the customer's timezone."
+      "+ | AC4 | Due dates and overdue use the customer's timezone | WP1 | 2 |"
     );
-    expect(text(diff)).toContain('− - Add `dueDate` to the invoice response.');
     expect(text(diff)).toContain(
-      '+ - An "Overdue" badge and sort order for overdue invoices.'
+      '+ **D1 — Due dates and "overdue" use the customer\'s timezone `(Q1)`.**'
     );
+    expect(text(diff)).toContain('+ - R1 — Customers with no timezone saved');
   });
 
   it('labels each revision with what made it: its run, or the send-back', async () => {
@@ -319,7 +321,7 @@ describe('Artifacts tab on the mock', () => {
         'questions.json',
         'state.json',
       ].map((path) => status(page, path))
-    ).toEqual(['same', '+7 −2', '+2', 'new', 'same', 'changed']);
+    ).toEqual(['same', '+38 −13', '+2', 'new', 'same', 'changed']);
   });
 
   it('marks a file new against an earlier revision and shows it all added', async () => {
@@ -723,7 +725,7 @@ describe('Artifacts tab on the mock', () => {
 
     banner?.querySelector('button')?.click();
     await flush(page);
-    expect(status(page, 'implementation-plan.md')).toBe('+7 −2');
+    expect(status(page, 'implementation-plan.md')).toBe('+38 −13');
   });
 
   it('shows a file that could not be read as an error, and Try again reads it', async () => {
