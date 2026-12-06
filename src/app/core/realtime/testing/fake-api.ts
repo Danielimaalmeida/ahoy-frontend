@@ -43,6 +43,9 @@ export type FakeApiOps = Pick<
   | 'requestDeploy'
   | 'releaseSlotLease'
   | 'extendSlotLease'
+  | 'evaluateSlotLease'
+  | 'getStoryEvaluations'
+  | 'getEvaluationEvidence'
   | 'getJiraSettings'
   | 'listDefects'
   | 'ignoreDefect'
@@ -297,6 +300,26 @@ export class FakeApi implements FakeApiOps {
   extendSlotLease: FakeApiOps['extendSlotLease'] = (leaseId) => {
     this.calls.push({ op: 'extendSlotLease', args: [leaseId] });
     return this.handlers.extendSlotLease?.(leaseId) ?? unreachable();
+  };
+
+  evaluateSlotLease: FakeApiOps['evaluateSlotLease'] = (leaseId) => {
+    this.calls.push({ op: 'evaluateSlotLease', args: [leaseId] });
+    return this.handlers.evaluateSlotLease?.(leaseId) ?? unreachable();
+  };
+
+  getStoryEvaluations: FakeApiOps['getStoryEvaluations'] = (key) => {
+    this.calls.push({ op: 'getStoryEvaluations', args: [key] });
+    return this.handlers.getStoryEvaluations?.(key) ?? unreachable();
+  };
+
+  getEvaluationEvidence: FakeApiOps['getEvaluationEvidence'] = (
+    key,
+    evidence
+  ) => {
+    this.calls.push({ op: 'getEvaluationEvidence', args: [key, evidence.id] });
+    return (
+      this.handlers.getEvaluationEvidence?.(key, evidence) ?? unreachable()
+    );
   };
 
   getJiraSettings: FakeApiOps['getJiraSettings'] = () => {

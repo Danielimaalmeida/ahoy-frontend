@@ -1201,6 +1201,83 @@ export interface paths {
     readonly patch?: never;
     readonly trace?: never;
   };
+  readonly '/slot-leases/{leaseId}/evaluate': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly leaseId: components['parameters']['LeaseId'];
+      };
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /**
+     * Evaluate. Test the story's acceptance criteria in the slot of its ready lease, with a signed-in browser.
+     * @description Queues an `acceptance` run (design §4 "Acceptance evaluation"): the `acceptance-tester` agent opens the slot's
+     *     environment as a defect reproduction does and hands in a result per acceptance criterion of the plan, with what
+     *     it did and saw. Capped at the `acceptance` phase's AIU cap; `confirmSpend` must be true (`400`). Anyone allowed
+     *     into Ahoy may evaluate. `409 invalid_state` when the lease is not `ready`, the story is cancelled, the slot's
+     *     environment was removed or the browser may not open it (Defects › Reproduction's allowed hosts), the plan has
+     *     no acceptance criteria (or more than 40, or ids that are not distinct words), or the story already has an
+     *     evaluation in progress. `503` when this server has no `acceptance` phase. `GET /stories/{key}/evaluations`
+     *     says beforehand which of these holds (`evaluate`).
+     *     The lease ending (released, moved, deployed again or out of time) stops the evaluation.
+     */
+    readonly post: operations['evaluateSlotLease'];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/stories/{key}/evaluations': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly key: components['parameters']['StoryKey'];
+      };
+      readonly cookie?: never;
+    };
+    /**
+     * The story's acceptance evaluations, newest first (the last 20), with their results and evidence.
+     * @description Anyone allowed into Ahoy. `404` for a story Ahoy does not have. 0 AIU.
+     */
+    readonly get: operations['getStoryEvaluations'];
+    readonly put?: never;
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/stories/{key}/evaluation-evidence/{evidenceId}': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly key: components['parameters']['StoryKey'];
+        readonly evidenceId: string;
+      };
+      readonly cookie?: never;
+    };
+    /**
+     * The bytes of a screenshot or a recording one of the story's evaluations kept.
+     * @description Anyone allowed into Ahoy, served as `getDefectEvidence` serves a reproduction's: the format recognised from
+     *     the bytes, `X-Content-Type-Options: nosniff`, a `sandbox` content security policy and the quoted sha256 as
+     *     ETag. `404` for a story without that evidence, and once it expired and was removed. 0 AIU.
+     */
+    readonly get: operations['getEvaluationEvidence'];
+    readonly put?: never;
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
   readonly '/stories/{key}/branch-releases/all': {
     readonly parameters: {
       readonly query?: never;
@@ -7373,6 +7450,96 @@ export interface components {
       /** @description The defect's latest reproduction (design §5 "Defect reproduction"); null without one. */
       readonly reproduction: null | components['schemas']['DefectReproduction'];
     };
+    readonly EvaluateRequest: {
+      /** @constant */
+      readonly confirmSpend: true;
+    };
+    readonly StoryEvaluations: {
+      readonly key: string;
+      /**
+       * @description Whether Evaluate would be taken now, so a page can say why before anyone presses it: the lease that holds a
+       *     slot for the story (null when none does) and why it cannot be evaluated, or null when it can. The reasons
+       *     are those `evaluateSlotLease` refuses with: this server has no `acceptance` phase; the lease is not `ready`;
+       *     the slot's environment was removed or its origins are not on Defects › Reproduction's allowed hosts; the
+       *     story is cancelled; the plan's criteria; an evaluation in progress.
+       */
+      readonly evaluate: {
+        /** Format: uuid */
+        readonly leaseId: string | null;
+        readonly reason: string | null;
+      };
+      readonly evaluations: readonly components['schemas']['StoryEvaluation'][];
+    };
+    readonly StoryEvaluation: {
+      readonly runId: string;
+      /** Format: uuid */
+      readonly leaseId: string;
+      readonly slotKey: string;
+      /** @description The commit the slot showed for each repository key when the lease was ready: what was tested. */
+      readonly commits: {
+        readonly [key: string]: string;
+      };
+      /** @enum {string} */
+      readonly status:
+        | 'queued'
+        | 'running'
+        | 'succeeded'
+        | 'failed'
+        | 'budget_exceeded'
+        | 'timed_out'
+        | 'cancelled'
+        | 'output_violation'
+        | 'auth_failed'
+        | 'lost';
+      readonly startedBy: string;
+      readonly startedByName: string | null;
+      /** Format: date-time */
+      readonly startedAt: string;
+      /** Format: date-time */
+      readonly endedAt: string | null;
+      readonly nanoAiu: number;
+      /** @description The criteria it tests, in plan order; `text` is null for one no longer in the plan. */
+      readonly criteria: readonly {
+        readonly id: string;
+        readonly text: string | null;
+      }[];
+      /**
+       * @description The results once the run ended; null while it is queued or running. A run that ended without results it
+       *     handed in (it failed, timed out, was cancelled, could not sign in, the lease ended) is `inconclusive`,
+       *     never `failed`.
+       */
+      readonly result: null | components['schemas']['Acceptance'];
+      /**
+       * @description What the run kept for a person to look at, in the order it was made: the screenshots the agent took (the
+       *     last 12) and, when it tested the criteria, a recording of each of the first 3 tabs. Read the bytes at
+       *     `/stories/{key}/evaluation-evidence/{id}`.
+       */
+      readonly evidence: readonly components['schemas']['ReproductionEvidence'][];
+    };
+    readonly Acceptance: {
+      /**
+       * @description failed when any criterion failed, else not_testable when any was, else passed.
+       * @enum {string}
+       */
+      readonly verdict: 'passed' | 'failed' | 'not_testable' | 'inconclusive';
+      readonly why: string;
+      readonly criteria: readonly {
+        readonly id: string;
+        /** @enum {string} */
+        readonly result: 'passed' | 'failed' | 'not_testable';
+        readonly why: string;
+        readonly steps: readonly {
+          readonly action: string;
+          readonly saw: string;
+        }[];
+      }[];
+      readonly consoleErrors: readonly string[];
+      readonly failedRequests: readonly {
+        readonly method: string;
+        readonly url: string;
+        readonly status: number | null;
+      }[];
+    };
     readonly DefectReproduction: {
       readonly runId: string;
       /** @description The environment's name when the run was queued. */
@@ -7415,7 +7582,8 @@ export interface components {
     readonly ReproductionEvidence: {
       /**
        * Format: uuid
-       * @description Read its bytes at `/defects/{key}/evidence/{id}`.
+       * @description Read its bytes at `/defects/{key}/evidence/{id}` (a reproduction's) or
+       *     `/stories/{key}/evaluation-evidence/{id}` (an evaluation's).
        */
       readonly id: string;
       /** @enum {string} */
@@ -9306,6 +9474,104 @@ export interface operations {
       readonly 403: components['responses']['Problem'];
       readonly 404: components['responses']['Problem'];
       readonly 409: components['responses']['Problem'];
+    };
+  };
+  readonly evaluateSlotLease: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly leaseId: components['parameters']['LeaseId'];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly 'application/json': components['schemas']['EvaluateRequest'];
+      };
+    };
+    readonly responses: {
+      /** @description The evaluation, queued. */
+      readonly 202: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['StoryEvaluation'];
+        };
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+      readonly 409: components['responses']['Problem'];
+      readonly 503: components['responses']['Problem'];
+    };
+  };
+  readonly getStoryEvaluations: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly key: components['parameters']['StoryKey'];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description The evaluations. */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['StoryEvaluations'];
+        };
+      };
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+    };
+  };
+  readonly getEvaluationEvidence: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: {
+        /** @description An ETag from an earlier response; a match answers 304 without a body. */
+        readonly 'If-None-Match'?: string;
+      };
+      readonly path: {
+        readonly key: components['parameters']['StoryKey'];
+        readonly evidenceId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description The screenshot or the recording. */
+      readonly 200: {
+        headers: {
+          /** @description The quoted sha256 of the bytes. */
+          readonly ETag?: string;
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'image/png': string;
+          readonly 'image/jpeg': string;
+          readonly 'video/webm': string;
+        };
+      };
+      /** @description The evidence has not changed since the given ETag. */
+      readonly 304: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content?: never;
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
     };
   };
   readonly requestAllBranchReleases: {

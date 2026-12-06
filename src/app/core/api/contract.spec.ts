@@ -47,6 +47,8 @@ import getStoryDeploys from '@testing/fixtures/getStoryDeploys.json';
 import requestDeploy from '@testing/fixtures/requestDeploy.json';
 import releaseSlotLease from '@testing/fixtures/releaseSlotLease.json';
 import extendSlotLease from '@testing/fixtures/extendSlotLease.json';
+import evaluateSlotLease from '@testing/fixtures/evaluateSlotLease.json';
+import getStoryEvaluations from '@testing/fixtures/getStoryEvaluations.json';
 import setEnvironmentDeploy from '@testing/fixtures/setEnvironmentDeploy.json';
 import getSlotSettings from '@testing/fixtures/getSlotSettings.json';
 import saveSlotSettings from '@testing/fixtures/saveSlotSettings.json';
@@ -379,6 +381,8 @@ const CLIENT_OPERATIONS: readonly (readonly [string, unknown])[] = [
   ['requestDeploy', requestDeploy],
   ['releaseSlotLease', releaseSlotLease],
   ['extendSlotLease', extendSlotLease],
+  ['evaluateSlotLease', evaluateSlotLease],
+  ['getStoryEvaluations', getStoryEvaluations],
   ['setEnvironmentDeploy', setEnvironmentDeploy],
   ['getSlotSettings', getSlotSettings],
   ['saveSlotSettings', saveSlotSettings],
@@ -459,12 +463,13 @@ describe('the contract (openapi/ahoy-v1.yaml, through its JSON mirror)', () => {
       'exportMetrics',
       'getMeetingNoteImage',
       'getDefectEvidence',
+      'getEvaluationEvidence',
       ...NOT_IN_THE_CLIENT_YET,
       ...NEVER_IN_THE_CLIENT,
     ];
     expect(members(inTheContract)).toEqual(members(expected));
-    expect(CLIENT_OPERATIONS.length + NO_CONTENT_OPERATIONS.length + 4).toBe(
-      191
+    expect(CLIENT_OPERATIONS.length + NO_CONTENT_OPERATIONS.length + 5).toBe(
+      194
     );
   });
 
@@ -506,6 +511,14 @@ describe('each fixture is a valid successful answer of its operation', () => {
     const op = operationNamed('getMeetingNoteImage');
     expect(members(op.successMediaTypes)).toEqual(
       members(MEETING_NOTE_IMAGE_TYPES)
+    );
+    expect(members(op.successStatuses)).toEqual(['200', '304']);
+  });
+
+  it('getEvaluationEvidence: the contract answers the bytes of a screenshot or a recording as getDefectEvidence does', () => {
+    const op = operationNamed('getEvaluationEvidence');
+    expect(members(op.successMediaTypes)).toEqual(
+      members(EVIDENCE_MEDIA_TYPES)
     );
     expect(members(op.successStatuses)).toEqual(['200', '304']);
   });
@@ -605,6 +618,7 @@ describe('each fixture is a valid successful answer of its operation', () => {
       'requestAllBranchReleases',
       'requestDeploy',
       'reproduceDefect',
+      'evaluateSlotLease',
       'testEnvironment',
       'requestRefinement',
       'cancelRefinement',

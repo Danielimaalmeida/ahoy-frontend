@@ -31,6 +31,8 @@ import {
   type Check,
 } from './guard-kit';
 import {
+  ACCEPTANCE_VERDICTS,
+  CRITERION_RESULTS,
   DEFECT_TRIAGES,
   ENVIRONMENT_TEST_RESULTS,
   SIGN_IN_STEP_ACTIONS,
@@ -150,6 +152,10 @@ import {
   SLOT_LEASE_STATES,
   SLOT_STANDING_KINDS,
   type SlotLease,
+  type Acceptance,
+  type CriterionOutcome,
+  type StoryEvaluation,
+  type StoryEvaluations,
   type SlotLeaseRepository,
   type SlotSettings,
   type SlotSettingsPage,
@@ -2406,9 +2412,20 @@ const reproductionEvidence: Check = (value, at) => {
 };
 
 /**
- * A defect's latest reproduction. The contract says the verdict is set once the run ended and never before; one that
- * breaks that is refused, so the tab never shows a verdict for a run in progress or none for one that ended.
+ * A browser run's results (a reproduction's verdict, an evaluation's results) are set once the run ended and never
+ * before; an answer that breaks that is refused, so a page never shows results for a run in progress or none for one
+ * that ended.
  */
+function resultOnlyOnceEnded(value: unknown, at: string): string | null {
+  if (!isRecord(value)) return null;
+  const inProgress =
+    value['status'] === 'queued' || value['status'] === 'running';
+  return inProgress === (value['result'] === null)
+    ? null
+    : `${at}.result must be set exactly when the run has ended`;
+}
+
+/** A defect's latest reproduction: its verdict set exactly once the run ended ({@link resultOnlyOnceEnded}). */
 const defectReproduction: Check = (value, at) => {
   const why = shape<DefectReproduction>({
     runId,
@@ -2423,12 +2440,7 @@ const defectReproduction: Check = (value, at) => {
     result: nullable(reproductionResult),
     evidence: arrayOf(reproductionEvidence),
   })(value, at);
-  if (why !== null || !isRecord(value)) return why;
-  const inProgress =
-    value['status'] === 'queued' || value['status'] === 'running';
-  return inProgress === (value['result'] === null)
-    ? null
-    : `${at}.result must be set exactly when the run has ended`;
+  return why ?? resultOnlyOnceEnded(value, at);
 };
 
 const defect = shape<Defect>({
@@ -2619,6 +2631,73 @@ const slotLease = shape<SlotLease>({
 
 /** A lease of a slot, as requesting, releasing or extending one answers it. */
 export const isSlotLease = guard<SlotLease>('SlotLease', slotLease);
+
+const acceptanceResult = shape<Acceptance>({
+  verdict: oneOf(ACCEPTANCE_VERDICTS),
+  why: text,
+  criteria: arrayOf(
+    shape<CriterionOutcome>({
+      id: nonEmptyText,
+      result: oneOf(CRITERION_RESULTS),
+      why: text,
+      steps: arrayOf(
+        shape<CriterionOutcome['steps'][number]>({ action: text, saw: text })
+      ),
+    })
+  ),
+  consoleErrors: arrayOf(text),
+  failedRequests: arrayOf(
+    shape<Acceptance['failedRequests'][number]>({
+      method: text,
+      url: text,
+      status: nullable(wholeNumber('an HTTP status', 0, 999)),
+    })
+  ),
+});
+
+/** An acceptance evaluation: its results set exactly once the run ended ({@link resultOnlyOnceEnded}). */
+const storyEvaluation: Check = (value, at) => {
+  const why = shape<StoryEvaluation>({
+    runId,
+    leaseId: uuid,
+    slotKey: nonEmptyText,
+    commits: recordOf(nonEmptyText),
+    status: oneOf(REPRODUCTION_STATUSES),
+    startedBy: actor,
+    startedByName: nullable(text),
+    startedAt: timestamp,
+    endedAt: nullable(timestamp),
+    nanoAiu,
+    criteria: arrayOf(
+      shape<StoryEvaluation['criteria'][number]>({
+        id: nonEmptyText,
+        text: nullable(text),
+      })
+    ),
+    result: nullable(acceptanceResult),
+    evidence: arrayOf(reproductionEvidence),
+  })(value, at);
+  return why ?? resultOnlyOnceEnded(value, at);
+};
+
+/** An evaluation, as `evaluateSlotLease` answers it. */
+export const isStoryEvaluation = guard<StoryEvaluation>(
+  'StoryEvaluation',
+  storyEvaluation
+);
+
+/** A story's evaluations, as `getStoryEvaluations` answers them. */
+export const isStoryEvaluations = guard<StoryEvaluations>(
+  'StoryEvaluations',
+  shape<StoryEvaluations>({
+    key: nonEmptyText,
+    evaluate: shape<StoryEvaluations['evaluate']>({
+      leaseId: nullable(uuid),
+      reason: nullable(text),
+    }),
+    evaluations: arrayOf(storyEvaluation),
+  })
+);
 
 const slotStanding = shape<SlotStanding>({
   kind: oneOf(SLOT_STANDING_KINDS),

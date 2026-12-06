@@ -14,10 +14,12 @@ import {
 } from '@core/api/api-error';
 import type { Defect } from '@core/api/types';
 import {
+  detailOr,
   apiErrorView,
   techLine,
   type CommandErrorView,
 } from '@core/commands/command-error';
+import { phaseCapNanoAiu } from '@domain/phase-settings';
 import { Banner } from '@ui/banner/banner';
 import { formatCap } from '@ui/budget-meter/budget-meter';
 import { DialogService, DialogShell } from '@ui/dialog/dialog';
@@ -36,13 +38,6 @@ export interface ReproduceDialogData {
 
 /** The phase a reproduction runs as (`ahoy-hosted`'s `REPRODUCE_PHASE`): its AIU cap is in Team settings › Phases. */
 const REPRODUCE_PHASE = 'reproduce';
-
-/** The API's own words for a refusal, when it sent them; otherwise `fallback`. */
-function detailOr(error: ApiError, fallback: string): string {
-  return error.kind === 'problem' && error.detail?.trim()
-    ? error.detail.trim()
-    : fallback;
-}
 
 /**
  * What the dialog says when the reproduction was not queued. A refusal about the defect or the settings (one is in
@@ -259,8 +254,7 @@ export class ReproduceDialog {
       kind: 'ready',
       environments: list,
       capNanoAiu: phases.ok
-        ? (phases.value.phases.find((p) => p.phase === REPRODUCE_PHASE)?.runsOn
-            .budgetNanoAiu ?? null)
+        ? phaseCapNanoAiu(phases.value.phases, REPRODUCE_PHASE)
         : null,
     });
   }

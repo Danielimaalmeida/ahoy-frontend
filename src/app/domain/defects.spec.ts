@@ -4,13 +4,11 @@ import {
   defectStartLine,
   defectTriageView,
   defectsLabel,
-  evidenceSize,
-  evidenceView,
-  failedRequestLine,
   reproductionEnded,
   reproductionInProgress,
   reproductionView,
 } from './defects';
+import { evidenceSize, evidenceView, failedRequestLine } from './browser-runs';
 
 describe('defectTriageView', () => {
   const at = (

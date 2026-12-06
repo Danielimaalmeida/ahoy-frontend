@@ -1,0 +1,132 @@
+{
+  "key": "PROJ-123",
+  "evaluate": {
+    "leaseId": "5b0e9c2a-7d41-4f3e-9a6b-2c8d1e0f4a7b",
+    "reason": null
+  },
+  "evaluations": [
+    {
+      "runId": "acceptance-proj-123-02",
+      "leaseId": "5b0e9c2a-7d41-4f3e-9a6b-2c8d1e0f4a7b",
+      "slotKey": "slot-1",
+      "commits": {
+        "example-api": "3f2a9c1d0e7b4a5c6d7e8f9a0b1c2d3e4f5a6b7c",
+        "example-web": "9c1d0e7b4a5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e"
+      },
+      "status": "succeeded",
+      "startedBy": "alex",
+      "startedByName": "Alex Example",
+      "startedAt": "2026-12-05T10:20:00.000Z",
+      "endedAt": "2026-12-05T10:31:00.000Z",
+      "nanoAiu": 1250000000,
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "A signed-in person sees their saved filters on the orders page."
+        },
+        {
+          "id": "AC-2",
+          "text": "Saving a filter with an empty name shows a message under the name field."
+        },
+        {
+          "id": "AC-3",
+          "text": "The filters can be exported as a CSV file."
+        }
+      ],
+      "result": {
+        "verdict": "failed",
+        "why": "AC-2 failed: the filter was saved without a name.",
+        "criteria": [
+          {
+            "id": "AC-1",
+            "result": "passed",
+            "why": "The orders page listed the two saved filters.",
+            "steps": [
+              {
+                "action": "Opened /orders",
+                "saw": "The orders page with a Filters menu"
+              },
+              {
+                "action": "Opened the Filters menu",
+                "saw": "Two saved filters: Open and Late"
+              }
+            ]
+          },
+          {
+            "id": "AC-2",
+            "result": "failed",
+            "why": "No message was shown and a filter without a name appeared in the list.",
+            "steps": [
+              {
+                "action": "Clicked Save filter with the name empty",
+                "saw": "The dialog closed"
+              },
+              {
+                "action": "Opened the Filters menu",
+                "saw": "A third filter with no name"
+              }
+            ]
+          },
+          {
+            "id": "AC-3",
+            "result": "not_testable",
+            "why": "The page has no export control yet.",
+            "steps": []
+          }
+        ],
+        "consoleErrors": ["TypeError: name is undefined"],
+        "failedRequests": [
+          {
+            "method": "POST",
+            "url": "https://slot-1.example.com/api/filters",
+            "status": 500
+          }
+        ]
+      },
+      "evidence": [
+        {
+          "id": "8d1d9f1b-63a7-4c4c-8e5a-1a7b6c9e2d01",
+          "kind": "screenshot",
+          "mediaType": "image/png",
+          "sizeBytes": 182340,
+          "expiresAt": "2026-12-19T10:31:00.000Z"
+        },
+        {
+          "id": "8d1d9f1b-63a7-4c4c-8e5a-1a7b6c9e2d02",
+          "kind": "video",
+          "mediaType": "video/webm",
+          "sizeBytes": 4404019,
+          "expiresAt": "2026-12-19T10:31:00.000Z"
+        }
+      ]
+    },
+    {
+      "runId": "acceptance-proj-123-01",
+      "leaseId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "slotKey": "slot-2",
+      "commits": {
+        "example-api": "1111111111111111111111111111111111111111"
+      },
+      "status": "cancelled",
+      "startedBy": "alex",
+      "startedByName": "Alex Example",
+      "startedAt": "2026-12-04T15:00:00.000Z",
+      "endedAt": "2026-12-04T15:04:00.000Z",
+      "nanoAiu": 200000000,
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "A signed-in person sees their saved filters on the orders page."
+        }
+      ],
+      "result": {
+        "verdict": "inconclusive",
+        "why": "The lease on slot-2 ended: it was released.",
+        "criteria": [],
+        "consoleErrors": [],
+        "failedRequests": []
+      },
+      "evidence": []
+    }
+  ]
+}
