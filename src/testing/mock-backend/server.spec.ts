@@ -206,9 +206,9 @@ describe('MockAhoyServer · seeds', () => {
       '/stories/PROJ-123/artifacts/content?path=implementation-plan.md'
     );
     expect(plan.headers['ETag']).toBe(
-      '"c2debe2a81f6da5198e2f6df010cfbbb81d561b1c7a17a8b8e9b509ae42e135d"'
+      '"20d5565b1ab4a8fef8fc5eed8b273519e7febd348bc6aa73f62861b7d96a3929"'
     );
-    expect(String(plan.body)).toContain('AC5 Overdue invoices');
+    expect(String(plan.body)).toContain('| AC5 | Overdue invoices');
     const archived = call(
       server,
       'GET',

@@ -1,9 +1,17 @@
-// The Plan tab's columns (wireframe `PlanReview`): the plan wide, the decision beside it, stacked on a narrow screen.
+// The Plan tab's columns: the outline nav, the plan wide and the decision beside it; stacked on a narrow screen.
 .plan {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3\.5);
   align-items: flex-start;
+}
+
+.plan__nav {
+  display: none;
+  flex: none;
+  width: 190px;
+  position: sticky;
+  top: var(--space-4);
 }
 
 .plan__main {
@@ -76,4 +84,73 @@
 
 .plan__more {
   font-size: 12px;
+}
+
+.plan__stats {
+  margin: 0 0 var(--space-3\.5);
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
+.plan__since {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface-sunken);
+}
+
+.plan__since-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.plan__changes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1\.5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-2);
+  }
+}
+
+.plan__kind {
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 18px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.plan__kind--new {
+  background: var(--diff-add-bg);
+  color: var(--diff-add-fg);
+}
+
+.plan__kind--removed {
+  background: var(--diff-del-bg);
+  color: var(--diff-del-fg);
+}
+
+// The nav needs room: it shows from a wide screen, and the page keeps its columns on a narrower one.
+@media (min-width: 1100px) {
+  .plan--outline .plan__nav {
+    display: block;
+  }
 }

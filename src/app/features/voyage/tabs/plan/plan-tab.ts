@@ -2,6 +2,7 @@ import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { apiErrorView } from '@core/commands/command-error';
 import { crewLabel } from '@domain/models';
+import { parsePlan, planDelta } from '@domain/plan-outline';
 import { currentQuestions } from '@domain/questions';
 import { Banner } from '@ui/banner/banner';
 import { Button } from '@ui/button/button';
@@ -19,12 +20,16 @@ import { criteriaOf } from './plan-criteria';
 import { PlanDecision } from './plan-decision';
 import { PlanDocument } from './plan-document';
 import { PlanFitPanel } from './plan-fit';
+import { PlanNav, type PlanNavItem } from './plan-nav';
 import { PlanPanelSection } from './plan-panel-section';
+import { PlanReader, planAnchor } from './plan-reader';
 
 /**
- * The Plan tab (plan, lane 4B; wireframe `PlanReview`): the plan the Cartographer wrote, with the blocks that changed
- * since the last revision marked; the acceptance criteria; "Your decision" (the plan's; another gate's sits above the tabs); and the earlier round. It reads only: the
- * decision goes through the `CommandRunner` of the voyage's context, one command at a time.
+ * The Plan tab (plan, lane 4B): the plan the Cartographer wrote, read as its outline (in short, what changes, decisions,
+ * not in this delivery, criteria, risks, the implementer's part) beside a nav of its sections, with what changed since
+ * the last revision marked and the round that led to it; and "Approve the plan?" with the checks the plan asks for
+ * (the plan's; another gate's sits above the tabs). A plan that does not follow the outline is shown as markdown. It
+ * reads only: the decision goes through the `CommandRunner` of the voyage's context, one command at a time.
  */
 @Component({
   selector: 'ah-plan-tab',
@@ -39,7 +44,9 @@ import { PlanPanelSection } from './plan-panel-section';
     PanelBody,
     PanelHead,
     PlanFitPanel,
+    PlanNav,
     PlanPanelSection,
+    PlanReader,
     RelativePipe,
     RouterLink,
     Skeleton,
@@ -47,7 +54,10 @@ import { PlanPanelSection } from './plan-panel-section';
   providers: [PlanDecision, PlanDocument],
   styleUrl: './plan-tab.scss',
   template: `
-    <div class="plan">
+    <div class="plan" [class.plan--outline]="outline().structured">
+      @if (outline().structured) {
+        <ah-plan-nav class="plan__nav" [items]="navItems()" />
+      }
       <article class="plan__main">
         <ah-panel>
           <ah-panel-head heading="Implementation plan">
@@ -77,16 +87,67 @@ import { PlanPanelSection } from './plan-panel-section';
           <ah-panel-body>
             @switch (plan.status()) {
               @case ('ready') {
-                <ah-markdown
-                  [source]="plan.text() ?? ''"
-                  [changedBlocks]="plan.changed()"
-                  [cards]="true"
-                />
-                @if (plan.changed().length > 0) {
-                  <p class="ah-hint plan__legend">
-                    <span class="ah-mark">Highlighted</span> blocks changed
-                    since the last plan revision.
-                  </p>
+                @if (outline().structured) {
+                  <p class="plan__stats">{{ stats() }}</p>
+                  @if (since(); as s) {
+                    <section
+                      class="plan__since"
+                      aria-label="Since the last revision"
+                    >
+                      <h3 class="plan__since-title">
+                        Since revision {{ s.revision }}
+                      </h3>
+                      @if (s.record; as r) {
+                        <p class="plan__quote">
+                          <span
+                            ><b>Sent back</b> by {{ r.actor }} ·
+                            <span [title]="r.createdAt">{{
+                              r.createdAt | ahRelative
+                            }}</span></span
+                          >
+                          @if (r.message) {
+                            <span>“{{ r.message }}”</span>
+                          }
+                        </p>
+                      }
+                      @if (s.changes.length > 0) {
+                        <ul class="plan__changes">
+                          @for (c of s.changes; track c.id) {
+                            <li>
+                              <span
+                                class="plan__kind plan__kind--{{ c.kind }}"
+                                >{{ c.kind }}</span
+                              >
+                              <b class="ah-mono">{{ c.id }}</b>
+                              <span>{{ c.text }}</span>
+                            </li>
+                          }
+                        </ul>
+                      }
+                      @if (s.answered > 0) {
+                        <a
+                          class="plan__more"
+                          [routerLink]="['/voyages', key(), 'questions']"
+                          >{{ s.answered }}
+                          {{ s.answered === 1 ? 'question' : 'questions' }}
+                          answered before this plan</a
+                        >
+                      }
+                    </section>
+                  }
+                  <ah-plan-reader [outline]="outline()" [delta]="delta()" />
+                } @else {
+                  <ah-markdown
+                    [source]="plan.text() ?? ''"
+                    [changedBlocks]="plan.changed()"
+                    [cards]="true"
+                  />
+                  @if (plan.changed().length > 0) {
+                    <p class="ah-hint plan__legend">
+                      <span class="ah-mark">Highlighted</span> blocks changed
+                      since the last plan revision.
+                    </p>
+                  }
                 }
               }
               @case ('none') {
@@ -134,57 +195,61 @@ import { PlanPanelSection } from './plan-panel-section';
       <aside class="plan__side" aria-label="Decision and criteria">
         @if (decidesHere()) {
           <ah-decision-conflict />
-          <ah-decision-panel />
+          <ah-decision-panel [checks]="outline().checks" />
         }
         <ah-plan-fit />
 
-        <ah-panel>
-          <ah-panel-head
-            heading="Acceptance criteria"
-            [subtitle]="'' + criteria().length"
-          />
-          <ah-panel-body>
-            <div class="plan__acs">
-              @for (c of criteria(); track c.id) {
-                <div class="plan__ac">
-                  <b class="ah-mono">{{ c.id }}</b>
-                  <span>{{ c.text }}</span>
-                </div>
-              } @empty {
-                <p class="ah-muted">The plan has no acceptance criteria yet.</p>
-              }
-            </div>
-          </ah-panel-body>
-        </ah-panel>
-
-        @if (earlier(); as e) {
+        @if (!outline().structured) {
           <ah-panel>
-            <ah-panel-head heading="Earlier round" />
+            <ah-panel-head
+              heading="Acceptance criteria"
+              [subtitle]="'' + criteria().length"
+            />
             <ah-panel-body>
-              @if (e.record; as r) {
-                <div class="plan__quote">
-                  <span
-                    ><b>Sent back</b> by {{ r.actor }} ·
-                    <span [title]="r.createdAt">{{
-                      r.createdAt | ahRelative
-                    }}</span></span
-                  >
-                  @if (r.message) {
-                    <span>“{{ r.message }}”</span>
-                  }
-                </div>
-              }
-              @if (e.answered > 0) {
-                <a
-                  class="plan__more"
-                  [routerLink]="['/voyages', key(), 'questions']"
-                  >{{ e.answered }}
-                  {{ e.answered === 1 ? 'question' : 'questions' }} answered
-                  before this plan</a
-                >
-              }
+              <div class="plan__acs">
+                @for (c of criteria(); track c.id) {
+                  <div class="plan__ac">
+                    <b class="ah-mono">{{ c.id }}</b>
+                    <span>{{ c.text }}</span>
+                  </div>
+                } @empty {
+                  <p class="ah-muted">
+                    The plan has no acceptance criteria yet.
+                  </p>
+                }
+              </div>
             </ah-panel-body>
           </ah-panel>
+
+          @if (earlier(); as e) {
+            <ah-panel>
+              <ah-panel-head heading="Earlier round" />
+              <ah-panel-body>
+                @if (e.record; as r) {
+                  <div class="plan__quote">
+                    <span
+                      ><b>Sent back</b> by {{ r.actor }} ·
+                      <span [title]="r.createdAt">{{
+                        r.createdAt | ahRelative
+                      }}</span></span
+                    >
+                    @if (r.message) {
+                      <span>“{{ r.message }}”</span>
+                    }
+                  </div>
+                }
+                @if (e.answered > 0) {
+                  <a
+                    class="plan__more"
+                    [routerLink]="['/voyages', key(), 'questions']"
+                    >{{ e.answered }}
+                    {{ e.answered === 1 ? 'question' : 'questions' }} answered
+                    before this plan</a
+                  >
+                }
+              </ah-panel-body>
+            </ah-panel>
+          }
         }
       </aside>
     </div>
@@ -222,6 +287,69 @@ export class PlanTab {
   protected readonly planError = computed(() => {
     const error = this.plan.error();
     return error === null ? null : apiErrorView(error);
+  });
+
+  /** The plan read as its outline; not `structured` when it does not follow the Cartographer's brief. */
+  protected readonly outline = computed(() => parsePlan(this.plan.text()));
+
+  /** What differs from the revision before, when both follow the outline. */
+  protected readonly delta = computed(() => {
+    const before = this.plan.comparison();
+    return before === null
+      ? null
+      : planDelta(parsePlan(before.text), this.outline());
+  });
+
+  /** The nav: each section of the plan and the implementer's part, with a dot on those that changed. */
+  protected readonly navItems = computed<readonly PlanNavItem[]>(() => {
+    const outline = this.outline();
+    const changed = this.delta()?.sections ?? new Set<string>();
+    const items = outline.sections.map((section) => ({
+      anchor: planAnchor(section.id),
+      label: section.heading,
+      changed: changed.has(section.id),
+    }));
+    const impl = outline.implementer;
+    return impl === null
+      ? items
+      : [
+          ...items,
+          {
+            anchor: planAnchor(impl.id),
+            label: 'For the implementer',
+            changed: changed.has(impl.id),
+          },
+        ];
+  });
+
+  /** "2 repositories · 3 work packages · …": the size of the plan at a glance. */
+  protected readonly stats = computed(() => {
+    const plan = this.outline();
+    const count = (n: number, one: string, many: string): string =>
+      `${n} ${n === 1 ? one : many}`;
+    return [
+      count(plan.repos.length, 'repository', 'repositories'),
+      count(plan.workPackages.length, 'work package', 'work packages'),
+      count(plan.criteria.length, 'criterion', 'criteria'),
+      count(plan.decisions.length, 'decision', 'decisions'),
+      count(plan.risks.filter((r) => r.id !== null).length, 'risk', 'risks'),
+    ].join(' · ');
+  });
+
+  /** What led to this revision and what it changed; null for the first revision, which has nothing before it. */
+  protected readonly since = computed(() => {
+    const revision = this.revision();
+    const delta = this.delta();
+    const earlier = this.earlier();
+    if (revision === null || revision < 2) return null;
+    const changes = delta?.changes ?? [];
+    if (earlier === null && changes.length === 0) return null;
+    return {
+      revision: revision - 1,
+      record: earlier?.record ?? null,
+      answered: earlier?.answered ?? 0,
+      changes,
+    };
   });
 
   /** The last send-back and the answers before this plan, for "Earlier round"; null when there is neither. */

@@ -49,3 +49,42 @@
     align-self: stretch;
   }
 }
+
+.decision__checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2\.5) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface-sunken);
+
+  .ah-hint {
+    margin: 0;
+  }
+}
+
+.decision__checks-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 0;
+  font-size: 13px;
+}
+
+.decision__check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: 13px;
+  line-height: 1.45;
+  cursor: pointer;
+
+  input {
+    flex: none;
+    margin-top: 2px;
+    accent-color: var(--accent);
+  }
+}

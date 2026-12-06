@@ -170,30 +170,100 @@ afterEach(() => {
 
 describe('PlanTab on the mock backend', () => {
   describe('PROJ-123, plan revision 2 waiting on a decision', () => {
-    it('shows the plan with the blocks changed since revision 1 marked, and says which revision it is', async () => {
+    it('shows the plan as its outline, with what changed since revision 1 marked, and says which revision it is', async () => {
       const page = await open('/voyages/PROJ-123/plan');
       const head = text(page.root.querySelector('ah-panel-head'));
       expect(head).toContain('Implementation plan');
       expect(head).toContain('revision 2');
       expect(head).toMatch(/by Cartographer · run \S+ · /);
-      expect(text(page.root.querySelector('ah-markdown h1'))).toBe(
-        'Implementation plan: PROJ-123 Show invoice due date on the billing page'
+      expect(text(page.root.querySelector('.plan__stats'))).toBe(
+        '2 repositories · 2 work packages · 5 criteria · 4 decisions · 1 risk'
       );
-      const marked = [
-        ...page.root.querySelectorAll('ah-markdown .ah-mark'),
-      ].map((m) => text(m));
-      expect(marked.length).toBeGreaterThan(0);
-      expect(marked.some((m) => m.includes("customer's timezone"))).toBe(true);
-      expect(marked.some((m) => m.includes('Overdue'))).toBe(true);
-      expect(text(page.root.querySelector('.plan__legend'))).toBe(
-        'Highlighted blocks changed since the last plan revision.'
-      );
+      expect(page.root.querySelector('ah-markdown .ah-mark')).toBeNull();
+      expect(
+        [...page.root.querySelectorAll('ah-plan-reader h3')].map((h) => text(h))
+      ).toEqual([
+        'In short (changed)',
+        'What changes (changed)',
+        'Decisions (changed)',
+        'Not in this delivery (changed)',
+        'Acceptance criteria (changed)',
+        'Risks (changed)',
+      ]);
       expect(text(page.root.querySelector('.plan__compare'))).toBe(
         'Compare with revision 1'
       );
       expect(
         page.root.querySelector('.plan__compare')?.getAttribute('href')
       ).toBe('/voyages/PROJ-123/artifacts');
+    });
+
+    it('lists the sections in a nav, with the ones that changed marked in words and not by colour alone', async () => {
+      const page = await open('/voyages/PROJ-123/plan');
+      const nav = page.root.querySelector('ah-plan-nav nav');
+      expect(nav?.getAttribute('aria-label')).toBe('Sections of the plan');
+      const links = [...(nav?.querySelectorAll('a') ?? [])];
+      expect(links.map((a) => text(a))).toEqual([
+        'In short (changed)',
+        'What changes (changed)',
+        'Decisions (changed)',
+        'Not in this delivery (changed)',
+        'Acceptance criteria (changed)',
+        'Risks (changed)',
+        'For the implementer (changed)',
+      ]);
+      expect(links[0]?.getAttribute('aria-current')).toBe('location');
+      click(links[2]);
+      await flush(page);
+      expect(links[2]?.getAttribute('aria-current')).toBe('location');
+      expect(links[0]?.getAttribute('aria-current')).toBeNull();
+    });
+
+    it('draws what changes per repository, with a word for each mark', async () => {
+      const page = await open('/voyages/PROJ-123/plan');
+      const repos = [...page.root.querySelectorAll('.reader__repo')];
+      expect(repos).toHaveLength(2);
+      expect(text(repos[0]?.querySelector('.reader__repo-head'))).toBe(
+        'billing-api feature/PROJ-123-invoice-due-date WP1 billing-api-implementer 1 new · 2 changed · 1 reused'
+      );
+      expect(text(repos[1]?.querySelector('.reader__repo-head'))).toContain(
+        'after WP1'
+      );
+      const first = repos[0]?.querySelector('.reader__row');
+      expect(text(first)).toBe(
+        '~ changed: src/invoices/InvoiceDto.java gains dueDate and isOverdue AC1 AC4'
+      );
+    });
+
+    it('says what a risk, decision or criterion chip stands for when it is hovered or focused, and closes on Escape', async () => {
+      const page = await open('/voyages/PROJ-123/plan');
+      const chip = page.root.querySelector<HTMLElement>(
+        '.reader__row ah-plan-ref .plan-ref__chip--known'
+      );
+      if (chip === null) throw new Error('a row of the plan cites an id of it');
+      expect(page.root.querySelector('[role="tooltip"]')).toBeNull();
+      chip.dispatchEvent(new FocusEvent('focus'));
+      await flush(page);
+      const pop = page.root.querySelector('[role="tooltip"]');
+      expect(text(pop?.querySelector('b'))).toMatch(
+        /^(R|D|AC)\d+ · (Risk|Decision|Criterion)$/
+      );
+      expect(chip.getAttribute('aria-describedby')).toBe(pop?.id);
+      chip.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+      );
+      await flush(page);
+      expect(page.root.querySelector('[role="tooltip"]')).toBeNull();
+    });
+
+    it('shows each decision with its reasons, and the ones that changed', async () => {
+      const page = await open('/voyages/PROJ-123/plan');
+      const decisions = [...page.root.querySelectorAll('.reader__decision')];
+      expect(decisions).toHaveLength(4);
+      expect(text(decisions[0])).toBe(
+        "D1 Due dates and \"overdue\" use the customer's timezone you decided · Q1 (changed) Why today the server's timezone decides, so an invoice due tonight turns overdue early for customers west of it. Rejected the viewer's timezone. Two people would disagree on what is overdue."
+      );
+      expect(text(decisions[1])).not.toContain('Changed');
     });
 
     it('asks for no more than five earlier revisions of the plan', async () => {
@@ -210,33 +280,102 @@ describe('PlanTab on the mock backend', () => {
       );
     });
 
-    it('lists the five acceptance criteria with their count', async () => {
+    it('lists the five acceptance criteria in a table with their work packages and tests', async () => {
       const page = await open('/voyages/PROJ-123/plan');
-      const criteria = [...page.root.querySelectorAll('.plan__ac')].map((row) =>
-        text(row)
+      const rows = [
+        ...page.root.querySelectorAll('.reader__table tbody tr'),
+      ].map((row) => text(row));
+      expect(rows).toHaveLength(5);
+      expect(rows[0]).toBe(
+        'AC1 The billing page shows the due date of each invoice WP1, WP2 2'
       );
-      expect(criteria).toHaveLength(5);
-      expect(criteria[0]).toBe(
-        'AC1 The billing page shows the due date of each invoice.'
+      expect(rows[4]).toBe(
+        'AC5 (changed) Overdue invoices show an "Overdue" badge WP2 1'
       );
-      expect(criteria[4]).toBe('AC5 Overdue invoices show an "Overdue" badge.');
+      expect(page.root.querySelector('.plan__ac')).toBeNull();
     });
 
-    it("shows the earlier round: jordan's send-back with their reason, and the answered questions", async () => {
+    it("says what happened since revision 1: jordan's send-back with their reason, what changed, and the answered questions", async () => {
       const page = await open('/voyages/PROJ-123/plan');
-      const earlier = [...page.root.querySelectorAll('ah-panel')].find((p) =>
-        text(p).includes('Earlier round')
-      );
-      expect(text(earlier)).toContain('Sent back by jordan@example.com');
-      expect(text(earlier)).toContain(
+      const since = page.root.querySelector('.plan__since');
+      expect(text(since?.querySelector('h3'))).toBe('Since revision 1');
+      expect(text(since)).toContain('Sent back by jordan@example.com');
+      expect(text(since)).toContain(
         "“Due date must use the customer's timezone; add an AC for the overdue state.”"
       );
-      expect(text(earlier?.querySelector('a'))).toBe(
+      const changes = [
+        ...(since?.querySelectorAll('.plan__changes li') ?? []),
+      ].map((li) => text(li));
+      expect(changes).toContain(
+        'new D1 Due dates and "overdue" use the customer\'s timezone'
+      );
+      expect(changes).toContain(
+        'new AC5 Overdue invoices show an "Overdue" badge'
+      );
+      expect(text(since?.querySelector('a'))).toBe(
         '2 questions answered before this plan'
       );
-      expect(earlier?.querySelector('a')?.getAttribute('href')).toBe(
+      expect(since?.querySelector('a')?.getAttribute('href')).toBe(
         '/voyages/PROJ-123/questions'
       );
+      expect(
+        [...page.root.querySelectorAll('ah-panel')].some((p) =>
+          text(p).includes('Earlier round')
+        )
+      ).toBe(false);
+    });
+
+    it('keeps a plan that does not follow the outline as markdown, with the criteria and the earlier round beside it', async () => {
+      const mock = testServer();
+      const handle = mock.server.handle.bind(mock.server);
+      mock.server.handle = (request) => {
+        const response = handle(request);
+        return request.path === '/stories/PROJ-123/artifacts/content' &&
+          request.query.get('path') === 'implementation-plan.md'
+          ? {
+              kind: 'text' as const,
+              status: 200,
+              headers: { 'Content-Type': 'text/markdown' },
+              body: '# Implementation plan\n\n## Summary\n\nOne repository.\n\n## Acceptance criteria\n\n- AC1 It works.\n',
+            }
+          : response;
+      };
+      const page = await open('/voyages/PROJ-123/plan', mock);
+      expect(page.root.querySelector('ah-plan-reader')).toBeNull();
+      expect(page.root.querySelector('ah-plan-nav')).toBeNull();
+      expect(text(page.root.querySelector('ah-markdown h1'))).toBe(
+        'Implementation plan'
+      );
+      expect(page.root.querySelectorAll('.plan__ac').length).toBeGreaterThan(0);
+      expect(
+        [...page.root.querySelectorAll('ah-panel')].some((p) =>
+          text(p).includes('Earlier round')
+        )
+      ).toBe(true);
+    });
+
+    it('asks the approver to check what the plan lists, counts the ticks, and never blocks the decision on them', async () => {
+      const page = await open('/voyages/PROJ-123/plan');
+      expect(text(panel(page).querySelector('.ah-panel__title'))).toBe(
+        'Approve the plan?'
+      );
+      const head = panel(page).querySelector('.decision__checks-head');
+      expect(text(head)).toBe('Before you approve, check 0 of 4');
+      const boxes = [
+        ...panel(page).querySelectorAll<HTMLInputElement>(
+          '.decision__check input'
+        ),
+      ];
+      expect(boxes).toHaveLength(4);
+      click(boxes[0]);
+      click(boxes[2]);
+      await flush(page);
+      expect(text(head)).toBe('Before you approve, check 2 of 4');
+      expect(
+        text(panel(page).querySelector('.decision__checks .ah-hint'))
+      ).toBe('The checks help you read; they never block the decision.');
+      await pick(page, 'Approve');
+      expect(buttonNamed(panel(page), 'Approve the plan').disabled).toBe(false);
     });
 
     it('offers the three choices with what each does, and nothing is picked until the person picks', async () => {
@@ -270,7 +409,7 @@ describe('PlanTab on the mock backend', () => {
       ).version;
       await pick(page, 'Approve');
       expect(panel(page).querySelector('textarea')).toBeNull();
-      click(buttonNamed(panel(page), 'Approve plan'));
+      click(buttonNamed(panel(page), 'Approve the plan'));
       await flush(page);
 
       expect(hasDialog()).toBe(false);
@@ -291,7 +430,7 @@ describe('PlanTab on the mock backend', () => {
     it('shows who approved and when once the decision is recorded: the panel gives way to the result', async () => {
       const page = await open('/voyages/PROJ-123/plan');
       await pick(page, 'Approve');
-      click(buttonNamed(panel(page), 'Approve plan'));
+      click(buttonNamed(panel(page), 'Approve the plan'));
       await flush(page);
       expect(text(panel(page))).toBe(
         'Your decision Approved by dev@example.com · just now'
@@ -305,7 +444,7 @@ describe('PlanTab on the mock backend', () => {
       await pick(page, 'Send back');
       type(panel(page).querySelector('textarea'), 'x'.repeat(5001));
       await pick(page, 'Approve');
-      click(buttonNamed(panel(page), 'Approve plan'));
+      click(buttonNamed(panel(page), 'Approve the plan'));
       await flush(page);
       expect(commands(page)).toHaveLength(1);
       expect(commands(page)[0]?.body).not.toHaveProperty('reason');

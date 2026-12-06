@@ -118,7 +118,7 @@ describe('Simulator · a voyage from set sail to done', () => {
         '/stories/DEMO-1/artifacts/content?path=implementation-plan.md'
       ).body
     );
-    expect(plan1).toContain('# Implementation plan: DEMO-1 Show order totals');
+    expect(plan1).toContain('# DEMO-1 — Show order totals');
 
     const sentBack = decide(
       server,

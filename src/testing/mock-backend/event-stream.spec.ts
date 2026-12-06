@@ -193,7 +193,7 @@ describe('createMockFetch', () => {
       200,
       'text/markdown',
     ]);
-    expect(await first.text()).toContain('# Implementation plan: PROJ-123');
+    expect(await first.text()).toContain('# PROJ-123 — Show invoice due date');
     const again = await fetch(url, {
       headers: { 'If-None-Match': first.headers.get('ETag') ?? '' },
     });

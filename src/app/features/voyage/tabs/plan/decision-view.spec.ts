@@ -95,7 +95,7 @@ describe('sendBackLead', () => {
 
 describe('confirmLabel', () => {
   it('names the choice on the button', () => {
-    expect(confirmLabel('approve', 'Cartographer')).toBe('Approve plan');
+    expect(confirmLabel('approve', 'Cartographer')).toBe('Approve the plan');
     expect(confirmLabel('send_back', 'Cartographer')).toBe(
       'Send back to Cartographer'
     );

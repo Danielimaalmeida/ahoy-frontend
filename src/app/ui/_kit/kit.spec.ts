@@ -1,7 +1,6 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { IMPRINT_PROVIDER } from '@ui/top-bar/imprint';
 import { THEME_STORAGE } from '@ui/theme/theme.service';
 import { KIT_SECTIONS, Kit } from './kit';
 
@@ -9,11 +8,7 @@ let fixture: ComponentFixture<Kit>;
 
 async function render(): Promise<HTMLElement> {
   TestBed.configureTestingModule({
-    providers: [
-      provideRouter([]),
-      { provide: THEME_STORAGE, useValue: null },
-      IMPRINT_PROVIDER,
-    ],
+    providers: [provideRouter([]), { provide: THEME_STORAGE, useValue: null }],
   });
   fixture = TestBed.createComponent(Kit);
   await fixture.whenStable();

@@ -112,7 +112,7 @@ export function choiceOptions(
   ];
 }
 
-/** The label of the decision button for the card that is picked: "Approve plan", "Accept delivery", "Reject". */
+/** The label of the decision button for the card that is picked: "Approve the plan", "Accept delivery", "Reject". */
 export function confirmLabel(
   choice: HumanDecision,
   crew: string,
@@ -121,7 +121,7 @@ export function confirmLabel(
   switch (choice) {
     case 'approve':
       return kind === 'plan'
-        ? 'Approve plan'
+        ? 'Approve the plan'
         : kind === 'delivery'
           ? 'Accept delivery'
           : 'Approve';

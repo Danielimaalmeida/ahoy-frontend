@@ -9,6 +9,7 @@ import {
 import { ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { EFFORT_SOURCE_LABELS, MODEL_SOURCE_LABELS } from '@domain/models';
+import type { PlanCheck } from '@domain/plan-outline';
 import { Banner } from '@ui/banner/banner';
 import { Button } from '@ui/button/button';
 import { ChoiceCardGroup } from '@ui/choice-card/choice-card';
@@ -26,6 +27,7 @@ import {
 } from './decision-view';
 import { DECISION_REASON_MESSAGES, PlanDecision } from './plan-decision';
 import { PlanDialogs } from './plan-dialogs';
+import { PlanText } from './plan-text';
 
 /**
  * "Your decision" (wireframe `PlanReview`): Approve, Send back and Reject with what each does, the reason, the model the
@@ -45,6 +47,7 @@ import { PlanDialogs } from './plan-dialogs';
     Panel,
     PanelBody,
     PanelHead,
+    PlanText,
     ReactiveFormsModule,
     RelativePipe,
     RouterLink,
@@ -92,6 +95,29 @@ import { PlanDialogs } from './plan-dialogs';
               announce="alert"
               >{{ e.text ?? '' }}</ah-banner
             >
+          }
+          @if (decision.isPlan() && checks().length > 0) {
+            <fieldset class="decision__checks">
+              <legend class="decision__checks-head">
+                <b>Before you approve, check</b>
+                <span class="ah-muted" aria-live="polite"
+                  >{{ ticked().size }} of {{ checks().length }}</span
+                >
+              </legend>
+              @for (check of checks(); track $index) {
+                <label class="decision__check">
+                  <input
+                    type="checkbox"
+                    [checked]="ticked().has($index)"
+                    (change)="tick($index, $any($event.target).checked)"
+                  />
+                  <span><ah-plan-text [text]="check.text" /></span>
+                </label>
+              }
+              <p class="ah-hint">
+                The checks help you read; they never block the decision.
+              </p>
+            </fieldset>
           }
           <ah-choice-card-group
             label="Your decision"
@@ -181,10 +207,14 @@ export class DecisionPanel {
   /** The delivery's layout above the tabs: the cards side by side and the button at the end, not full width. */
   readonly wide = input(false, { transform: booleanAttribute });
 
+  /** What the plan asks the approver to check; ticking them is only a reading aid and decides nothing. */
+  readonly checks = input<readonly PlanCheck[]>([]);
+
   private readonly context = inject(VoyageContext);
   private readonly dialogs = inject(PlanDialogs);
 
   protected readonly decision = inject(PlanDecision);
+  protected readonly ticked = signal<ReadonlySet<number>>(new Set());
   protected readonly messages = DECISION_REASON_MESSAGES;
   protected readonly gate = this.context.gateKey;
   protected readonly choice = signal(this.decision.choice.value);
@@ -214,12 +244,17 @@ export class DecisionPanel {
       : confirmLabel(choice, this.decision.crew(), this.decision.kind());
   });
 
-  /** "Accept the delivery?" at the delivery gate, "Your decision" elsewhere. */
-  protected readonly heading = computed(() =>
-    this.decision.kind() === 'delivery'
-      ? 'Accept the delivery?'
-      : 'Your decision'
-  );
+  /** "Approve the plan?" at the plan gate, "Accept the delivery?" at the delivery's, "Your decision" elsewhere. */
+  protected readonly heading = computed(() => {
+    switch (this.decision.kind()) {
+      case 'plan':
+        return 'Approve the plan?';
+      case 'delivery':
+        return 'Accept the delivery?';
+      default:
+        return 'Your decision';
+    }
+  });
 
   /** The slot a send-back runs on, for "for planning" and the Change link. */
   protected readonly slot = computed(
@@ -264,6 +299,15 @@ export class DecisionPanel {
     this.decision.choice.valueChanges.subscribe((choice) =>
       this.choice.set(choice)
     );
+  }
+
+  protected tick(index: number, on: boolean): void {
+    this.ticked.update((now) => {
+      const next = new Set(now);
+      if (on) next.add(index);
+      else next.delete(index);
+      return next;
+    });
   }
 
   /** Approve goes out from here; Send back and Reject open their dialog, once the reason is written. */
