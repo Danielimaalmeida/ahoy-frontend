@@ -8,7 +8,11 @@ import {
   untracked,
 } from '@angular/core';
 import { ApiClient } from '@core/api/api-client';
-import type { StoryEvaluation, StoryEvaluations } from '@core/api/types';
+import type {
+  EvaluateAvailability,
+  StoryEvaluation,
+  StoryEvaluations,
+} from '@core/api/types';
 import type { CommandOutcome } from '@core/commands/command-runner';
 import { runInProgress } from '@domain/browser-runs';
 import { VoyageContext } from './voyage-context';
@@ -72,6 +76,18 @@ export class AcceptanceEvaluations {
       : [];
   });
 
+  /**
+   * Whether Evaluate would be taken now, as last read: the lease holding a slot for the story and why not (this server
+   * has no acceptance phase, the slot's environment cannot be opened, the plan's criteria, one in progress); null
+   * until read.
+   */
+  readonly availability = computed((): EvaluateAvailability | null => {
+    const read = this.read();
+    return read !== null && read.key === this.context.key()
+      ? read.evaluate
+      : null;
+  });
+
   /** The newest evaluation, or null when the story has none. */
   readonly latest = computed(
     (): StoryEvaluation | null => this.evaluations()[0] ?? null
@@ -131,7 +147,12 @@ export class AcceptanceEvaluations {
       read !== null && read.key === key
         ? read.evaluations.filter((e) => e.runId !== evaluation.runId)
         : [];
-    this.read.set({ key, evaluations: [evaluation, ...rest] });
+    this.read.set({
+      key,
+      evaluate:
+        read?.key === key ? read.evaluate : { leaseId: null, reason: null },
+      evaluations: [evaluation, ...rest],
+    });
   }
 
   /** Reads again after a while, as long as the newest evaluation is queued or running and reads are left. */

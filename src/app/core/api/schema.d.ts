@@ -1218,8 +1218,10 @@ export interface paths {
      *     environment as a defect reproduction does and hands in a result per acceptance criterion of the plan, with what
      *     it did and saw. Capped at the `acceptance` phase's AIU cap; `confirmSpend` must be true (`400`). Anyone allowed
      *     into Ahoy may evaluate. `409 invalid_state` when the lease is not `ready`, the story is cancelled, the slot's
-     *     environment was removed, the plan has no acceptance criteria (or more than 40, or ids that are not distinct
-     *     words), or the story already has an evaluation in progress. `503` when this server has no `acceptance` phase.
+     *     environment was removed or the browser may not open it (Defects › Reproduction's allowed hosts), the plan has
+     *     no acceptance criteria (or more than 40, or ids that are not distinct words), or the story already has an
+     *     evaluation in progress. `503` when this server has no `acceptance` phase. `GET /stories/{key}/evaluations`
+     *     says beforehand which of these holds (`evaluate`).
      *     The lease ending (released, moved, deployed again or out of time) stops the evaluation.
      */
     readonly post: operations['evaluateSlotLease'];
@@ -7454,6 +7456,18 @@ export interface components {
     };
     readonly StoryEvaluations: {
       readonly key: string;
+      /**
+       * @description Whether Evaluate would be taken now, so a page can say why before anyone presses it: the lease that holds a
+       *     slot for the story (null when none does) and why it cannot be evaluated, or null when it can. The reasons
+       *     are those `evaluateSlotLease` refuses with: this server has no `acceptance` phase; the lease is not `ready`;
+       *     the slot's environment was removed or its origins are not on Defects › Reproduction's allowed hosts; the
+       *     story is cancelled; the plan's criteria; an evaluation in progress.
+       */
+      readonly evaluate: {
+        /** Format: uuid */
+        readonly leaseId: string | null;
+        readonly reason: string | null;
+      };
       readonly evaluations: readonly components['schemas']['StoryEvaluation'][];
     };
     readonly StoryEvaluation: {

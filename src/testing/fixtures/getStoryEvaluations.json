@@ -1,5 +1,9 @@
 {
   "key": "PROJ-123",
+  "evaluate": {
+    "leaseId": "5b0e9c2a-7d41-4f3e-9a6b-2c8d1e0f4a7b",
+    "reason": null
+  },
   "evaluations": [
     {
       "runId": "acceptance-proj-123-02",
@@ -24,7 +28,10 @@
           "id": "AC-2",
           "text": "Saving a filter with an empty name shows a message under the name field."
         },
-        { "id": "AC-3", "text": "The filters can be exported as a CSV file." }
+        {
+          "id": "AC-3",
+          "text": "The filters can be exported as a CSV file."
+        }
       ],
       "result": {
         "verdict": "failed",
@@ -97,7 +104,9 @@
       "runId": "acceptance-proj-123-01",
       "leaseId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
       "slotKey": "slot-2",
-      "commits": { "example-api": "1111111111111111111111111111111111111111" },
+      "commits": {
+        "example-api": "1111111111111111111111111111111111111111"
+      },
       "status": "cancelled",
       "startedBy": "alex",
       "startedByName": "Alex Example",

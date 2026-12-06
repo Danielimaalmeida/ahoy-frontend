@@ -25,6 +25,20 @@ describe("the evaluations' guards", () => {
     ).toBe(true);
   });
 
+  it('accept a reason Evaluate would be refused, and refuse an answer without it', () => {
+    expect(
+      isStoryEvaluations(
+        withField(getStoryEvaluations, 'evaluate', {
+          leaseId: null,
+          reason: 'PROJ-123 holds no slot: deploy it to a slot first',
+        })
+      )
+    ).toBe(true);
+    expect(
+      isStoryEvaluations(withoutField(getStoryEvaluations, 'evaluate'))
+    ).toBe(false);
+  });
+
   it('refuse results for a run in progress and none for a run that ended', () => {
     expect(
       isStoryEvaluation(withField(evaluateSlotLease, 'result', ENDED.result))

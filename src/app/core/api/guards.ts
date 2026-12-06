@@ -2691,6 +2691,10 @@ export const isStoryEvaluations = guard<StoryEvaluations>(
   'StoryEvaluations',
   shape<StoryEvaluations>({
     key: nonEmptyText,
+    evaluate: shape<StoryEvaluations['evaluate']>({
+      leaseId: nullable(uuid),
+      reason: nullable(text),
+    }),
     evaluations: arrayOf(storyEvaluation),
   })
 );

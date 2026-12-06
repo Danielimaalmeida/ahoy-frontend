@@ -54,6 +54,7 @@ describe('LeaseCard', () => {
   let leases: SlotLease[];
   let me: Me | null;
   let evaluations: StoryEvaluation[];
+  let availability: { leaseId: string | null; reason: string | null };
   let fixture: ComponentFixture<LeaseCard>;
 
   beforeEach(() => {
@@ -66,6 +67,7 @@ describe('LeaseCard', () => {
     leases = [READY];
     me = null;
     evaluations = [];
+    availability = { leaseId: READY.id, reason: null };
     configure();
   });
 
@@ -111,7 +113,7 @@ describe('LeaseCard', () => {
         return Promise.resolve(ok(extendSlotLease as SlotLease));
       })
       .on('getStoryEvaluations', (key) =>
-        Promise.resolve(ok({ key, evaluations }))
+        Promise.resolve(ok({ key, evaluate: availability, evaluations }))
       )
       .on('getPhaseSettings', () => Promise.resolve(ok(WITH_ACCEPTANCE)))
       .on('evaluateSlotLease', () => {
@@ -376,6 +378,39 @@ describe('LeaseCard', () => {
     expect(text(dialog())).toContain(
       "PROJ-123's plan has no acceptance criteria to evaluate"
     );
+  });
+
+  it('keeps Evaluate inactive with the reason beside it and as its tooltip when it would be refused', async () => {
+    availability = {
+      leaseId: READY.id,
+      reason:
+        'Evaluation is not set up on this server: it has no acceptance phase',
+    };
+    const root = await render();
+    const evaluate = buttonNamed(root, /^Evaluate$/);
+    expect(evaluate.getAttribute('aria-disabled')).toBe('true');
+    expect(evaluate.getAttribute('title')).toBe(availability.reason);
+    const why = root.querySelector(
+      `#${evaluate.getAttribute('aria-describedby') ?? 'none'}`
+    );
+    expect(text(why)).toBe(availability.reason);
+    evaluate.click();
+    await flush();
+    expect(
+      document.querySelector('.cdk-overlay-container .ah-dialog')
+    ).toBeNull();
+  });
+
+  it("leaves Evaluate to the API when the reason it read was another lease's", async () => {
+    availability = {
+      leaseId: '00000000-0000-4000-8000-000000000000',
+      reason:
+        'slot-2 is deploying: a story is evaluated once its slot is ready',
+    };
+    const root = await render();
+    const evaluate = buttonNamed(root, /^Evaluate$/);
+    expect(evaluate.getAttribute('aria-disabled')).toBeNull();
+    expect(evaluate.getAttribute('title')).toBeNull();
   });
 
   it('offers no Evaluate before the lease is ready', async () => {

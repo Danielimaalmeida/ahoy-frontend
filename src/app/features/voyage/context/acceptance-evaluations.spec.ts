@@ -50,7 +50,9 @@ describe('AcceptanceEvaluations', () => {
         Promise.resolve(ok({ items: [], lastEventId: null }))
       )
       .on('getStoryEvaluations', (key) =>
-        Promise.resolve(ok({ key, evaluations }))
+        Promise.resolve(
+          ok({ key, evaluate: { leaseId: null, reason: null }, evaluations })
+        )
       )
       .on('evaluateSlotLease', () => {
         evaluations = [QUEUED, ENDED];

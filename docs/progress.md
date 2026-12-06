@@ -64,13 +64,14 @@ agreed), is `ahoy-hosted`'s `docs/harness-review-2026-10-20.md`; the user kept M
   environment's Deploy (none or a slot) and the Slots block. Unit and component tests only, with substitutes (Node 22,
   private packages stubbed, no build); not opened in a browser and not run against an API.
 - **On `feat/acceptance-evaluation`** (not merged; needs `ahoy-hosted`'s PR #140 deployed first, its contract is
-  vendored at `f19093d`): **Evaluate** on a ready lease's card, with a dialog that confirms the spend and shows the
-  Acceptance evaluation cap of Team settings › Phases; an Acceptance evaluation card under the lease card with the
+  vendored at `c1fadc0`): **Evaluate** on a ready lease's card, inactive with the API's reason beside it and as its
+  tooltip when it would be refused (no acceptance phase, the slot's environment not allowed, the plan's criteria, one in
+  progress), with a dialog that confirms the spend and shows the Acceptance evaluation cap of Team settings › Phases; an Acceptance evaluation card under the lease card with the
   newest evaluation in full (its verdict and why, the commits tested, each criterion's result, why and steps, the
   screenshots and recording, what the browser reported) and the earlier ones, each opened in place; read again every
   15 s while one runs. A reproduction's evidence and browser reports now show through the same `ui/evidence`
   components. Unit and component tests only, with the same substitutes (Node 22, private packages stubbed, no build):
-  235 files, 4,054 tests passed, with `check-boundaries`, `tokens:check`, ESLint on the changed folders and Prettier;
+  235 files, 4,057 tests passed, with `check-boundaries`, `tokens:check`, ESLint on the changed folders and Prettier;
   not opened in a browser and not run against an API.
 
 ## Not checked yet

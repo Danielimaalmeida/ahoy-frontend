@@ -1421,8 +1421,11 @@ export type EvaluateRequest = Schemas['EvaluateRequest'];
 /** One acceptance evaluation of a story in the slot of a lease: what it tested, its run and its results once it ended. */
 export type StoryEvaluation = Schemas['StoryEvaluation'];
 
-/** Answer of `getStoryEvaluations`: the story's last 20 evaluations, newest first. */
+/** Answer of `getStoryEvaluations`: the story's last 20 evaluations, newest first, and whether Evaluate would be taken. */
 export type StoryEvaluations = Schemas['StoryEvaluations'];
+
+/** Whether Evaluate would be taken now: the lease holding a slot for the story, and why not (null when it would). */
+export type EvaluateAvailability = StoryEvaluations['evaluate'];
 
 /** What an evaluation found: a verdict, why, one result per criterion with its steps, and what the browser reported. */
 export type Acceptance = Schemas['Acceptance'];

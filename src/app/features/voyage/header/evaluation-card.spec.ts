@@ -63,7 +63,9 @@ describe('EvaluationCard', () => {
         Promise.resolve(ok({ items: [], lastEventId: null }))
       )
       .on('getStoryEvaluations', (key) =>
-        Promise.resolve(ok({ key, evaluations }))
+        Promise.resolve(
+          ok({ key, evaluate: { leaseId: null, reason: null }, evaluations })
+        )
       )
       .on('getEvaluationEvidence', () =>
         Promise.resolve(ok(new Blob(['png'], { type: 'image/png' })))
