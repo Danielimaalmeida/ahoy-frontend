@@ -22,9 +22,10 @@ import { VoyageDialogs } from '../dialogs/voyage-dialogs';
  * The story's slot lease as a card under the header (`ahoy-hosted` design §4 "Deploys"): where it is (queued,
  * deploying, ready or failed), the slot and its link, the run, the branches with the commit the slot runs, when it
  * ends, **Evaluate** on a ready lease for anyone (it tests the acceptance criteria in the slot, confirmed since it
- * spends AIU, one evaluation at a time; inactive with the reason when it would be refused), and **Extend** and **Release now**, offered only to who asked for the lease,
- * the story's owner or an admin (the API refuses anyone else). A failed lease says why and that the slot is free again. Shown while the story holds
- * a slot, or its newest lease failed. 0 AIU.
+ * spends AIU, one evaluation at a time; inactive with the reason when it would be refused), and **Extend** and
+ * **Release now**, offered only to who asked for the lease, the story's owner or an admin (the API refuses anyone
+ * else). A failed lease says why and that the slot is free again. Shown while the story holds a slot, or its newest
+ * lease failed. 0 AIU.
  */
 @Component({
   selector: 'ah-lease-card',
@@ -222,17 +223,10 @@ export class LeaseCard {
 
   protected readonly pending = this.deploys.pending;
   protected readonly canChange = this.deploys.canChange;
-  /**
-   * Why Evaluate is inactive on the card's lease, shown beside it and as its tooltip: an evaluation in progress, or the
-   * API's reason it would be refused (this server or the slot's environment not set up for it, the plan's criteria);
-   * null when it may be pressed. A reason the API gave for another lease is not this one's: the API decides then.
-   */
+  /** Why Evaluate is inactive on the card's lease, shown beside it and as its tooltip; null when it may be pressed. */
   protected readonly evaluateBlocked = computed((): string | null => {
-    if (this.evaluations.inProgress()) return 'An evaluation is in progress.';
     const lease = this.deploys.lease();
-    const availability = this.evaluations.availability();
-    if (lease === null || availability === null) return null;
-    return availability.leaseId === lease.id ? availability.reason : null;
+    return lease === null ? null : this.evaluations.blockedReason(lease.id);
   });
   protected readonly dispatchable = computed(
     () => this.deploys.targets()?.dispatchable === true
@@ -267,9 +261,17 @@ export class LeaseCard {
     );
   }
 
-  /** Evaluate: confirms the spend in a dialog, which queues the evaluation; the evaluation card shows how it goes. */
-  protected evaluate(lease: SlotLease): void {
-    if (this.pending() || this.evaluateBlocked() !== null) return;
+  /**
+   * Evaluate: confirms the spend in a dialog, which queues the evaluation; the evaluation card shows how it goes. When
+   * inactive, a press reads the reason again first, since a change in Team settings sends no event: it goes on if the
+   * reason went.
+   */
+  protected async evaluate(lease: SlotLease): Promise<void> {
+    if (this.pending()) return;
+    if (this.evaluateBlocked() !== null) {
+      await this.evaluations.load();
+      if (this.evaluateBlocked() !== null) return;
+    }
     this.dialogs.evaluate({
       evaluations: this.evaluations,
       storyKey: lease.storyKey,

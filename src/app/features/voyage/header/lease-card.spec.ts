@@ -456,11 +456,37 @@ describe('LeaseCard', () => {
       `#${evaluate.getAttribute('aria-describedby') ?? 'none'}`
     );
     expect(text(why)).toBe(availability.reason);
+    const reads = api.callsOf('getStoryEvaluations').length;
     evaluate.click();
     await flush();
+    expect(api.callsOf('getStoryEvaluations')).toHaveLength(reads + 1);
     expect(
       document.querySelector('.cdk-overlay-container .ah-dialog')
     ).toBeNull();
+  });
+
+  it('reads the reason again when inactive Evaluate is pressed, and goes on when it went', async () => {
+    availability = {
+      leaseId: READY.id,
+      reason:
+        "slot-1's environment cannot be opened (Team settings › Defects › Reproduction)",
+    };
+    const root = await render();
+    availability = { leaseId: READY.id, reason: null };
+    buttonNamed(root, /^Evaluate$/).click();
+    await flush();
+    expect(text(dialog())).toContain('Evaluate PROJ-123 in slot-1?');
+    expect(
+      buttonNamed(root, /^Evaluate$/).getAttribute('aria-disabled')
+    ).toBeNull();
+  });
+
+  it('leaves Evaluate to the API when the reason it read is empty', async () => {
+    availability = { leaseId: READY.id, reason: '  ' };
+    const root = await render();
+    const evaluate = buttonNamed(root, /^Evaluate$/);
+    expect(evaluate.getAttribute('aria-disabled')).toBeNull();
+    expect(evaluate.getAttribute('aria-describedby')).toBeNull();
   });
 
   it("leaves Evaluate to the API when the reason it read was another lease's", async () => {

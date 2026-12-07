@@ -99,6 +99,18 @@ export class AcceptanceEvaluations {
     return latest !== null && runInProgress(latest.status);
   });
 
+  /**
+   * Why Evaluate on `leaseId` would be refused, as last read: an evaluation in progress, or the API's reason. A reason
+   * read for another lease, or an empty one, is not this lease's: null, and the API decides on the click.
+   */
+  blockedReason(leaseId: string): string | null {
+    if (this.inProgress()) return 'An evaluation is in progress.';
+    const availability = this.availability();
+    if (availability === null || availability.leaseId !== leaseId) return null;
+    const reason = availability.reason?.trim() ?? '';
+    return reason === '' ? null : reason;
+  }
+
   /** A command of the voyage is being sent: no second one can be sent meanwhile. */
   readonly pending = this.context.commands.pending;
 
@@ -140,18 +152,16 @@ export class AcceptanceEvaluations {
     return outcome;
   }
 
-  /** Puts the evaluation just queued in front, so the card shows it before the next read. */
+  /** Puts the evaluation just queued in front of the story's, so the card shows it before the next read. */
   private put(key: string, evaluation: StoryEvaluation): void {
     const read = this.read();
-    const rest =
-      read !== null && read.key === key
-        ? read.evaluations.filter((e) => e.runId !== evaluation.runId)
-        : [];
+    if (read === null || read.key !== key) return;
     this.read.set({
-      key,
-      evaluate:
-        read?.key === key ? read.evaluate : { leaseId: null, reason: null },
-      evaluations: [evaluation, ...rest],
+      ...read,
+      evaluations: [
+        evaluation,
+        ...read.evaluations.filter((e) => e.runId !== evaluation.runId),
+      ],
     });
   }
 
