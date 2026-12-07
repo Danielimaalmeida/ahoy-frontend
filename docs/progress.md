@@ -82,7 +82,7 @@ agreed), is `ahoy-hosted`'s `docs/harness-review-2026-10-20.md`; the user kept M
   tested, each criterion's result, why and steps, the screenshots and recording, what the browser reported) and the
   earlier ones, each opened in place; read again every 15 s while one runs. A reproduction's evidence and browser
   reports now show through the same `ui/evidence` components. Unit and component tests only, with the same substitutes
-  (Node 22, private packages stubbed, no build): 238 files, 4,079 tests passed after merging `main`, with
+  (Node 22, private packages stubbed, no build): 238 files, 4,084 tests passed after merging `main`, with
   `check-boundaries`, `tokens:check`, ESLint on the changed folders and Prettier; not opened in a browser and not run
   against an API.
 
