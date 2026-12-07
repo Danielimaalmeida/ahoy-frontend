@@ -102,6 +102,11 @@ describe('slot deploys in words', () => {
       error: 'Line 1: the URL of a must start with https://.',
     });
     expect(readCheckUrls('not a key=https://x.example.com').ok).toBe(false);
+    expect(
+      readCheckUrls(
+        'constructor=https://x.example.com\ntoString=https://y.example.com'
+      ).ok
+    ).toBe(true);
     const eleven = Array.from(
       { length: 11 },
       (_, i) => `r${i}=https://x.example.com/${i}`

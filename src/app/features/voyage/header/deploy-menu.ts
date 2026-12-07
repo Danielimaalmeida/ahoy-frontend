@@ -388,6 +388,8 @@ export class DeployMenu {
 
   private show(): void {
     this.open.set(true);
+    // Another voyage may have taken or freed a slot since this one last read.
+    void this.deploys.load();
     afterNextRender(() => this.items()[0]?.focus(), {
       injector: this.injector,
     });
