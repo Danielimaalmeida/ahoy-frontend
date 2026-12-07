@@ -40,6 +40,8 @@ export class SlotDeploys {
   private sequence = 0;
   private follow: ReturnType<typeof setTimeout> | null = null;
   private followsLeft = 0;
+  /** A command was answered and the reads that follow it are still going: no other command may start. */
+  private readonly refreshing = signal(false);
   /** Set once the voyage closes: a read still in flight then starts no new follow. */
   private destroyed = false;
 
@@ -85,7 +87,8 @@ export class SlotDeploys {
     const newest = this.newest();
     return newest !== null &&
       newest.storyKey === key &&
-      newest.state === 'failed'
+      (newest.state === 'failed' ||
+        (this.targets() === null && holdsSlot(newest.state)))
       ? newest
       : null;
   });
@@ -106,7 +109,9 @@ export class SlotDeploys {
   });
 
   /** A deploy, release or extension is being asked for: no second one can be sent meanwhile. */
-  readonly pending = this.context.commands.pending;
+  readonly pending = computed(
+    () => this.context.commands.pending() || this.refreshing()
+  );
 
   constructor() {
     effect(() => {
@@ -120,15 +125,20 @@ export class SlotDeploys {
     });
   }
 
-  /** Reads the menu and the newest lease again; a read that is not one of the follow's starts the follow over. */
+  /**
+   * Reads the menu and the newest lease again; a read that is not one of the follow's starts the follow over. Only the
+   * voyage on screen is read: a key that is not the current one sends nothing, and an answer that arrives after the
+   * voyage changed is dropped.
+   */
   async load(key = this.context.key(), following = false): Promise<void> {
-    if (key === null) return;
+    if (key === null || key !== this.context.key()) return;
+    this.stopFollowing();
     const mine = ++this.sequence;
     const [targets, deploys] = await Promise.all([
       this.api.getStoryDeployTargets(key),
       this.api.getStoryDeploys(key),
     ]);
-    if (mine !== this.sequence) return;
+    if (mine !== this.sequence || key !== this.context.key()) return;
     if (targets.ok) this.read.set(targets.value);
     if (deploys.ok) this.newest.set(deploys.value.leases[0] ?? null);
     if (!following) this.followsLeft = LEASE_FOLLOW_READS;
@@ -159,11 +169,32 @@ export class SlotDeploys {
     send: (key: string) => Promise<ApiResult<SlotLease>>
   ): Promise<CommandOutcome<SlotLease>> {
     const key = this.context.key();
-    if (key === null) return { kind: 'skipped' };
+    if (key === null || this.refreshing()) return { kind: 'skipped' };
     const outcome = await this.context.commands.run(() => send(key));
-    if (outcome.kind === 'ok') this.newest.set(outcome.value);
-    if (outcome.kind !== 'skipped') await this.load(key);
+    if (outcome.kind === 'skipped' || key !== this.context.key())
+      return outcome;
+    // The runner is free as soon as the request is answered; the lock holds until the reads below are in.
+    this.refreshing.set(true);
+    try {
+      if (outcome.kind === 'ok') this.apply(outcome.value);
+      await this.load(key);
+    } finally {
+      this.refreshing.set(false);
+    }
     return outcome;
+  }
+
+  /** Takes a lease a command answered as the truth, so that a read that fails cannot undo it. */
+  private apply(lease: SlotLease): void {
+    // Drops any read still in flight: it began before the command and may show the lease as it was.
+    this.sequence++;
+    this.newest.set(lease);
+    const read = this.read();
+    if (read !== null && read.key === lease.storyKey)
+      this.read.set({
+        ...read,
+        current: holdsSlot(lease.state) ? lease : null,
+      });
   }
 
   /** Reads again after a while, as long as the lease is queued or deploying and reads are left. */

@@ -36,6 +36,7 @@ export class EnvironmentsSettingsStore extends SectionStore<EnvironmentsPage> {
 
   /** The Slots block, its defaults and the leases that hold a slot; null until read. */
   readonly slots = signal<SlotSettingsPage | null>(null);
+  private slotReads = 0;
   /** Why the Slots block could not be read, if it could not. */
   readonly slotsError = signal<ApiError | null>(null);
 
@@ -57,9 +58,11 @@ export class EnvironmentsSettingsStore extends SectionStore<EnvironmentsPage> {
     this.followTests();
   }
 
-  /** Reads the Slots block and the leases that hold a slot again. */
+  /** Reads the Slots block and the leases that hold a slot again; an answer a later read replaced is dropped. */
   async loadSlots(): Promise<void> {
+    const read = ++this.slotReads;
     const result = await this.api.getSlotSettings();
+    if (read !== this.slotReads) return;
     if (result.ok) {
       this.slots.set(result.value);
       this.slotsError.set(null);

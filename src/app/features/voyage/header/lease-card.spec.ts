@@ -197,6 +197,68 @@ describe('LeaseCard', () => {
     expect(root.querySelector('h2')).toBeNull();
   });
 
+  it('keeps deploying locked until the reads after a command are in, so one confirmation sends one request', async () => {
+    let letReadFinish: () => void = () => undefined;
+    const root = await render();
+    const deploys = TestBed.inject(SlotDeploys);
+    api.on(
+      'getStoryDeploys',
+      (key) =>
+        new Promise((resolve) => {
+          letReadFinish = () =>
+            resolve(ok({ key, dispatchable: true, leases: [] }));
+        })
+    );
+    const first = deploys.release(READY.id);
+    await flush();
+    expect(deploys.pending()).toBe(true);
+    expect((await deploys.release(READY.id)).kind).toBe('skipped');
+    expect(api.callsOf('releaseSlotLease')).toHaveLength(1);
+    letReadFinish();
+    await first;
+    expect(deploys.pending()).toBe(false);
+    expect(root.querySelector('h2')).toBeNull();
+  });
+
+  it('keeps what a command answered when the reads after it fail', async () => {
+    const root = await render();
+    expect(root.querySelector('h2')).not.toBeNull();
+    api
+      .on('getStoryDeployTargets', () =>
+        Promise.resolve(fail({ kind: 'network' }))
+      )
+      .on('getStoryDeploys', () => Promise.resolve(fail({ kind: 'network' })));
+    buttonNamed(root, /^Release now$/).click();
+    await flush();
+    expect(root.querySelector('h2')).toBeNull();
+  });
+
+  it("ignores a command's answer once another voyage is on screen", async () => {
+    let answerRelease: () => void = () => undefined;
+    api.on('getStory', (key) => Promise.resolve(ok({ ...story, key })));
+    api.on(
+      'releaseSlotLease',
+      () =>
+        new Promise((resolve) => {
+          answerRelease = () => resolve(ok(releaseSlotLease as SlotLease));
+        })
+    );
+    await render();
+    const deploys = TestBed.inject(SlotDeploys);
+    const sent = deploys.release(READY.id);
+    await flush();
+    TestBed.inject(VoyageContext).open('PROJ-124');
+    await flush();
+    const reads = api.callsOf('getStoryDeployTargets').length;
+    answerRelease();
+    await sent;
+    await flush();
+    expect(api.callsOf('getStoryDeployTargets')).toHaveLength(reads);
+    expect(api.callsOf('getStoryDeployTargets').at(-1)?.args).toEqual([
+      'PROJ-124',
+    ]);
+  });
+
   it('shows a deploy under way with its run, what the slot last showed and the time against the timeout', async () => {
     current = {
       ...READY,

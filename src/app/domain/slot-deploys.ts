@@ -144,7 +144,7 @@ export function readCheckUrls(typed: string): MapRead {
         ok: false,
         error: `Line ${i + 1}: "${key}" is not a repository key.`,
       };
-    if (key in map)
+    if (Object.hasOwn(map, key))
       return { ok: false, error: `Line ${i + 1}: ${key} is there twice.` };
     if (!isHttpsUrl(value))
       return {

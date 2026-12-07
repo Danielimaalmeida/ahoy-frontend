@@ -80,7 +80,7 @@ describe('the Environments section of Team settings', () => {
   }
 
   const row = (name: string) =>
-    root.querySelector(`tr[data-environment="${name}"]`);
+    root.querySelector(`li[data-environment="${name}"]`);
   /** The steps the page explains, each as its mark's name and its title. */
   const steps = () =>
     [...root.querySelectorAll('li.step')].map(
@@ -681,6 +681,8 @@ describe('the Environments section of Team settings', () => {
       expect(buttonsNamed(root, 'Release slot-1 from PROJ-123')).toHaveLength(
         1
       );
+      expect(buttonsNamed(root, 'Deploy settings of Demo')).toHaveLength(1);
+      expect(buttonsNamed(root, 'Set up deploy of TEST')).toHaveLength(1);
       expect(described('Workflow')).toBe(
         'example/ops · slot-deploy.yaml on main'
       );
@@ -688,9 +690,21 @@ describe('the Environments section of Team settings', () => {
       expect(buttonsNamed(root, 'Edit slots')).toHaveLength(1);
     });
 
+    it('does not call a slot free before its holding list is read', async () => {
+      pageRead().flush(slotPage());
+      historyRead().flush(listEnvironmentSettingsEvents);
+      await settle();
+      const demo = text(row('Demo'));
+      expect(demo).toContain('Lease status unavailable');
+      expect(demo).not.toContain('Free');
+      for (const read of slotReads()) read.flush(getSlotSettings);
+      await settle();
+      expect(text(row('Demo'))).not.toContain('Lease status unavailable');
+    });
+
     it('makes an environment a slot with its key and check URLs, as the contract takes them', async () => {
       await answer();
-      buttonNamed(root, 'Deploy settings of Demo').click();
+      buttonNamed(root, 'Set up deploy of Demo').click();
       await settle();
       choose(field<HTMLSelectElement>(dialog(), 'Deploy'), 'slot');
       await settle();

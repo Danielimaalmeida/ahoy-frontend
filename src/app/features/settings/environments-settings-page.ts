@@ -17,7 +17,6 @@ import { EmptyState } from '@ui/empty-state/empty-state';
 import { Icon } from '@ui/icon/icon';
 import { Panel, PanelBody, PanelHead } from '@ui/panel/panel';
 import { Skeleton } from '@ui/skeleton/skeleton';
-import { Table } from '@ui/table/table';
 import { ToastService } from '@ui/toast/toast';
 import {
   EnvironmentDeployDialog,
@@ -59,27 +58,112 @@ import {
     RouterLink,
     SettingsHistory,
     Skeleton,
-    Table,
   ],
   providers: [EnvironmentsSettingsStore],
   styles: [
     SECTION_STYLES,
     `
-      /* Positioned, so the visually hidden "Actions" heading scrolls with the table instead of widening the page. */
-      .scroll {
-        position: relative;
-        overflow-x: auto;
+      /* One row per environment: who it is and its actions, then a strip of facts that wraps instead of scrolling. */
+      .envs {
+        list-style: none;
+        margin: 0;
+        padding: 0;
       }
-      td,
-      th[scope='row'] {
-        vertical-align: top;
+      .env {
+        padding: var(--space-3\\.5) var(--space-4);
+        border-top: 1px solid var(--line-soft);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-3);
       }
-      .url {
-        min-width: 13rem;
+      .env:first-child {
+        border-top: 0;
+      }
+      .env__top {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2) var(--space-3);
+        align-items: flex-start;
+      }
+      .env__id {
+        flex: 1 1 260px;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .env__name {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 700;
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-1) var(--space-2);
+        align-items: center;
+      }
+      .env__url {
+        color: var(--ink-soft);
         overflow-wrap: anywhere;
       }
-      .said {
-        min-width: 6rem;
+      .env__others {
+        overflow-wrap: anywhere;
+      }
+      .env__actions {
+        display: flex;
+        gap: var(--space-1\\.5);
+      }
+      .facts {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: var(--space-2\\.5) var(--space-4);
+        margin: 0;
+        padding: var(--space-2\\.5) var(--space-3);
+        background: var(--surface-raised);
+        border: 1px solid var(--line-soft);
+        border-radius: var(--radius-md);
+      }
+      .fact {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+      }
+      .fact dt {
+        margin-bottom: 2px;
+        font-size: 11px;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        font-weight: 600;
+        color: var(--ink-muted);
+      }
+      .fact dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      .fact__actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 var(--space-3);
+      }
+      /* Settings that open a dialog sit beside the fact they change, as text buttons, so they do not read as "do it now". */
+      .fact__action {
+        min-height: 24px;
+        padding: 0;
+        border: 0;
+        background: none;
+        font: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--accent-text);
+        cursor: pointer;
+      }
+      .fact__action:hover {
+        text-decoration: underline;
+      }
+      .fact__action[aria-disabled='true'] {
+        color: var(--ink-disabled);
+        text-decoration: none;
+        cursor: default;
       }
       .steps {
         list-style: none;
@@ -119,13 +203,6 @@ import {
       }
       .title {
         font-weight: 600;
-      }
-      .actions {
-        white-space: nowrap;
-        text-align: right;
-      }
-      .actions > * + * {
-        margin-left: 6px;
       }
       .slots {
         display: grid;
@@ -312,50 +389,70 @@ import {
                 </ah-empty-state>
               </ah-panel-body>
             } @else {
-              <div class="scroll">
-                <table ahTable aria-label="Environments">
-                  <thead>
-                    <tr>
-                      <th scope="col">Environment</th>
-                      <th scope="col">Sign-in</th>
-                      <th scope="col">Sign-in test</th>
-                      <th scope="col">Deploy</th>
-                      @if (store.canEdit()) {
-                        <th scope="col"><span class="ah-sr">Actions</span></th>
-                      }
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (e of page.environments; track e.id) {
-                      <tr [attr.data-environment]="e.name">
-                        <th scope="row" class="url">
+              <ul class="envs" aria-label="Environments">
+                @for (e of page.environments; track e.id) {
+                  <li class="env" [attr.data-environment]="e.name">
+                    <div class="env__top">
+                      <div class="env__id">
+                        <h4 class="env__name">
                           {{ e.name }}
-                          <span class="ah-cell-sub ah-mono">{{
-                            e.baseUrl
-                          }}</span>
-                          @if (e.allowedOrigins.length > 1) {
-                            <span class="ah-cell-sub">and {{ others(e) }}</span>
-                          }
                           @if (e.inUse) {
-                            <span class="ah-cell-sub"
+                            <span class="ah-tag ah-tag--accent"
                               >Defects are reproduced here</span
                             >
                           }
-                        </th>
-                        <td class="said">
-                          {{ signIn(e) }}
-                          <span class="ah-cell-sub">{{
-                            e.writes ? 'May change data' : 'Reads only'
-                          }}</span>
-                          @if (passwordLost(e)) {
-                            <span class="ah-cell-sub bad"
-                              ><ah-icon name="aground" [size]="12" />Password
-                              needed again</span
-                            >
-                          }
-                        </td>
-                        <td class="said">
-                          @let outcome = testView(e);
+                        </h4>
+                        <span class="ah-mono env__url">{{ e.baseUrl }}</span>
+                        @if (e.allowedOrigins.length > 1) {
+                          <span class="ah-cell-sub env__others"
+                            >and {{ others(e) }}</span
+                          >
+                        }
+                      </div>
+                      @if (store.canEdit()) {
+                        <div class="env__actions">
+                          <button
+                            ahButton="soft"
+                            size="sm"
+                            type="button"
+                            [disabled]="e.testing || testing() !== null"
+                            [attr.aria-label]="'Test sign-in of ' + e.name"
+                            (click)="test(e)"
+                          >
+                            {{
+                              testing() === e.id ? 'Starting…' : 'Test sign-in'
+                            }}
+                          </button>
+                          <button
+                            ahButton
+                            size="sm"
+                            type="button"
+                            [attr.aria-label]="'Edit ' + e.name"
+                            (click)="edit(e)"
+                          >
+                            Edit
+                          </button>
+                        </div>
+                      }
+                    </div>
+                    <dl class="facts">
+                      <div class="fact">
+                        <dt>Sign-in</dt>
+                        <dd>{{ signIn(e) }}</dd>
+                        <dd class="ah-cell-sub">
+                          {{ e.writes ? 'May change data' : 'Reads only' }}
+                        </dd>
+                        @if (passwordLost(e)) {
+                          <dd class="ah-cell-sub bad">
+                            <ah-icon name="aground" [size]="12" />Password
+                            needed again
+                          </dd>
+                        }
+                      </div>
+                      <div class="fact">
+                        <dt>Sign-in test</dt>
+                        @let outcome = testView(e);
+                        <dd>
                           @switch (outcome.tone) {
                             @case ('ok') {
                               <span class="ok" role="status"
@@ -382,94 +479,80 @@ import {
                               <span class="ah-muted">{{ outcome.label }}</span>
                             }
                           }
-                          @if (outcome.detail) {
-                            <span class="ah-cell-sub">{{
-                              outcome.detail
-                            }}</span>
-                          }
-                          @if (testedLine(e); as line) {
-                            <span class="ah-cell-sub">{{ line }}</span>
-                          }
-                        </td>
-                        <td class="said">
-                          @if (e.deploy.kind === 'slot') {
+                        </dd>
+                        @if (outcome.detail) {
+                          <dd class="ah-cell-sub">{{ outcome.detail }}</dd>
+                        }
+                        @if (testedLine(e); as line) {
+                          <dd class="ah-cell-sub">{{ line }}</dd>
+                        }
+                      </div>
+                      <div class="fact">
+                        <dt>Deploy</dt>
+                        @if (e.deploy.kind === 'slot') {
+                          <dd>
                             Slot
                             <span class="ah-mono">{{ e.deploy.slotKey }}</span>
-                            @if (leaseOf(e); as lease) {
-                              <span class="ah-cell-sub">{{
-                                leaseLine(lease)
-                              }}</span>
-                              @if (store.canEdit()) {
-                                <button
-                                  ahButton="ghost"
-                                  size="sm"
-                                  type="button"
-                                  [attr.aria-disabled]="
-                                    releasing() !== null ? 'true' : null
-                                  "
-                                  [attr.aria-label]="
-                                    'Release ' +
-                                    e.deploy.slotKey +
-                                    ' from ' +
-                                    lease.storyKey
-                                  "
-                                  (click)="release(lease)"
-                                >
-                                  {{
-                                    releasing() === lease.id
-                                      ? 'Releasing…'
-                                      : 'Release'
-                                  }}
-                                </button>
-                              }
-                            } @else {
-                              <span class="ah-cell-sub">Free</span>
-                            }
+                          </dd>
+                          @if (leaseOf(e); as lease) {
+                            <dd class="ah-cell-sub">{{ leaseLine(lease) }}</dd>
+                          } @else if (store.slots() !== null) {
+                            <dd class="ah-cell-sub">Free</dd>
                           } @else {
-                            <span class="ah-muted">None</span>
+                            <dd class="ah-cell-sub">
+                              Lease status unavailable
+                            </dd>
                           }
-                        </td>
+                        } @else {
+                          <dd class="ah-muted">None</dd>
+                        }
                         @if (store.canEdit()) {
-                          <td class="actions">
+                          <dd class="fact__actions">
+                            @if (leaseOf(e); as lease) {
+                              <button
+                                class="fact__action"
+                                type="button"
+                                [attr.aria-disabled]="
+                                  releasing() !== null ? 'true' : null
+                                "
+                                [attr.aria-label]="
+                                  'Release ' +
+                                  lease.slotKey +
+                                  ' from ' +
+                                  lease.storyKey
+                                "
+                                (click)="release(lease)"
+                              >
+                                {{
+                                  releasing() === lease.id
+                                    ? 'Releasing…'
+                                    : 'Release'
+                                }}
+                              </button>
+                            }
                             <button
-                              ahButton="soft"
-                              size="sm"
+                              class="fact__action"
                               type="button"
-                              [disabled]="e.testing || testing() !== null"
-                              [attr.aria-label]="'Test sign-in of ' + e.name"
-                              (click)="test(e)"
-                            >
-                              {{
-                                testing() === e.id
-                                  ? 'Starting…'
-                                  : 'Test sign-in'
-                              }}
-                            </button>
-                            <button
-                              ahButton="ghost"
-                              size="sm"
-                              type="button"
-                              [attr.aria-label]="'Deploy settings of ' + e.name"
+                              [attr.aria-label]="
+                                (e.deploy.kind === 'slot'
+                                  ? 'Deploy settings of '
+                                  : 'Set up deploy of ') + e.name
+                              "
                               (click)="editDeploy(e)"
                             >
-                              Deploy
+                              {{
+                                e.deploy.kind === 'slot'
+                                  ? 'Deploy settings…'
+                                  : 'Set up deploy…'
+                              }}
                             </button>
-                            <button
-                              ahButton="ghost"
-                              size="sm"
-                              type="button"
-                              [attr.aria-label]="'Edit ' + e.name"
-                              (click)="edit(e)"
-                            >
-                              Edit
-                            </button>
-                          </td>
+                          </dd>
                         }
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
+                      </div>
+                    </dl>
+                  </li>
+                }
+              </ul>
             }
           </ah-panel>
           <ah-panel>

@@ -248,6 +248,13 @@ describe('DeployMenu', () => {
     );
   });
 
+  it('reads the slots again each time the menu opens, so a slot another voyage freed can be chosen', async () => {
+    const root = await render();
+    const reads = api.callsOf('getStoryDeployTargets').length;
+    await openMenu(root);
+    expect(api.callsOf('getStoryDeployTargets')).toHaveLength(reads + 1);
+  });
+
   it('deploys to Any free slot after a confirmation that names the branches, by name, and says the rest run main', async () => {
     const root = await render();
     await openMenu(root);

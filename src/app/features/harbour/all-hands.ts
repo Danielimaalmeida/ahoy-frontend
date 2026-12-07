@@ -232,10 +232,16 @@ function describeFailure(error: ApiError): Failure {
     }
     /* Three lines in every row of "Needs you": the voyage's title wraps into them; "What's needed" puts its sentence
        in the first and its detail in the other two, or the detail in one and a halted voyage's diagnosis, read after
-       the list, in the last. */
+       the list, in the last. A row with less text sits in the middle of the box, level with the badge and the phase. */
     .rows3 {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
       height: 56px;
       overflow: hidden;
+    }
+    .rows3 > * {
+      flex: none;
     }
     .title {
       display: -webkit-box;
