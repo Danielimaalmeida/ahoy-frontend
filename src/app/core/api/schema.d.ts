@@ -1217,10 +1217,11 @@ export interface paths {
      * @description Queues an `acceptance` run (design §4 "Acceptance evaluation"): the `acceptance-tester` agent opens the slot's
      *     environment as a defect reproduction does and hands in a result per acceptance criterion of the plan, with what
      *     it did and saw. Capped at the `acceptance` phase's AIU cap; `confirmSpend` must be true (`400`). Anyone allowed
-     *     into Ahoy may evaluate. `409 invalid_state` when the lease is not `ready`, the story is cancelled, the slot's
-     *     environment was removed or the browser may not open it (Defects › Reproduction's allowed hosts), the plan has
-     *     no acceptance criteria (or more than 40, or ids that are not distinct words), or the story already has an
-     *     evaluation in progress. `503` when this server has no `acceptance` phase. `GET /stories/{key}/evaluations`
+     *     into Ahoy may evaluate. `409 invalid_state` when the lease is not `ready` or is past its end, the story is
+     *     cancelled, the slot's environment was removed or the browser may not open it (Defects › Reproduction's allowed
+     *     hosts), the plan has no acceptance criteria (or more than 40, or ids that are not distinct words), or the story
+     *     already has an evaluation in progress. `503` when this server cannot run it: no `acceptance` phase, a
+     *     reconciler whose dispatch opens no browser, or a control repo it cannot read. `GET /stories/{key}/evaluations`
      *     says beforehand which of these holds (`evaluate`).
      *     The lease ending (released, moved, deployed again or out of time) stops the evaluation.
      */
