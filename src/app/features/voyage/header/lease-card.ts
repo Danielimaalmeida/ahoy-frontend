@@ -14,14 +14,18 @@ import { CLOCK } from '@ui/pipes/clock';
 import { Nowrap, Table } from '@ui/table/table';
 import { ToastService } from '@ui/toast/toast';
 import { commandErrorView } from '@core/commands/command-error';
+import { AcceptanceEvaluations } from '../context/acceptance-evaluations';
 import { SlotDeploys } from '../context/slot-deploys';
+import { VoyageDialogs } from '../dialogs/voyage-dialogs';
 
 /**
  * The story's slot lease as a card under the header (`ahoy-hosted` design §4 "Deploys"): where it is (queued,
  * deploying, ready or failed), the slot and its link, the run, the branches with the commit the slot runs, when it
- * ends, and **Extend** and **Release now**, offered only to who asked for the lease, the story's owner or an admin
- * (the API refuses anyone else). A failed lease says why and that the slot is free again. Shown while the story holds
- * a slot, or its newest lease failed. 0 AIU.
+ * ends, **Evaluate** on a ready lease for anyone (it tests the acceptance criteria in the slot, confirmed since it
+ * spends AIU, one evaluation at a time; inactive with the reason when it would be refused), and **Extend** and
+ * **Release now**, offered only to who asked for the lease, the story's owner or an admin (the API refuses anyone
+ * else). A failed lease says why and that the slot is free again. Shown while the story holds a slot, or its newest
+ * lease failed. 0 AIU.
  */
 @Component({
   selector: 'ah-lease-card',
@@ -152,6 +156,23 @@ import { SlotDeploys } from '../context/slot-deploys';
                   rel="noopener"
                   >Open {{ v.lease.slotKey }}</a
                 >
+                <button
+                  type="button"
+                  ahButton
+                  [attr.aria-disabled]="
+                    pending() || evaluateBlocked() !== null ? 'true' : null
+                  "
+                  [attr.aria-describedby]="
+                    evaluateBlocked() !== null ? 'lease-evaluate-why' : null
+                  "
+                  [attr.title]="evaluateBlocked()"
+                  (click)="evaluate(v.lease)"
+                >
+                  Evaluate
+                </button>
+                @if (evaluateBlocked(); as why) {
+                  <span id="lease-evaluate-why" class="ah-hint">{{ why }}</span>
+                }
                 @if (canChange()) {
                   <button
                     type="button"
@@ -194,12 +215,19 @@ import { SlotDeploys } from '../context/slot-deploys';
 })
 export class LeaseCard {
   private readonly deploys = inject(SlotDeploys);
+  private readonly evaluations = inject(AcceptanceEvaluations);
+  private readonly dialogs = inject(VoyageDialogs);
   private readonly toasts = inject(ToastService);
   private readonly clock = inject(CLOCK);
   private readonly lastError = signal<string | null>(null);
 
   protected readonly pending = this.deploys.pending;
   protected readonly canChange = this.deploys.canChange;
+  /** Why Evaluate is inactive on the card's lease, shown beside it and as its tooltip; null when it may be pressed. */
+  protected readonly evaluateBlocked = computed((): string | null => {
+    const lease = this.deploys.lease();
+    return lease === null ? null : this.evaluations.blockedReason(lease.id);
+  });
   protected readonly dispatchable = computed(
     () => this.deploys.targets()?.dispatchable === true
   );
@@ -231,6 +259,25 @@ export class LeaseCard {
         ? `${l.slotKey} extended.`
         : `${l.slotKey} is yours until ${clockTime(l.endsAt)}.`
     );
+  }
+
+  /**
+   * Evaluate: confirms the spend in a dialog, which queues the evaluation; the evaluation card shows how it goes. When
+   * inactive, a press reads the reason again first, since a change in Team settings sends no event: it goes on if the
+   * reason went.
+   */
+  protected async evaluate(lease: SlotLease): Promise<void> {
+    if (this.pending()) return;
+    if (this.evaluateBlocked() !== null) {
+      await this.evaluations.load();
+      if (this.evaluateBlocked() !== null) return;
+    }
+    this.dialogs.evaluate({
+      evaluations: this.evaluations,
+      storyKey: lease.storyKey,
+      leaseId: lease.id,
+      slotKey: lease.slotKey,
+    });
   }
 
   protected async release(lease: SlotLease): Promise<void> {

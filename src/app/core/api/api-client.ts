@@ -61,6 +61,8 @@ import {
   isBranchReleaseSettingsPage,
   isStoryBranchReleases,
   isSlotLease,
+  isStoryEvaluation,
+  isStoryEvaluations,
   isSlotSettings,
   isSlotSettingsPage,
   isStoryDeployTargets,
@@ -123,6 +125,8 @@ import type {
   DeployRequest,
   EnvironmentDeployRequest,
   SlotLease,
+  StoryEvaluation,
+  StoryEvaluations,
   SlotSettings,
   SlotSettingsPage,
   SlotSettingsRequest,
@@ -309,9 +313,9 @@ import type {
   NewConversation,
   ProposalIssueRequest,
   ProposalTopicRequest,
-  ReproductionEvidence,
 } from './types';
 import { MEETING_NOTE_IMAGE_TYPES } from './types';
+import type { EvidenceFile } from '@domain/browser-runs';
 
 /** How long a request may take before the call gives `{ kind: "network" }`: a hung request must not hang the screen. */
 export const REQUEST_TIMEOUT_MS = 30_000;
@@ -321,6 +325,9 @@ export const IMAGE_TIMEOUT_MS = 120_000;
 
 /** How long reading a reproduction's screenshot or recording may take: a recording is up to 24 MiB. */
 export const EVIDENCE_TIMEOUT_MS = 300_000;
+
+/** A kept screenshot or recording, as far as reading its bytes needs it: its id and the format it must come as. */
+export type EvidenceFileRef = Pick<EvidenceFile, 'id' | 'mediaType'>;
 
 /** What a gateway answers with when the API behind it is down. Without problem details, these mean "no usable answer". */
 const GATEWAY_STATUSES: readonly number[] = [502, 503, 504];
@@ -979,6 +986,41 @@ export class ApiClient {
       `/slot-leases/${segment(leaseId)}/release`,
       null,
       isSlotLease
+    );
+  }
+
+  /**
+   * Evaluate: tests the story's acceptance criteria in the slot of its ready lease (`ahoy-hosted` design §4
+   * "Acceptance evaluation"), confirmed by the person since it spends AIU, capped at the `acceptance` phase's cap. The
+   * answer (202) is the evaluation, queued.
+   */
+  evaluateSlotLease(leaseId: string): Promise<ApiResult<StoryEvaluation>> {
+    return this.post(
+      'evaluateSlotLease',
+      `/slot-leases/${segment(leaseId)}/evaluate`,
+      { confirmSpend: true },
+      isStoryEvaluation
+    );
+  }
+
+  /** The story's last 20 acceptance evaluations, newest first, with their results and evidence. 0 AIU. */
+  getStoryEvaluations(key: string): Promise<ApiResult<StoryEvaluations>> {
+    return this.get(
+      'getStoryEvaluations',
+      `/stories/${segment(key)}/evaluations`,
+      isStoryEvaluations
+    );
+  }
+
+  /** The bytes of a screenshot or a recording one of the story's evaluations kept, as `getDefectEvidence` reads one. */
+  getEvaluationEvidence(
+    key: string,
+    evidence: EvidenceFileRef
+  ): Promise<ApiResult<Blob>> {
+    return this.evidence(
+      'getEvaluationEvidence',
+      `/stories/${segment(key)}/evaluation-evidence/${segment(evidence.id)}`,
+      evidence.mediaType
     );
   }
 
@@ -2558,33 +2600,42 @@ export class ApiClient {
    * `<video>` cannot send the token, so the page reads them here. Anything but the format the defect listed for it is
    * an invalid response; one Ahoy no longer keeps is `not_found`.
    */
-  async getDefectEvidence(
+  getDefectEvidence(
     key: string,
-    evidence: Pick<ReproductionEvidence, 'id' | 'mediaType'>
+    evidence: EvidenceFileRef
   ): Promise<ApiResult<Blob>> {
-    const op = 'getDefectEvidence';
+    return this.evidence(
+      'getDefectEvidence',
+      `/defects/${segment(key)}/evidence/${segment(evidence.id)}`,
+      evidence.mediaType
+    );
+  }
+
+  /** The bytes of one kept screenshot or recording at `path`, which must come as `mediaType`. */
+  private async evidence(
+    op: string,
+    path: string,
+    mediaType: string
+  ): Promise<ApiResult<Blob>> {
     try {
       const response = await firstValueFrom(
-        this.http.get(
-          this.url(`/defects/${segment(key)}/evidence/${segment(evidence.id)}`),
-          {
-            observe: 'response',
-            responseType: 'blob',
-            timeout: EVIDENCE_TIMEOUT_MS,
-          }
-        )
+        this.http.get(this.url(path), {
+          observe: 'response',
+          responseType: 'blob',
+          timeout: EVIDENCE_TIMEOUT_MS,
+        })
       );
       const [type = ''] = (response.headers.get('Content-Type') ?? '').split(
         ';'
       );
-      if (response.body === null || type.trim() !== evidence.mediaType)
+      if (response.body === null || type.trim() !== mediaType)
         return fail(
           invalidResponse(
             op,
-            `the answer is not ${evidence.mediaType} (${type.trim() || 'no type'})`
+            `the answer is not ${mediaType} (${type.trim() || 'no type'})`
           )
         );
-      return ok(new Blob([response.body], { type: evidence.mediaType }));
+      return ok(new Blob([response.body], { type: mediaType }));
     } catch (thrown: unknown) {
       return fail(toApiError(op, await withTextError(thrown)));
     }

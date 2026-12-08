@@ -290,6 +290,26 @@ describe('ApiClient over the real fetch backend', () => {
       if (!wrong.ok) expect(wrong.error.kind).toBe('invalid_response');
     });
 
+    it("gives the bytes of an evaluation's screenshot under the story's path", async () => {
+      const id = '8d1d9f1b-63a7-4c4c-8e5a-1a7b6c9e2d01';
+      answerWith(() =>
+        Promise.resolve(
+          new Response(PNG, {
+            status: 200,
+            headers: { 'Content-Type': 'image/png' },
+          })
+        )
+      );
+      const result = await TestBed.inject(ApiClient).getEvaluationEvidence(
+        'PROJ-123',
+        { id, mediaType: 'image/png' }
+      );
+      expect(seen[0]?.url).toBe(
+        `/api/v1/stories/PROJ-123/evaluation-evidence/${id}`
+      );
+      expect(result.ok && result.value.type).toBe('image/png');
+    });
+
     it('says not_found for evidence Ahoy no longer keeps', async () => {
       const notFound = problems.find((p) => p.code === 'not_found')!;
       answerWith(() =>

@@ -25,6 +25,7 @@ const PHASE_NAMES: Readonly<Record<string, string>> = {
   knowledge: 'Business-rule review',
   meeting_story: 'Story drafts',
   reproduce: 'Defect reproduction',
+  acceptance: 'Acceptance evaluation',
 };
 
 /** The fields as a sentence of the history names them. */
@@ -39,6 +40,20 @@ const FIELD_WORDS: Readonly<Record<string, string>> = {
 /** A phase's name, for the page. */
 export function phaseName(phase: string): string {
   return PHASE_NAMES[phase] ?? phase;
+}
+
+/**
+ * The AIU cap of one run of `phase`, in nano-AIU, as Team settings › Phases set it; null when the phases do not list
+ * it. A dialog that spends AIU shows it before the person confirms.
+ */
+export function phaseCapNanoAiu(
+  phases: readonly {
+    readonly phase: string;
+    readonly runsOn: { readonly budgetNanoAiu: number | null };
+  }[],
+  phase: string
+): number | null {
+  return phases.find((p) => p.phase === phase)?.runsOn.budgetNanoAiu ?? null;
 }
 
 /** The phases of a story, before the agents' jobs outside one. */

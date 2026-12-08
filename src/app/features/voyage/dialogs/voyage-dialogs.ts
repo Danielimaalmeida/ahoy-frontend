@@ -9,6 +9,7 @@ import type {
   Refinement,
   SlotLease,
   Story,
+  StoryEvaluation,
 } from '@core/api/types';
 import { DialogService } from '@ui/dialog/dialog';
 import type { VoyageContext } from '../context/voyage-context';
@@ -52,6 +53,7 @@ import {
   type PackageDecisionDialogData,
 } from './package-decision-dialog';
 import { RaiseRevisionCeilingDialog } from './raise-revision-ceiling-dialog';
+import { EvaluateDialog, type EvaluateDialogData } from './evaluate-dialog';
 import {
   SlotDeployDialog,
   type SlotDeployDialogData,
@@ -187,6 +189,17 @@ export class VoyageDialogs {
       SlotDeployDialog,
       { data, width: '560px' }
     );
+  }
+
+  /** "Evaluate PROJ-123 in slot-1?" */
+  evaluate(
+    data: EvaluateDialogData
+  ): DialogRef<StoryEvaluation, EvaluateDialog> {
+    return this.dialogs.open<
+      StoryEvaluation,
+      EvaluateDialogData,
+      EvaluateDialog
+    >(EvaluateDialog, { data, width: '560px' });
   }
 
   /** "Change the budget" */
