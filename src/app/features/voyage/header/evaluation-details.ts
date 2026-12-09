@@ -186,6 +186,7 @@ export class EvaluationDetails {
   /** "example-api 3f2a9c1, example-web 9c1d0e7": the commit each repository ran when the lease was ready. */
   protected readonly commits = computed(() =>
     Object.entries(this.evaluation().commits)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([repo, commit]) => `${repo} ${shortCommit(commit)}`)
       .join(', ')
   );

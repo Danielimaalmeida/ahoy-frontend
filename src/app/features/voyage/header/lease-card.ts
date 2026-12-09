@@ -163,7 +163,9 @@ import { VoyageDialogs } from '../dialogs/voyage-dialogs';
                     pending() || evaluateBlocked() !== null ? 'true' : null
                   "
                   [attr.aria-describedby]="
-                    evaluateBlocked() !== null ? 'lease-evaluate-why' : null
+                    evaluateBlocked() !== null
+                      ? 'lease-evaluate-why-' + v.lease.id
+                      : null
                   "
                   [attr.title]="evaluateBlocked()"
                   (click)="evaluate(v.lease)"
@@ -171,7 +173,11 @@ import { VoyageDialogs } from '../dialogs/voyage-dialogs';
                   Evaluate
                 </button>
                 @if (evaluateBlocked(); as why) {
-                  <span id="lease-evaluate-why" class="ah-hint">{{ why }}</span>
+                  <span
+                    [id]="'lease-evaluate-why-' + v.lease.id"
+                    class="ah-hint"
+                    >{{ why }}</span
+                  >
                 }
                 @if (canChange()) {
                   <button

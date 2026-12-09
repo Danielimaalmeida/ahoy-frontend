@@ -99,6 +99,12 @@ describe('EvaluationCard', () => {
     [...(element?.children ?? [])].map((child) => text(child)).join(' ');
 
   it('shows the newest evaluation: its verdict and why, the commits it tested and each criterion with its result', async () => {
+    evaluations = [
+      {
+        ...ENDED,
+        commits: Object.fromEntries(Object.entries(ENDED.commits).reverse()),
+      },
+    ];
     const root = await render();
     expect(text(root.querySelector('h2'))).toBe('Acceptance evaluation');
     expect(text(root.querySelector('ah-panel-head .ah-tag'))).toBe('Failed');

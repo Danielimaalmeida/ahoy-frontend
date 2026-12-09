@@ -127,10 +127,12 @@ export class AcceptanceEvaluations {
 
   /** Reads the evaluations again; a read that is not one of the follow's starts the follow over. */
   async load(key = this.context.key(), byTheFollow = false): Promise<void> {
-    if (key === null) return;
+    this.stopFollowing();
+    if (key === null || key !== this.context.key() || this.destroyed) return;
     const mine = ++this.sequence;
     const result = await this.api.getStoryEvaluations(key);
-    if (mine !== this.sequence) return;
+    if (mine !== this.sequence || key !== this.context.key() || this.destroyed)
+      return;
     if (result.ok) this.read.set(result.value);
     if (!byTheFollow) this.followsLeft = EVALUATION_FOLLOW_READS;
     this.followRunning(key);
@@ -144,23 +146,29 @@ export class AcceptanceEvaluations {
   async evaluate(leaseId: string): Promise<CommandOutcome<StoryEvaluation>> {
     const key = this.context.key();
     if (key === null) return { kind: 'skipped' };
-    const outcome = await this.context.commands.run(() =>
-      this.api.evaluateSlotLease(leaseId)
-    );
-    if (outcome.kind === 'ok') this.put(key, outcome.value);
-    if (outcome.kind !== 'skipped') await this.load(key);
-    return outcome;
+    return this.context.commands.run(async () => {
+      const result = await this.api.evaluateSlotLease(leaseId);
+      if (result.ok) this.put(key, result.value);
+      await this.load(key);
+      return result;
+    });
   }
 
   /** Puts the evaluation just queued in front of the story's, so the card shows it before the next read. */
   private put(key: string, evaluation: StoryEvaluation): void {
     const read = this.read();
-    if (read === null || read.key !== key) return;
+    const current = read?.key === key ? read : null;
     this.read.set({
-      ...read,
+      key,
+      evaluate: current?.evaluate ?? {
+        leaseId: evaluation.leaseId,
+        reason: null,
+      },
       evaluations: [
         evaluation,
-        ...read.evaluations.filter((e) => e.runId !== evaluation.runId),
+        ...(current?.evaluations ?? []).filter(
+          (e) => e.runId !== evaluation.runId
+        ),
       ],
     });
   }

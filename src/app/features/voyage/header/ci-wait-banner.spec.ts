@@ -121,22 +121,80 @@ describe('CiWaitBanner', () => {
 
   it('says Ahoy waits for CI, with the pull request link, the count and the names of the checks', async () => {
     const root = await render();
-    const banner = root.querySelector('ah-banner');
-    expect(text(banner)).toContain('Waiting for CI on the pull request');
-    expect(text(banner)).toContain('no agent is running');
+    const banner = root.querySelector('.ci-wait');
+    expect(text(banner)).toContain('CI is running on the pull request');
+    expect(text(banner)).toContain('Waiting for CI');
+    expect(text(banner)).toContain('Nothing to do for now');
     const link = banner?.querySelector('a');
     expect(link?.getAttribute('href')).toBe(
       'https://github.example/r3da/billing-api/pull/7'
     );
     expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
-    expect(text(banner?.querySelector('li') ?? null)).toContain(
-      '2 checks still running: build, e2e'
+    expect(text(banner?.querySelector('.ci-wait__summary') ?? null)).toContain(
+      '2 checks still running'
     );
+    expect(
+      [...(banner?.querySelectorAll('.ci-wait__group') ?? [])].map(text)
+    ).toEqual(['build', 'e2e']);
+    expect(text(banner?.querySelector('details') ?? null)).toContain(
+      'child_ready · fail · PR #7 has 2 check(s) still running'
+    );
+  });
+
+  it('groups end-to-end checks by suite and keeps the raw gate message in technical details', async () => {
+    const names = [
+      'playwright tests (e2e) accessibility / playwright tests playwright/tests/accessibility/*',
+      'playwright tests (e2e) admin-pages / playwright tests playwright/tests/admin-pages/*',
+      'playwright tests (e2e) all-facilities / playwright tests playwright/tests/all-facilities/*',
+      'playwright tests (e2e) facility-draft-pages / playwright tests playwright/tests/facility-draft-pages/*',
+      'playwright tests (e2e) facility-pages / playwright tests playwright/tests/facility-pages/*',
+      'playwright tests (e2e) facility-structure-pages / playwright tests playwright/tests/facility-structure-pages/*',
+      'playwright tests (e2e) home-pages / playwright tests playwright/tests/home-pages/*',
+      'SonarQube Analysis / lint',
+    ];
+    const message = `PR #7 has 8 check(s) still running (${names.join(', ')}); poll again rather than recording ready`;
+    events = [
+      ...WAITING.slice(0, 2),
+      {
+        ...anEvent(3, 'gate.evaluated', {
+          gate: 'child_ready',
+          code: 1,
+          result: 'fail',
+          message,
+        }),
+        createdAt: '2026-10-06T10:00:00.000Z',
+        storyKey: 'PROJ-131',
+      },
+      {
+        ...anEvent(4, 'story.routed', { phase: 'implementation' }),
+        createdAt: '2026-10-06T10:00:00.000Z',
+        storyKey: 'PROJ-131',
+      },
+    ];
+
+    const root = await render();
+    const groups = [...root.querySelectorAll('.ci-wait__group')].map((group) =>
+      text(group.querySelector('.ci-wait__group-title'))
+    );
+    expect(groups).toEqual([
+      'playwright tests (e2e) · 7 running',
+      'SonarQube Analysis · lint',
+    ]);
+    expect([...root.querySelectorAll('.ci-wait__chip')].map(text)).toEqual([
+      'accessibility',
+      'admin-pages',
+      'all-facilities',
+      'facility-draft-pages',
+      'facility-pages',
+      'facility-structure-pages',
+      'home-pages',
+    ]);
+    expect(text(root.querySelector('details'))).toContain(names[0]);
   });
 
   it('is gone once a run is queued after the waiting batch', async () => {
     const root = await render();
-    expect(root.querySelector('ah-banner')).not.toBeNull();
+    expect(root.querySelector('.ci-wait')).not.toBeNull();
     events = [
       ...WAITING,
       {
@@ -147,7 +205,7 @@ describe('CiWaitBanner', () => {
     story = { ...story, status: 'running', currentRunId: 'r-07' };
     await TestBed.inject(VoyageContext).refresh();
     await flush();
-    expect(root.querySelector('ah-banner')).toBeNull();
+    expect(root.querySelector('.ci-wait')).toBeNull();
   });
 
   it('is gone once the voyage halts', async () => {
@@ -155,7 +213,7 @@ describe('CiWaitBanner', () => {
     story = { ...story, status: 'halted', haltReason: 'package_stuck' };
     await TestBed.inject(VoyageContext).refresh();
     await flush();
-    expect(root.querySelector('ah-banner')).toBeNull();
+    expect(root.querySelector('.ci-wait')).toBeNull();
   });
 
   it('names the repositories a pull request could be in, without a link, when two record its number', async () => {
@@ -190,17 +248,30 @@ describe('CiWaitBanner', () => {
     };
     events = [...WAITING.slice(0, 3), second, routed];
     const root = await render();
-    const items = [...root.querySelectorAll('ah-banner li')].map(text);
+    const items = [...root.querySelectorAll('.ci-wait__links span')].map(text);
     expect(items).toEqual([
-      'PR #7 in billing-api or billing-web · 2 checks still running: build, e2e',
-      'PR #7 in billing-api or billing-web · 1 check still running: lint',
+      'PR #7 in billing-api or billing-web',
+      'PR #7 in billing-api or billing-web',
     ]);
-    expect(root.querySelector('ah-banner a')).toBeNull();
+    expect(text(root.querySelector('#ci-wait-title'))).toBe(
+      'CI is running on the pull requests'
+    );
+    expect(text(root.querySelector('.ci-wait__summary'))).toContain(
+      '3 checks still running'
+    );
+    expect(root.querySelectorAll('.ci-wait__pr')).toHaveLength(2);
+    expect(text(root.querySelector('details'))).toContain(
+      '2 check(s) still running'
+    );
+    expect(text(root.querySelector('details'))).toContain(
+      '1 check(s) still running'
+    );
+    expect(root.querySelector('.ci-wait__links a')).toBeNull();
   });
 
   it('shows nothing for a ready voyage whose last verdict is not a CI wait', async () => {
     events = WAITING.slice(0, 2);
     const root = await render();
-    expect(root.querySelector('ah-banner')).toBeNull();
+    expect(root.querySelector('.ci-wait')).toBeNull();
   });
 });

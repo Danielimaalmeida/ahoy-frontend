@@ -452,9 +452,9 @@ describe('LeaseCard', () => {
     const evaluate = buttonNamed(root, /^Evaluate$/);
     expect(evaluate.getAttribute('aria-disabled')).toBe('true');
     expect(evaluate.getAttribute('title')).toBe(availability.reason);
-    const why = root.querySelector(
-      `#${evaluate.getAttribute('aria-describedby') ?? 'none'}`
-    );
+    const describedBy = evaluate.getAttribute('aria-describedby');
+    expect(describedBy).toBe(`lease-evaluate-why-${READY.id}`);
+    const why = root.querySelector(`[id="${describedBy}"]`);
     expect(text(why)).toBe(availability.reason);
     const reads = api.callsOf('getStoryEvaluations').length;
     evaluate.click();
