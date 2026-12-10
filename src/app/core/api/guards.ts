@@ -164,6 +164,7 @@ import {
   type StoryDeployTargets,
   type StoryDeploys,
   type SignInStep,
+  type EnvironmentAccount,
   type EnvironmentTest,
   type Reproduction,
   type ReproductionEvidence,
@@ -2506,6 +2507,27 @@ const signInStep = shape<SignInStep>({
   value: optional(nonEmptyText),
 });
 
+/** What the last Test sign-in of an environment or one of its accounts found. */
+const environmentTest = shape<EnvironmentTest>({
+  result: oneOf(ENVIRONMENT_TEST_RESULTS),
+  detail: nullable(text),
+  at: timestamp,
+  by: nullable(actor),
+  byName: nullable(text),
+});
+
+/** A named account of an environment, with its password's setter and its last Test sign-in. */
+const environmentAccount = shape<EnvironmentAccount>({
+  id: uuid,
+  name: nonEmptyText,
+  description: text,
+  username: nonEmptyText,
+  passwordSetBy: actor,
+  passwordSetByName: nullable(text),
+  passwordSetAt: timestamp,
+  lastTest: nullable(environmentTest),
+});
+
 /** How an environment signs in: `none`, or a form with where it is and how a signed-in page is told. */
 const environmentSignIn: Check = (value, at) => {
   if (!isRecord(value))
@@ -2527,6 +2549,7 @@ const environmentSignIn: Check = (value, at) => {
     steps: optional(nullable(arrayOf(signInStep))),
     signedInUrlPattern: nullable(text),
     signedInSelector: nullable(text),
+    accounts: arrayOf(environmentAccount),
   })(value, at);
 };
 
@@ -2555,15 +2578,7 @@ const environmentFields = {
   writes: flag,
   versionUrl: nullable(text),
   deploy: environmentDeploy,
-  lastTest: nullable(
-    shape<EnvironmentTest>({
-      result: oneOf(ENVIRONMENT_TEST_RESULTS),
-      detail: nullable(text),
-      at: timestamp,
-      by: nullable(actor),
-      byName: nullable(text),
-    })
-  ),
+  lastTest: nullable(environmentTest),
   version: wholeNumber('a version', 1),
   updatedBy: actor,
   updatedByName: nullable(text),

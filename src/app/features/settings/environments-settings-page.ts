@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import type { ApiError } from '@core/api/api-error';
 import type { EnvironmentRow, SlotLease } from '@core/api/types';
 import {
+  accountTestLine,
   environmentUseProgress,
   signInLabel,
   signInTestView,
@@ -442,6 +443,9 @@ import {
                         <dd class="ah-cell-sub">
                           {{ e.writes ? 'May change data' : 'Reads only' }}
                         </dd>
+                        @if (accountsOf(e); as accounts) {
+                          <dd class="ah-cell-sub">Also as {{ accounts }}</dd>
+                        }
                         @if (passwordLost(e)) {
                           <dd class="ah-cell-sub bad">
                             <ah-icon name="aground" [size]="12" />Password
@@ -484,6 +488,9 @@ import {
                           <dd class="ah-cell-sub">{{ outcome.detail }}</dd>
                         }
                         @if (testedLine(e); as line) {
+                          <dd class="ah-cell-sub">{{ line }}</dd>
+                        }
+                        @for (line of accountTests(e); track line) {
                           <dd class="ah-cell-sub">{{ line }}</dd>
                         }
                       </div>
@@ -756,6 +763,22 @@ export class EnvironmentsSettingsPage {
   /** "No sign-in", or "Form, as ahoy-reader". */
   protected signIn(row: EnvironmentRow): string {
     return signInLabel(row.signIn);
+  }
+
+  /** "admin (alex.admin), no-roles (sam)": the named accounts besides the environment's own, or '' without any. */
+  protected accountsOf(row: EnvironmentRow): string {
+    return row.signIn.kind === 'form'
+      ? row.signIn.accounts.map((a) => `${a.name} (${a.username})`).join(', ')
+      : '';
+  }
+
+  /** "admin: Signed in", one line per named account, under the environment's own Test sign-in. */
+  protected accountTests(row: EnvironmentRow): readonly string[] {
+    return row.signIn.kind === 'form'
+      ? row.signIn.accounts.map((a) =>
+          accountTestLine(a.name, a.lastTest, row.testing)
+        )
+      : [];
   }
 
   /** The origins after the base URL's: "https://api.test.example.com". */

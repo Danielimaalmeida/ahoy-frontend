@@ -1,4 +1,6 @@
 import {
+  accountNameProblem,
+  accountTestLine,
   describeEnvironmentEvent,
   environmentUrlOf,
   environmentUseProgress,
@@ -338,5 +340,64 @@ describe('describeEnvironmentEvent', () => {
     expect(
       describeEnvironmentEvent('defect_settings.updated', {})
     ).toBeUndefined();
+  });
+});
+
+describe('named accounts', () => {
+  it('refuses a blank, malformed, main or repeated account name, and accepts a fresh one', () => {
+    expect(accountNameProblem(' ', [])).toBe(
+      'Name the account, such as admin or no-roles.'
+    );
+    expect(accountNameProblem('Admin', [])).toContain('Lower-case letters');
+    expect(accountNameProblem('1st', [])).toContain('a letter first');
+    expect(accountNameProblem('a'.repeat(31), [])).toContain('at most 30');
+    expect(accountNameProblem('main', [])).toContain('own account');
+    expect(accountNameProblem('admin', ['admin'])).toBe(
+      'Another account is called admin.'
+    );
+    expect(accountNameProblem(' no-roles ', ['admin'])).toBe('');
+  });
+
+  it("says each account's Test sign-in with its name, and its detail when there is one", () => {
+    expect(
+      accountTestLine('admin', { result: 'signed_in', detail: null }, false)
+    ).toBe('admin: Signed in');
+    expect(
+      accountTestLine('no-roles', { result: 'refused', detail: null }, false)
+    ).toBe(
+      'no-roles: Sign-in refused. The environment did not accept the user or password.'
+    );
+    expect(accountTestLine('admin', null, false)).toBe('admin: Not tested');
+    expect(accountTestLine('admin', null, true)).toBe('admin: Testing…');
+  });
+
+  it('names the accounts an environment was added with, and in the history tells new accounts from new passwords only', () => {
+    expect(
+      describeEnvironmentEvent('environment.created', {
+        name: 'Demo',
+        passwordSet: true,
+        accounts: [{ name: 'admin' }, { name: 'no-roles' }],
+      })
+    ).toBe(
+      'Added environment Demo, password set, with accounts admin, no-roles'
+    );
+    expect(
+      describeEnvironmentEvent('environment.updated', {
+        name: 'TEST',
+        changes: {
+          accounts: { from: [], to: [{ name: 'admin' }] },
+          accountPasswordsSet: ['admin'],
+        },
+      })
+    ).toBe('Changed environment TEST: accounts, account passwords');
+    expect(
+      describeEnvironmentEvent('environment.updated', {
+        name: 'TEST',
+        changes: {
+          accounts: { from: [{ name: 'admin' }], to: [{ name: 'admin' }] },
+          accountPasswordsSet: ['admin'],
+        },
+      })
+    ).toBe('Changed environment TEST: account passwords');
   });
 });

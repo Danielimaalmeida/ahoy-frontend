@@ -168,6 +168,32 @@ export function signInStepsOf(
   return { value: steps };
 }
 
+/** The most named accounts an environment has besides its own. */
+export const MAX_ENVIRONMENT_ACCOUNTS = 5;
+/** The longest account name. */
+export const MAX_ACCOUNT_NAME_CHARS = 30;
+/** The longest description of who an account is. */
+export const MAX_ACCOUNT_DESCRIPTION_CHARS = 200;
+/** The name of the environment's own account, which a named account never takes. */
+export const MAIN_ACCOUNT = 'main';
+
+/**
+ * Why a named account's name is refused, or '' when it is fine: lower-case letters, digits and hyphens, a letter
+ * first, never `main`, and not the name of another account of the environment.
+ */
+export function accountNameProblem(
+  typed: string,
+  others: readonly string[]
+): string {
+  const name = typed.trim();
+  if (name === '') return 'Name the account, such as admin or no-roles.';
+  if (name.length > MAX_ACCOUNT_NAME_CHARS || !/^[a-z][a-z0-9-]*$/.test(name))
+    return `Lower-case letters, digits and hyphens, a letter first, at most ${MAX_ACCOUNT_NAME_CHARS} characters.`;
+  if (name === MAIN_ACCOUNT)
+    return 'main is the environment’s own account: choose another name.';
+  return others.includes(name) ? `Another account is called ${name}.` : '';
+}
+
 /** How an environment signs in, as the table says it. */
 export interface SignInFacts {
   readonly kind: string;
@@ -226,6 +252,18 @@ export function signInTestView(
   }
 }
 
+/** "admin: Signed in", or "no-roles: Sign-in refused. The environment did not accept…" for a named account. */
+export function accountTestLine(
+  name: string,
+  test: SignInTestFacts | null,
+  testing: boolean
+): string {
+  const view = signInTestView(test, testing);
+  return view.detail === ''
+    ? `${name}: ${view.label}`
+    : `${name}: ${view.label}. ${view.detail}`;
+}
+
 /** What the page reads of an environment to say how far the team is from reproducing a defect in one. */
 export interface EnvironmentUseFacts {
   readonly signIn: { readonly kind: string };
@@ -282,6 +320,8 @@ const FIELD_NAMES: Readonly<Record<string, string>> = {
   signedInSelector: 'signed-in element',
   writes: 'may change data',
   versionUrl: 'version URL',
+  accounts: 'accounts',
+  accountPasswordsSet: 'account passwords',
 };
 
 /** What one Environments entry of the settings history says happened, or undefined for another section's. */
@@ -295,11 +335,15 @@ export function describeEnvironmentEvent(
   const baseUrl = typeof p['baseUrl'] === 'string' ? ` (${p['baseUrl']})` : '';
   switch (type) {
     case 'environment.created':
-      return `Added environment ${name}${baseUrl}${p['passwordSet'] === true ? ', password set' : ''}`;
+      return `Added environment ${name}${baseUrl}${p['passwordSet'] === true ? ', password set' : ''}${accountsAdded(p['accounts'])}`;
     case 'environment.updated': {
       const changes = p['changes'];
       const fields = isRecord(changes)
-        ? Object.keys(changes).map((field) => FIELD_NAMES[field] ?? field)
+        ? Object.entries(changes)
+            .filter(
+              ([field, change]) => field !== 'accounts' || accountsMoved(change)
+            )
+            .map(([field]) => FIELD_NAMES[field] ?? field)
         : [];
       return fields.length === 0
         ? `Saved environment ${name}`
@@ -310,4 +354,21 @@ export function describeEnvironmentEvent(
     default:
       return undefined;
   }
+}
+
+/** ", with accounts admin, no-roles" for the accounts an environment was added with, or ''. */
+function accountsAdded(accounts: unknown): string {
+  if (!Array.isArray(accounts)) return '';
+  const names = accounts.flatMap((a: unknown) =>
+    isRecord(a) && typeof a['name'] === 'string' ? [a['name']] : []
+  );
+  return names.length === 0 ? '' : `, with accounts ${names.join(', ')}`;
+}
+
+/** Whether an `accounts` change says the accounts themselves changed, not only a password: its `from` and `to` differ. */
+function accountsMoved(change: unknown): boolean {
+  return (
+    !isRecord(change) ||
+    JSON.stringify(change['from']) !== JSON.stringify(change['to'])
+  );
 }

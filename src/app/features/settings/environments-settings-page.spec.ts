@@ -38,6 +38,8 @@ import { TEST_FOLLOW_MS } from './environments-settings-store';
 const BASE = '/api/v1';
 const TEST = getEnvironments.environments[0]!;
 const DEMO = getEnvironments.environments[1]!;
+/** The id of TEST's admin account in the fixture. */
+const ADMIN_ID = '6f0e2a43-5b7c-4d1e-9a8f-1c2d3e4f5a6b';
 
 /** The page with its TEST environment changed by `change`. */
 function withTest(change: object): typeof getEnvironments {
@@ -153,6 +155,8 @@ describe('the Environments section of Team settings', () => {
     expect(test).toContain('Reads only');
     expect(test).toContain('Signed in');
     expect(test).toContain('Alex Example');
+    expect(test).toContain('Also as admin (ahoy-admin)');
+    expect(test).toContain('admin: Signed in');
     const demo = text(row('Demo'));
     expect(demo).toContain('No sign-in');
     expect(demo).toContain('Not tested');
@@ -261,6 +265,7 @@ describe('the Environments section of Team settings', () => {
         submitSelector: null,
         signedInUrlPattern: null,
         signedInSelector: '#account-menu',
+        accounts: [],
       },
       writes: false,
       versionUrl: null,
@@ -458,6 +463,14 @@ describe('the Environments section of Team settings', () => {
         submitSelector: null,
         signedInUrlPattern: 'https://test.example.com/app/*',
         signedInSelector: null,
+        accounts: [
+          {
+            id: ADMIN_ID,
+            name: 'admin',
+            description: 'An admin of every project',
+            username: 'ahoy-admin',
+          },
+        ],
       },
       writes: true,
       versionUrl: null,
@@ -501,7 +514,99 @@ describe('the Environments section of Team settings', () => {
     expect(buttonNamed(dialog(), 'Save').disabled).toBe(true);
     type(field(dialog(), 'Password'), 'not a real password');
     await settle();
+    // TEST's admin account needs its password again too.
+    expect(buttonNamed(dialog(), 'Save').disabled).toBe(true);
+    type(field(dialog(), 'Account 2 password'), 'not a real password either');
+    await settle();
     expect(buttonNamed(dialog(), 'Save').disabled).toBe(false);
+  });
+
+  it('adds an environment with other accounts, each with its own user and password', async () => {
+    await answer();
+    buttonNamed(root, 'Add environment').click();
+    await settle();
+    typeNewEnvironment();
+    await settle();
+    type(
+      field(dialog(), 'Login page'),
+      'https://staging.test.example.com/login'
+    );
+    type(field(dialog(), 'User'), 'ahoy-reader');
+    type(field(dialog(), 'Password'), 'not a real password');
+    type(field(dialog(), 'Signed-in element'), '#account-menu');
+    await settle();
+    buttonNamed(dialog(), 'Add account').click();
+    await settle();
+    expect(buttonNamed(dialog(), 'Add environment').disabled).toBe(true);
+    expect(document.activeElement).toBe(field(dialog(), 'Account 2 name'));
+    type(field(dialog(), 'Account 2 name'), 'main');
+    await settle();
+    expect(text(dialog())).toContain('main is the environment’s own account');
+    type(field(dialog(), 'Account 2 name'), ' admin ');
+    type(field(dialog(), 'Who account 2 is'), ' An admin of every project ');
+    type(field(dialog(), 'Account 2 user'), ' ahoy-admin ');
+    await settle();
+    expect(buttonNamed(dialog(), 'Add environment').disabled).toBe(true);
+    type(field(dialog(), 'Account 2 password'), 'not a real password either');
+    buttonNamed(dialog(), 'Add account').click();
+    await settle();
+    type(field(dialog(), 'Account 3 name'), 'admin');
+    await settle();
+    expect(text(dialog())).toContain('Another account is called admin.');
+    buttonNamed(dialog(), 'Remove account 3').click();
+    await settle();
+    expect(document.activeElement).toBe(buttonNamed(dialog(), 'Add account'));
+    buttonNamed(dialog(), 'Add environment').click();
+    await settle();
+    const post = http.expectOne({
+      method: 'POST',
+      url: `${BASE}/settings/environments`,
+    });
+    const body = post.request.body as { signIn: { accounts: unknown } };
+    expect(body.signIn.accounts).toEqual([
+      {
+        name: 'admin',
+        description: 'An admin of every project',
+        username: 'ahoy-admin',
+        password: 'not a real password either',
+      },
+    ]);
+    expect(requestViolations('addEnvironment', post.request.body)).toEqual([]);
+    post.flush(addEnvironment, { status: 201, statusText: 'OK' });
+    await settle();
+    await answer();
+  });
+
+  it("keeps an account's saved password, needs it again when the login page moves, and removes an account", async () => {
+    await answer();
+    buttonNamed(root, 'Edit TEST').click();
+    await settle();
+    expect(field(dialog(), 'Account 2 name').value).toBe('admin');
+    expect(field(dialog(), 'Account 2 password').value).toBe('');
+    expect(buttonNamed(dialog(), 'Save').disabled).toBe(false);
+    type(field(dialog(), 'Login page'), 'https://api.test.example.com/login');
+    type(field(dialog(), 'Password'), 'not a real password');
+    await settle();
+    expect(buttonNamed(dialog(), 'Save').disabled).toBe(true);
+    type(field(dialog(), 'Account 2 password'), 'not a real password either');
+    await settle();
+    expect(buttonNamed(dialog(), 'Save').disabled).toBe(false);
+    buttonNamed(dialog(), 'Remove account 2').click();
+    await settle();
+    buttonNamed(dialog(), 'Save').click();
+    await settle();
+    const put = http.expectOne({
+      method: 'PUT',
+      url: `${BASE}/settings/environments/${TEST.id}`,
+    });
+    const body = put.request.body as { signIn: { accounts: unknown } };
+    expect(body.signIn.accounts).toEqual([]);
+    expect(requestViolations('updateEnvironment', put.request.body)).toEqual(
+      []
+    );
+    put.flush(updateEnvironment);
+    await settle();
+    await answer();
   });
 
   it("keeps the dialog open with the API's reason when it refuses the environment", async () => {
