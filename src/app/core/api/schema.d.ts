@@ -7579,6 +7579,11 @@ export interface components {
         readonly url: string;
         readonly status: number | null;
       }[];
+      /**
+       * @description The calls of `http_request` the run sent (design §4 "Accounts and API checks"), in order; left out when it
+       *     sent none. Each says the account whose browser's token it carried, never a header or a body.
+       */
+      readonly apiRequests?: readonly components['schemas']['ApiRequest'][];
     };
     readonly DefectReproduction: {
       readonly runId: string;
@@ -7619,6 +7624,19 @@ export interface components {
        */
       readonly evidence: readonly components['schemas']['ReproductionEvidence'][];
     };
+    readonly ApiRequest: {
+      /** @description main, or the named account whose browser's token it carried. */
+      readonly account: string;
+      readonly method: string;
+      /** @description Its origin and path, without the query. */
+      readonly url: string;
+      /** @description The HTTP status, or null when no answer came. */
+      readonly status: number | null;
+      /** Format: date-time */
+      readonly at: string;
+      /** @description Whether it carried the app's Authorization header; false before the app had sent one there. */
+      readonly withToken: boolean;
+    };
     readonly ReproductionEvidence: {
       /**
        * Format: uuid
@@ -7651,6 +7669,11 @@ export interface components {
         readonly url: string;
         readonly status: number | null;
       }[];
+      /**
+       * @description The calls of `http_request` the run sent (design §4 "Accounts and API checks"), in order; left out when it
+       *     sent none. Each says the account whose browser's token it carried, never a header or a body.
+       */
+      readonly apiRequests?: readonly components['schemas']['ApiRequest'][];
     };
     readonly ReproduceDefectRequest: {
       /** @constant */

@@ -1294,6 +1294,9 @@ export const REPRODUCTION_STATUSES = listOf<DefectReproduction['status']>()([
 
 /** What a reproduction found: the verdict, why, the steps it took and what the browser reported. */
 export type Reproduction = Schemas['Reproduction'];
+
+/** One call of `http_request` a browser run sent, as its results list it: never a header or a body. */
+export type ApiRequest = Schemas['ApiRequest'];
 export const REPRODUCTION_VERDICTS = listOf<Reproduction['verdict']>()([
   'reproduced',
   'not_reproduced',

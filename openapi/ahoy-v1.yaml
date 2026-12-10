@@ -1,6 +1,6 @@
 # Vendored copy of the Ahoy API contract. Do not edit it here: change ahoy-hosted, then run `npm run api:sync`.
 # Source: github.com/Danielimaalmeida/ahoy-hosted (openapi/ahoy-v1.yaml)
-# Commit: 195a3e5a86485d3514a03b5c0ea1a88a82e71ef9
+# Commit: 3bcb0dd2105ace778d1101a13d9f6370079a4e27
 openapi: 3.1.0
 info:
   title: Ahoy control plane API
@@ -11940,6 +11940,13 @@ components:
               method: { type: string }
               url: { type: string }
               status: { type: [integer, 'null'] }
+        apiRequests:
+          type: array
+          maxItems: 50
+          description: |
+            The calls of `http_request` the run sent (design §4 "Accounts and API checks"), in order; left out when it
+            sent none. Each says the account whose browser's token it carried, never a header or a body.
+          items: { $ref: '#/components/schemas/ApiRequest' }
     DefectReproduction:
       type: object
       additionalProperties: false
@@ -12007,6 +12014,31 @@ components:
             last 12) and, only when the defect was reproduced, a recording of each of the first 3 tabs. Empty while
             the run is in progress, for a run that kept none, and once they expired.
           items: { $ref: '#/components/schemas/ReproductionEvidence' }
+    ApiRequest:
+      type: object
+      additionalProperties: false
+      required: [account, method, url, status, at, withToken]
+      properties:
+        account:
+          {
+            type: string,
+            description: "main, or the named account whose browser's token it carried.",
+          }
+        method: { type: string }
+        url:
+          {
+            type: string,
+            description: 'Its origin and path, without the query.',
+          }
+        status:
+          {
+            type: [integer, 'null'],
+            description: 'The HTTP status, or null when no answer came.',
+          }
+        at: { type: string, format: date-time }
+        withToken:
+          type: boolean
+          description: "Whether it carried the app's Authorization header; false before the app had sent one there."
     ReproductionEvidence:
       type: object
       additionalProperties: false
@@ -12053,6 +12085,13 @@ components:
               method: { type: string }
               url: { type: string }
               status: { type: [integer, 'null'] }
+        apiRequests:
+          type: array
+          maxItems: 50
+          description: |
+            The calls of `http_request` the run sent (design §4 "Accounts and API checks"), in order; left out when it
+            sent none. Each says the account whose browser's token it carried, never a header or a body.
+          items: { $ref: '#/components/schemas/ApiRequest' }
     ReproduceDefectRequest:
       type: object
       additionalProperties: false

@@ -109,6 +109,7 @@ What each feature still needs beyond the tests above. Its pull request has the d
 | Deploy menu to a slot or TEST, the lease card, Environments › Deploy and the Slots block                        | A browser; a local API; a real `slot-deploy` run on a slot; a screen reader                                                                                |
 | Evaluate on the lease card, the Acceptance evaluation card, the shared evidence gallery                         | A browser; a local API; an evaluation that ran (a cluster Job); a screen reader                                                                            |
 | Environments › Other accounts (add, edit, remove; each one's Test sign-in)                                      | None of the repo's checks ran (no `@acme-fedev` registry); a browser; an API with `ahoy-hosted` PR #142; a Test sign-in that ran; a screen reader          |
+| The API calls an evaluation or a reproduction made, under the browser's reports                                 | None of the repo's checks ran (no `@acme-fedev` registry); a browser; an API with `ahoy-hosted` PR #143; a run that called an API                          |
 | Team settings › Pull request comments › Copilot review (comment or native); Assess comments counts Copilot's    | None of the repo's checks ran (no `@acme-fedev` registry in the cloud session); a browser; an API with ahoy-hosted's `copilotComment`                      |
 | Silent access-token renewal                                                                                     | After deployment, verify `grant_type=refresh_token` in the browser's Network tab after 45–65 minutes; no TEST verification has run yet                     |
 
@@ -136,7 +137,7 @@ What each feature still needs beyond the tests above. Its pull request has the d
    sync, and delete there what `main` deletes: `.prettierrc.json`, `eslint.config.mjs`, `.tool-versions` and
    `proxy.conf.mjs`.
 1. **Accounts and API checks.** Merge `ahoy-hosted` PR #142 (migration 0071) before `feat/evaluation-accounts`, whose
-   guard expects `signIn.accounts`; then show the `http_request` calls of an evaluation once the API keeps them.
+   guard expects `signIn.accounts`, then its PR #143 (`http_request`) before `feat/evaluation-api-requests`.
 2. **The Product page's session cap** (`feat/conversation-cap-ceiling`, with `ahoy-hosted`'s branch of the same name):
    the Cap field takes up to the conversation's `budgetCapNanoAiu` (`AHOY_MAX_PHASE_BUDGET_AIU`); review and merge,
    the API first or together. Then the user tries the page against `npm run dev -- --simulate` and says whether the

@@ -1,5 +1,9 @@
 import { Component, computed, input } from '@angular/core';
-import { failedRequestLine } from '@domain/browser-runs';
+import {
+  apiRequestLine,
+  failedRequestLine,
+  type ApiRequestFacts,
+} from '@domain/browser-runs';
 
 /** A request the browser saw fail, as a browser run reports it. */
 export interface FailedRequest {
@@ -10,8 +14,8 @@ export interface FailedRequest {
 
 /**
  * What the browser reported in a browser run (a defect reproduction's, `ahoy-hosted` design §5, or an acceptance
- * evaluation's, §4): the console errors and the requests that failed, one per line, as text. Shows nothing when it
- * reported neither.
+ * evaluation's, §4): the console errors, the requests that failed and the API calls the agent made (`http_request`),
+ * one per line, as text. Shows nothing when it reported none of them.
  */
 @Component({
   selector: 'ah-browser-reports',
@@ -45,7 +49,9 @@ export interface FailedRequest {
     }
   `,
   template: `
-    @if (consoleErrors().length > 0 || lines().length > 0) {
+    @if (
+      consoleErrors().length > 0 || lines().length > 0 || calls().length > 0
+    ) {
       <section
         class="reports"
         [attr.aria-label]="'What the browser reported in ' + subject()"
@@ -66,6 +72,14 @@ export interface FailedRequest {
             }
           </ul>
         }
+        @if (calls().length > 0) {
+          <h3 class="reports__title">API calls</h3>
+          <ul class="reports__list">
+            @for (line of calls(); track $index) {
+              <li>{{ line }}</li>
+            }
+          </ul>
+        }
       </section>
     }
   `,
@@ -73,10 +87,15 @@ export interface FailedRequest {
 export class BrowserReports {
   readonly consoleErrors = input.required<readonly string[]>();
   readonly failedRequests = input.required<readonly FailedRequest[]>();
+  /** The API calls the agent made with `http_request`, in order; none by default. */
+  readonly apiRequests = input<readonly ApiRequestFacts[]>([]);
   /** What the run was, for the section's name: "the reproduction of PROJ-207". */
   readonly subject = input.required<string>();
 
   protected readonly lines = computed(() =>
     this.failedRequests().map(failedRequestLine)
+  );
+  protected readonly calls = computed(() =>
+    this.apiRequests().map(apiRequestLine)
   );
 }
