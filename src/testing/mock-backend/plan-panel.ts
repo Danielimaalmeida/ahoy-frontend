@@ -6,6 +6,8 @@
  */
 import type {
   PlanPanel,
+  PlanPanelChange,
+  PlanPanelConfig,
   PlanPanelMember,
   PlanPanelMetrics,
   PlanPanelModelRatings,
@@ -31,6 +33,53 @@ const EFFORTS: readonly ReasoningEffort[] = [
 
 /** What a simulated panel run spends: the cap of a panel run is the planning phase's times two. */
 export const PANEL_RUN_COST_NANO_AIU = 4_200_000_000;
+
+/** The share of a panel run's cap the planners have together when none has a share of its own: split equally. */
+export const PANELISTS_BUDGET_PERCENT = 60;
+
+/** The most the planners' own shares may add up to: the judge keeps the rest of the cap. */
+export const MAX_PANELISTS_BUDGET_PERCENT = 80;
+
+/**
+ * Why the real API refuses these planners' shares, or null: a share is a whole percent from 1 to 80, set on every
+ * planner or on none, and together they are at most 80% of the run's cap.
+ */
+export function panelSharesProblem(
+  panelists: readonly { readonly sharePercent?: number }[]
+): string | null {
+  const shares = panelists.flatMap((p) =>
+    p.sharePercent === undefined ? [] : [p.sharePercent]
+  );
+  if (
+    shares.some(
+      (s) => !Number.isInteger(s) || s < 1 || s > MAX_PANELISTS_BUDGET_PERCENT
+    )
+  )
+    return `planPanel.panelists[].sharePercent must be a whole number from 1 to ${MAX_PANELISTS_BUDGET_PERCENT}`;
+  if (shares.length !== 0 && shares.length !== panelists.length)
+    return 'planPanel.panelists[].sharePercent must be set on every planner or on none';
+  const total = shares.reduce((sum, s) => sum + s, 0);
+  return total > MAX_PANELISTS_BUDGET_PERCENT
+    ? `planPanel.panelists[].sharePercent adds up to ${total}%: the planners may have ${MAX_PANELISTS_BUDGET_PERCENT}% of the run's cap at most, so the judge keeps some`
+    : null;
+}
+
+/** A panel as the API sends it: each planner has the share it was saved with, or its part of the default total. */
+export function panelWithShares(change: PlanPanelChange): PlanPanelConfig {
+  return {
+    panelists: change.panelists.map((p) => ({
+      model: p.model,
+      reasoningEffort: p.reasoningEffort ?? null,
+      sharePercent:
+        p.sharePercent ??
+        Math.floor(PANELISTS_BUDGET_PERCENT / change.panelists.length),
+    })),
+    judge: {
+      models: change.judge.models,
+      reasoningEffort: change.judge.reasoningEffort ?? null,
+    },
+  };
+}
 
 /** The most days a period of the ratings may span, as the real API allows. */
 export const PANEL_METRICS_MAX_DAYS = 366;
@@ -59,7 +108,8 @@ export function simulatedPanel(
   storyKey: string,
   createdAt: number,
   planned: boolean,
-  earlier: number
+  earlier: number,
+  blindJudge = false
 ): PlanPanel {
   const config = listModels.planPanel;
   const members: PlanPanelMember[] = config.panelists.map((p, i) => {
@@ -101,28 +151,38 @@ export function simulatedPanel(
     runId,
     storyKey,
     createdAt: iso(createdAt),
-    judge: {
-      model: config.judge.models[0] ?? 'claude-opus-5.5',
-      reasoningEffort: effortOf(config.judge.reasoningEffort),
-      usage: {
-        requests: 5,
-        nanoAiu: 900_000_000,
-        inputTokens: 120_000,
-        outputTokens: 8_000,
-      },
-    },
+    judge: planned
+      ? {
+          model: config.judge.models[0] ?? 'claude-opus-5.5',
+          reasoningEffort: effortOf(config.judge.reasoningEffort),
+          usage: {
+            requests: 5,
+            nanoAiu: 900_000_000,
+            inputTokens: 120_000,
+            outputTokens: 8_000,
+          },
+        }
+      : null,
     summary: planned
-      ? 'Simulated judge: the final plan is the stand-in plan; no model was called.'
+      ? blindJudge
+        ? 'Simulated judge: the drafts changed nothing in its own plan; no model was called.'
+        : 'Simulated judge: the final plan draws on the drafts; no model was called.'
       : null,
     ratingsProblem: null,
+    judgeAsked: null,
+    planChanged: planned && blindJudge ? false : null,
+    changes: null,
+    judgeFirstPlan: planned && blindJudge ? '# Own plan (simulated)\n' : null,
     members,
   };
 }
 
 /** The panel as `listStoryPlanPanels` lists it: the same, without the drafts' plans. */
 export function withoutPlans(panel: PlanPanel): PlanPanel {
+  const listed: Writable<PlanPanel> = { ...panel };
+  delete listed.judgeFirstPlan;
   return {
-    ...panel,
+    ...listed,
     members: panel.members.map((member) => {
       const copy: Writable<PlanPanelMember> = { ...member };
       delete copy.plan;

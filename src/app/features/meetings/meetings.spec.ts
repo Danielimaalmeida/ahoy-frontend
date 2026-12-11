@@ -8,7 +8,9 @@ import {
 } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { FedevAuthService } from '@acme-fedev/auth';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiClient } from '@core/api/api-client';
+import type { ApiResult } from '@core/api/api-error';
 import {
   mockBackendInterceptor,
   provideMockBackend,
@@ -20,7 +22,7 @@ import type { ManualClock } from '@testing/mock-backend/clock';
 import { MOCK_DRAFT_MS } from '@testing/mock-backend/meetings';
 import type { MockRequest, MockResponse } from '@testing/mock-backend/http';
 import type { MockAhoyServer } from '@testing/mock-backend/server';
-import type { Meeting } from '@core/api/types';
+import type { Meeting, MeetingTopic } from '@core/api/types';
 import { call, settle, testServer } from '@testing/mock-backend/spec-helpers';
 import { ToastService } from '@ui/toast/toast';
 import { meetingLine } from './meetings-shell';
@@ -361,6 +363,96 @@ describe('Meetings on the mock backend', () => {
       raisedBy: 'them',
       raisedByStakeholder: 'jordan@example.com',
     });
+  });
+
+  it('marks a topic as priority in the composer or on its card, moves it to the top, and shows its badge in End meeting', async () => {
+    const page = await open('/meetings');
+    const composer = page.root.querySelector<HTMLElement>('ah-topic-composer')!;
+    const toggle = buttonNamed(composer, '↑ Priority');
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    toggle.click();
+    await flush(page);
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+
+    type(composer.querySelector('#topic-title'), 'Urgent SLA breach');
+    submit(composer.querySelector('form'));
+    await flush(page);
+
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(titles(page.root)[0]).toBe('Urgent SLA breach');
+    expect(text(page.root.querySelector('.topics-head'))).toContain(
+      '· 1 priority'
+    );
+    const urgent = card(page.root, 'Urgent SLA breach');
+    expect(
+      urgent.querySelector('article')?.classList.contains('priority')
+    ).toBe(true);
+    expect(text(urgent.querySelector('.priority-tag'))).toBe('↑ Priority');
+
+    // Marking an existing topic as priority moves it to the top, and manual reordering still works.
+    const lateFees = card(page.root, 'Late fees for enterprise accounts');
+    buttonNamed(lateFees, '↑ Priority').click();
+    await flush(page);
+    expect(titles(page.root).slice(0, 2)).toEqual([
+      'Late fees for enterprise accounts',
+      'Urgent SLA breach',
+    ]);
+    expect(text(page.root.querySelector('.topics-head'))).toContain(
+      '· 2 priority'
+    );
+
+    // End meeting carry-over dialog displays the priority badge on candidate topics.
+    buttonNamed(page.root.querySelector('.header')!, 'End meeting').click();
+    await flush(page);
+    expect(text(dialog().querySelector('.priority-tag'))).toBe('↑ Priority');
+  });
+
+  it('keeps focus on the priority button using aria-disabled while busy and ignores a stale response after switching meetings', async () => {
+    let otherId = '';
+    const page = await open('/meetings', (server) => {
+      const other = server.meetingDesk.create('alex@example.com', {
+        title: 'Other review',
+        startsAt: '2026-10-15T09:00:00.000Z',
+      });
+      otherId = other.id;
+      server.meetingDesk.addTopic('alex@example.com', other.id, {
+        title: 'Unrelated topic',
+        raisedBy: 'us',
+      });
+    });
+
+    const api = TestBed.inject(ApiClient);
+    const original = api.updateMeetingTopic.bind(api);
+    let release!: () => void;
+    const spy = vi.spyOn(api, 'updateMeetingTopic').mockImplementation(
+      (id, body) =>
+        new Promise<ApiResult<MeetingTopic>>((resolve) => {
+          void original(id, body).then((result) => {
+            release = () => resolve(result);
+          });
+        })
+    );
+
+    const lateFees = card(page.root, 'Late fees for enterprise accounts');
+    const priorityBtn = buttonNamed(lateFees, '↑ Priority');
+    priorityBtn.focus();
+    priorityBtn.click();
+    await flush(page);
+
+    expect(priorityBtn.disabled).toBe(false);
+    expect(priorityBtn.getAttribute('aria-disabled')).toBe('true');
+    priorityBtn.click();
+    await flush(page);
+    expect(spy).toHaveBeenCalledTimes(1);
+
+    // Navigate to another meeting before the PATCH completes.
+    await page.harness.navigateByUrl(`/meetings/${otherId}`);
+    await flush(page);
+    expect(titles(page.root)).toEqual(['Unrelated topic']);
+
+    release();
+    await flush(page);
+    expect(titles(page.root)).toEqual(['Unrelated topic']);
   });
 
   it('starts the composer on the side of the person signed in, as the stakeholder they are', async () => {

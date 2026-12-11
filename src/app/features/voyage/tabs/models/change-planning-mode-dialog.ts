@@ -3,7 +3,11 @@ import { Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import type { Story } from '@core/api/types';
-import { planningModeOf, planningModeChoices } from '@domain/planning-mode';
+import {
+  BLIND_JUDGE_HELP,
+  planningModeOf,
+  planningModeChoices,
+} from '@domain/planning-mode';
 import type { PlanningMode } from '@domain/planning-mode';
 import { ChoiceCardGroup } from '@ui/choice-card/choice-card';
 import { DialogShell } from '@ui/dialog/dialog';
@@ -68,6 +72,19 @@ export interface ChangePlanningModeData extends VoyageDialogData {
           [options]="choices()"
           formControlName="mode"
         />
+        @if (mode() === 'panel') {
+          <label>
+            <input
+              type="checkbox"
+              formControlName="blindJudge"
+              aria-describedby="planning-blind-help"
+            />
+            Blind judge
+          </label>
+          <span class="ah-hint" id="planning-blind-help">{{
+            blindJudgeHelp
+          }}</span>
+        }
         <ah-field
           label="Reason"
           optional
@@ -96,15 +113,19 @@ export class ChangePlanningModeDialog {
   private readonly current: PlanningMode = planningModeOf(
     this.context.story() ?? {}
   );
+  private readonly currentBlindJudge =
+    this.context.story()?.blindJudge ?? false;
 
   protected readonly form = new FormGroup({
     mode: new FormControl<PlanningMode>(this.current, { nonNullable: true }),
+    blindJudge: new FormControl(this.currentBlindJudge, { nonNullable: true }),
     reason: new FormControl('', {
       nonNullable: true,
       validators: [maxTrimmed(REASON_MAX)],
     }),
   });
   protected readonly reasonMessages = REASON_MESSAGES;
+  protected readonly blindJudgeHelp = BLIND_JUDGE_HELP;
   protected readonly choices = computed(() =>
     planningModeChoices(this.data.planners)
   );
@@ -118,18 +139,26 @@ export class ChangePlanningModeDialog {
   private readonly edited = toSignal(this.form.valueChanges, {
     initialValue: undefined,
   });
+  protected readonly mode = computed(() => {
+    this.edited();
+    return this.form.controls.mode.value;
+  });
   protected readonly canSave = computed(() => {
     this.edited();
-    const { mode, reason } = this.form.getRawValue();
-    return mode !== this.current && reason.trim().length <= REASON_MAX;
+    const { mode, blindJudge, reason } = this.form.getRawValue();
+    return (
+      (mode !== this.current ||
+        (mode === 'panel' && blindJudge !== this.currentBlindJudge)) &&
+      reason.trim().length <= REASON_MAX
+    );
   });
 
   protected async submit(): Promise<void> {
     this.form.markAllAsTouched();
     if (!this.canSave() || this.form.invalid) return;
-    const { mode, reason } = this.form.getRawValue();
+    const { mode, blindJudge, reason } = this.form.getRawValue();
     const story = this.command.settle(
-      await this.context.setPlanningMode(mode, reason.trim())
+      await this.context.setPlanningMode(mode, reason.trim(), blindJudge)
     );
     if (story === null) return;
     this.toasts.show(

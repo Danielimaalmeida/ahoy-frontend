@@ -33,6 +33,7 @@ import {
   MAX_CONFLUENCE_TITLE_CHARS,
   meetingDay,
   moveInOrder,
+  moveToTop,
   noteKindFields,
   noteShortcut,
   hasNextMeeting,
@@ -245,6 +246,12 @@ describe('meetings', () => {
     expect(moveInOrder(['a', 'b', 'c'], 'a', -1)).toEqual(['a', 'b', 'c']);
     expect(moveInOrder(['a', 'b', 'c'], 'c', 1)).toEqual(['a', 'b', 'c']);
     expect(moveInOrder(['a'], 'z', 1)).toEqual(['a']);
+  });
+
+  it('moves one topic to the top of the order, and keeps the order when it is already first or absent', () => {
+    expect(moveToTop(['a', 'b', 'c'], 'c')).toEqual(['c', 'a', 'b']);
+    expect(moveToTop(['a', 'b', 'c'], 'a')).toEqual(['a', 'b', 'c']);
+    expect(moveToTop(['a', 'b'], 'z')).toEqual(['a', 'b']);
   });
 
   describe('parseStakeholders', () => {
@@ -504,6 +511,7 @@ describe('meetingToConfluence', () => {
             raisedBy: 'them',
             raisedByStakeholder: 'maria@example.com',
             origin: 'in_meeting',
+            priority: true,
             createdAt: at(9, 45),
             movedTo: { meetingStartsAt: at(9, 30, 20) },
             notes: [
@@ -520,7 +528,7 @@ describe('meetingToConfluence', () => {
     );
     expect(markup).toContain('h3. 1. Late fees');
     expect(markup).toContain(
-      '_Stakeholders · maria@ · raised at 09:45 · moved to Tue 20 Oct_'
+      '_Priority · Stakeholders · maria@ · raised at 09:45 · moved to Tue 20 Oct_'
     );
     expect(markup).toContain('* Agree a cap _(Alex Doe, 09:50)_');
     expect(markup).not.toContain('*Series:*');

@@ -69,7 +69,9 @@ async function render(url = '/', product = true) {
 }
 
 describe('ah-top-bar', () => {
-  it('lays out the logo, the destinations, search, Live, the Christmas toggle, Start voyage and the avatar, in that order', async () => {
+  afterEach(() => document.documentElement.removeAttribute('data-theme'));
+
+  it('lays out the logo, the destinations, search, Live, the theme and Christmas toggles, Start voyage and the avatar, in that order', async () => {
     const { bar } = await render();
     expect(
       Array.from(bar.children).map(
@@ -82,10 +84,31 @@ describe('ah-top-bar', () => {
       'nav.ah-nav',
       'input.ah-search',
       'span',
+      'button.theme-toggle',
       'button.christmas-toggle',
       'a.ah-btn',
       'div.account',
     ]);
+  });
+
+  it('toggles between light and dark themes from the top bar', async () => {
+    const { fixture, root } = await render();
+    const toggle = root.querySelector<HTMLButtonElement>('.theme-toggle')!;
+    expect(toggle.getAttribute('aria-label')).toBe('Dark theme');
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(toggle.getAttribute('title')).toBe('Switch to dark theme');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    expect(toggle.getAttribute('title')).toBe('Switch to light theme');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
   });
 
   it('links the logo home and the destinations to Needs you, Meetings, Product, Voyages, Backlog, Metrics and Crew', async () => {

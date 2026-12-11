@@ -308,6 +308,9 @@ const SKELETON_COLUMNS: readonly SkeletonColumn[] = [
             </dl>
           }
           @if (p.mode === 'panel') {
+            <p class="models__note">
+              <b>Blind judge:</b> {{ p.blindJudge ? 'On' : 'Off' }}
+            </p>
             <p class="ah-hint models__note">
               A panel does not use the planning model above. It costs more AIU
               than one planner: its cap and its deadline are twice the planning
@@ -362,6 +365,7 @@ export class ModelsTab {
       catalog === null ? id : catalogModelLabel(catalog.models, id);
     return {
       mode,
+      blindJudge: story.blindJudge ?? false,
       label: PLANNING_MODE_LABELS[mode],
       summary:
         mode === 'panel'

@@ -2,7 +2,12 @@ import type { PlanPanel } from '@core/api/types';
 import { isRecord } from './http';
 import type { MockAhoyServer } from './server';
 import type { ManualClock } from './clock';
-import { planPanelMetrics, simulatedPanel } from './plan-panel';
+import {
+  panelSharesProblem,
+  panelWithShares,
+  planPanelMetrics,
+  simulatedPanel,
+} from './plan-panel';
 import {
   call,
   field,
@@ -98,6 +103,94 @@ describe('the mock · planning mode', () => {
     expect(story(server, 'PANEL-1')['planningMode']).toBe('panel');
     expect(started('PANEL-1')?.['planningMode']).toBe('panel');
     expect(started('DEMO-1')).not.toHaveProperty('planningMode');
+  });
+
+  it('defaults blind judge off and saves panel changes in both directions', () => {
+    const { server } = testServer();
+    const started = call(server, 'POST', '/stories', {
+      key: 'BLIND-1',
+      budgetNanoAiu: 40 * AIU,
+      planningMode: 'panel',
+    });
+    expect(field(started, 'blindJudge')).toBe(false);
+    const enabled = call(server, 'POST', '/stories/BLIND-1/planning-mode', {
+      expectedVersion: story(server, 'BLIND-1')['version'],
+      planningMode: 'panel',
+      blindJudge: true,
+    });
+    expect(field(enabled, 'blindJudge')).toBe(true);
+    const disabled = call(server, 'POST', '/stories/BLIND-1/planning-mode', {
+      expectedVersion: story(server, 'BLIND-1')['version'],
+      planningMode: 'panel',
+      blindJudge: false,
+    });
+    expect(field(disabled, 'blindJudge')).toBe(false);
+  });
+
+  it.each([false, true])(
+    'returns blind details only when enabled (%s)',
+    (blindJudge) => {
+      const { server, clock } = testServer();
+      call(server, 'POST', '/stories', {
+        key: 'BLIND-2',
+        budgetNanoAiu: 40 * AIU,
+        planningMode: 'panel',
+        blindJudge,
+      });
+      advanceUntil(
+        server,
+        clock,
+        'BLIND-2',
+        (s) => s['status'] === 'awaiting_input'
+      );
+      answerAndPlan(server, clock, 'BLIND-2');
+      const panels = panelsOf(server, 'BLIND-2').body as { items: PlanPanel[] };
+      const panel = panels.items[0]!;
+      const detail = call(server, 'GET', `/runs/${panel.runId}/plan-panel`)
+        .body as PlanPanel;
+      expect(detail.planChanged).toBe(blindJudge ? false : null);
+      expect(detail.judgeFirstPlan).toBe(
+        blindJudge ? '# Own plan (simulated)\n' : null
+      );
+    }
+  );
+
+  it('keeps the queued run’s blind setting when planning settings change', () => {
+    const { server, clock } = testServer();
+    startAndAsk(server, clock, 'PANEL-1', 'panel');
+    const questions = call(server, 'GET', '/stories/PANEL-1/questions')
+      .body as {
+      items: { id: string }[];
+    };
+    for (const q of questions.items)
+      call(server, 'POST', `/stories/PANEL-1/questions/${q.id}/answer`, {
+        answer: 'Answer',
+        expectedVersion: story(server, 'PANEL-1')['version'],
+      });
+    advanceUntil(
+      server,
+      clock,
+      'PANEL-1',
+      (s) => s['phase'] === 'planning' && s['status'] === 'running'
+    );
+    const changed = call(server, 'POST', '/stories/PANEL-1/planning-mode', {
+      expectedVersion: story(server, 'PANEL-1')['version'],
+      planningMode: 'panel',
+      blindJudge: true,
+    });
+    expect(field(changed, 'blindJudge')).toBe(true);
+    advanceUntil(
+      server,
+      clock,
+      'PANEL-1',
+      (s) => s['phase'] === 'plan_review' && s['status'] === 'awaiting_decision'
+    );
+    const panel = (panelsOf(server, 'PANEL-1').body as { items: PlanPanel[] })
+      .items[0]!;
+    const detail = call(server, 'GET', `/runs/${panel.runId}/plan-panel`)
+      .body as PlanPanel;
+    expect(detail.judgeFirstPlan).toBeNull();
+    expect(detail.planChanged).toBeNull();
   });
 
   it('refuses a mode the contract does not list when a story starts', () => {
@@ -233,7 +326,7 @@ describe('the mock · plan panels', () => {
       expect(member['questions']).toHaveLength(1);
       expect(member).not.toHaveProperty('plan');
     }
-    expect(panel!.judge).not.toBeNull();
+    expect(panel!.judge).toBeNull();
   });
 
   it('rates the drafts once the questions are answered, newest panel first, with the plans only in getRunPlanPanel', () => {
@@ -262,6 +355,7 @@ describe('the mock · plan panels', () => {
   it('uses the models the catalogue lists under planPanel, and its first judge model', () => {
     const { server, clock } = testServer();
     startAndAsk(server, clock, 'PANEL-1', 'panel');
+    answerAndPlan(server, clock, 'PANEL-1');
     const catalogue = call(server, 'GET', '/models').body as {
       planPanel: {
         panelists: { model: string }[];
@@ -394,19 +488,20 @@ describe('the mock · plan panel metrics', () => {
       judges: { model: string; panels: number }[];
     };
     expect(body.panels).toBe(2);
-    expect(body.judges).toEqual([{ model: 'claude-opus-5.5', panels: 2 }]);
-    expect(body.models.map((m) => m.model)).toEqual([
+    expect(body.judges).toEqual([{ model: 'claude-opus-5.5', panels: 1 }]);
+    const rated = body.models.filter((m) => m.judgeModel !== null);
+    expect(rated.map((m) => m.model)).toEqual([
       'claude-haiku-4.5',
       'gemini-3.8-flash',
       'gpt-5.6-terra',
     ]);
-    const [top, mid, low] = body.models;
+    const [top, mid, low] = rated;
     expect([top!.averageScore, mid!.averageScore, low!.averageScore]).toEqual([
       8, 7, 6,
     ]);
     expect(top).toMatchObject({
       judgeModel: 'claude-opus-5.5',
-      plans: 2,
+      plans: 1,
       rated: 1,
       minScore: 8,
       maxScore: 8,
@@ -416,6 +511,7 @@ describe('the mock · plan panel metrics', () => {
       unfinished: 0,
     });
     expect(mid!.best).toBe(0);
+    expect(body.models.filter((m) => m.judgeModel === null)).toHaveLength(3);
   });
 
   it('gives a model a row for each judge, never averaging two judges’ scores together', () => {
@@ -503,6 +599,219 @@ describe('the mock · plan panel metrics', () => {
     expect([long.status, problemCode(long)]).toEqual([
       400,
       'validation_failed',
+    ]);
+  });
+});
+
+const PANELISTS = [
+  { model: 'claude-haiku-5.5' },
+  { model: 'gpt-6-luna' },
+  { model: 'gemini-3.8-flash' },
+];
+const JUDGE = { models: ['claude-opus-5.5'] };
+
+/** `PATCH /settings/phases` with a panel, at the version the page has now. */
+function savePanel(
+  server: MockAhoyServer,
+  planPanel: unknown,
+  version = 3
+): Answer {
+  return call(server, 'PATCH', '/settings/phases', { version, planPanel });
+}
+
+/** The planners of the plan panel `GET /settings/phases` shows, as the page reads them: model and share. */
+function shownShares(server: MockAhoyServer): (string | number)[][] {
+  const page = call(server, 'GET', '/settings/phases').body as {
+    planPanel: {
+      runsOn: { panelists: { model: string; sharePercent: number }[] };
+    };
+  };
+  return page.planPanel.runsOn.panelists.map((p) => [p.model, p.sharePercent]);
+}
+
+describe('the mock · the planners shares of the cap', () => {
+  it('checks the shares as the real API does: on every planner or on none, whole 1 to 80, 80 together at most', () => {
+    const share = (...percents: (number | undefined)[]) =>
+      percents.map((sharePercent) =>
+        sharePercent === undefined ? {} : { sharePercent }
+      );
+    expect(panelSharesProblem(share(20, 20, 20))).toBeNull();
+    expect(panelSharesProblem(share(40, 40))).toBeNull();
+    expect(panelSharesProblem(share(undefined, undefined))).toBeNull();
+    expect(panelSharesProblem(share(30, undefined))).toBe(
+      'planPanel.panelists[].sharePercent must be set on every planner or on none'
+    );
+    expect(panelSharesProblem(share(40, 41))).toContain(
+      'adds up to 81%: the planners may have 80% of the run'
+    );
+    for (const bad of [0, 81, 2.5])
+      expect(panelSharesProblem(share(bad, 10))).toBe(
+        'planPanel.panelists[].sharePercent must be a whole number from 1 to 80'
+      );
+  });
+
+  it('gives a planner that was sent no share its part of the default 60%, and keeps the others as sent', () => {
+    const shares = (change: Parameters<typeof panelWithShares>[0]) =>
+      panelWithShares(change).panelists.map((p) => p.sharePercent);
+    expect(shares({ panelists: PANELISTS, judge: JUDGE })).toEqual([
+      20, 20, 20,
+    ]);
+    expect(shares({ panelists: PANELISTS.slice(0, 2), judge: JUDGE })).toEqual([
+      30, 30,
+    ]);
+    expect(
+      shares({
+        panelists: PANELISTS.map((p, i) => ({
+          ...p,
+          sharePercent: [10, 25, 45][i] ?? 1,
+        })),
+        judge: JUDGE,
+      })
+    ).toEqual([10, 25, 45]);
+  });
+
+  it('shows 20% for each of the three built-in planners, and 80% as the most they may have together', () => {
+    const { server } = testServer();
+    expect(shownShares(server)).toEqual([
+      ['claude-haiku-5.5', 20],
+      ['gpt-6-luna', 20],
+      ['gemini-3.8-flash', 20],
+    ]);
+    const page = call(server, 'GET', '/settings/phases').body as {
+      planPanel: object;
+    };
+    expect(page.planPanel).toMatchObject({
+      panelistsBudgetPercent: 60,
+      maxPanelistsBudgetPercent: 80,
+    });
+    const models = call(server, 'GET', '/models').body as {
+      planPanel: { panelists: { sharePercent: number }[] };
+    };
+    expect(models.planPanel.panelists.map((p) => p.sharePercent)).toEqual([
+      20, 20, 20,
+    ]);
+  });
+
+  it('saves the shares it is sent and echoes them, on the page and in the models', () => {
+    const { server } = testServer();
+    const saved = savePanel(server, {
+      panelists: PANELISTS.map((p, i) => ({
+        ...p,
+        sharePercent: [10, 30, 40][i],
+      })),
+      judge: JUDGE,
+    });
+    expect(saved.status).toBe(200);
+    expect(shownShares(server).map(([, percent]) => percent)).toEqual([
+      10, 30, 40,
+    ]);
+    expect(saved.body).toMatchObject({
+      version: 4,
+      planPanel: {
+        source: 'settings',
+        saved: { judge: { models: JUDGE.models } },
+      },
+    });
+    const models = call(server, 'GET', '/models').body as {
+      planPanel: { panelists: { sharePercent: number }[] };
+    };
+    expect(models.planPanel.panelists.map((p) => p.sharePercent)).toEqual([
+      10, 30, 40,
+    ]);
+  });
+
+  it('saves a panel without shares as an equal split, and gives the built-in shares back with null', () => {
+    const { server } = testServer();
+    expect(
+      savePanel(server, { panelists: PANELISTS.slice(0, 2), judge: JUDGE })
+        .status
+    ).toBe(200);
+    expect(shownShares(server).map(([, percent]) => percent)).toEqual([30, 30]);
+    const back = savePanel(server, null, 4);
+    expect(back.body).toMatchObject({
+      version: 5,
+      planPanel: { source: 'built_in', saved: null },
+    });
+    expect(shownShares(server).map(([, percent]) => percent)).toEqual([
+      20, 20, 20,
+    ]);
+    const page = call(server, 'GET', '/settings/phases').body as {
+      planPanel: { runsOn: { panelists: object[]; judge: object } };
+    };
+    const models = call(server, 'GET', '/models').body as {
+      planPanel: {
+        source: string;
+        panelists: object[];
+        judge: object;
+      };
+    };
+    expect(models.planPanel).toMatchObject({
+      source: 'built_in',
+      panelists: page.planPanel.runsOn.panelists,
+      judge: page.planPanel.runsOn.judge,
+    });
+  });
+
+  it('refuses shares on some planners only, and shares that pass 80% together, with 400 validation_failed', () => {
+    const { server } = testServer();
+    const some = savePanel(server, {
+      panelists: [{ ...PANELISTS[0], sharePercent: 20 }, PANELISTS[1]],
+      judge: JUDGE,
+    });
+    expect([some.status, problemCode(some)]).toEqual([
+      400,
+      'validation_failed',
+    ]);
+    expect(some.body).toMatchObject({
+      errors: [
+        {
+          message:
+            'planPanel.panelists[].sharePercent must be set on every planner or on none',
+        },
+      ],
+    });
+    const over = savePanel(server, {
+      panelists: PANELISTS.map((p) => ({ ...p, sharePercent: 30 })),
+      judge: JUDGE,
+    });
+    expect([over.status, problemCode(over)]).toEqual([
+      400,
+      'validation_failed',
+    ]);
+    expect(shownShares(server).map(([, percent]) => percent)).toEqual([
+      20, 20, 20,
+    ]);
+  });
+
+  it('refuses a share that is not a whole number from 1 to 80', () => {
+    const { server } = testServer();
+    for (const bad of [0, 81, 2.5]) {
+      const answer = savePanel(server, {
+        panelists: PANELISTS.slice(0, 2).map((p) => ({
+          ...p,
+          sharePercent: bad,
+        })),
+        judge: JUDGE,
+      });
+      expect([answer.status, problemCode(answer)]).toEqual([
+        400,
+        'validation_failed',
+      ]);
+    }
+  });
+
+  it('answers 409 stale_version for an old version, and does not simulate a change to the phases', () => {
+    const { server } = testServer();
+    const stale = savePanel(server, { panelists: PANELISTS, judge: JUDGE }, 2);
+    expect([stale.status, problemCode(stale)]).toEqual([409, 'stale_version']);
+    expect(field(stale, 'currentVersion')).toBe(3);
+    const phases = call(server, 'PATCH', '/settings/phases', {
+      version: 3,
+      phases: { planning: { timeoutSeconds: 1800 } },
+    });
+    expect([phases.status, problemCode(phases)]).toEqual([
+      500,
+      'internal_error',
     ]);
   });
 });

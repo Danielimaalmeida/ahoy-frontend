@@ -513,12 +513,14 @@ export class VoyageContext {
    */
   setPlanningMode(
     planningMode: PlanningMode,
-    reason: string
+    reason: string,
+    blindJudge = false
   ): Promise<CommandOutcome<Story>> {
     return this.storyCommand((key, expectedVersion) =>
       this.api.setStoryPlanningMode(key, {
         expectedVersion,
         planningMode,
+        ...(planningMode === 'panel' ? { blindJudge } : {}),
         ...(reason !== '' ? { reason } : {}),
       })
     );

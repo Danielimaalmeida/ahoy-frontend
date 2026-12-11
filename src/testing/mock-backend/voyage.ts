@@ -278,13 +278,14 @@ export class Voyage {
   /** Whether the story predates the relational state model (every change answers `409 legacy_story`). */
   legacy = false;
   /** The planning runs that ran as a panel: the story was planned by panel when they were queued. */
-  readonly panelRuns = new Set<string>();
+  readonly panelRuns = new Map<string, boolean>();
   /** What the panel runs left, oldest first, with the drafts' plans. */
   readonly panels: PlanPanel[] = [];
 
   constructor(story: Writable<Story>) {
     // The real server always sends the planning mode; one older than the plan panel sends none, which is `standard`.
     story.planningMode ??= 'standard';
+    story.blindJudge ??= false;
     this.story = story;
   }
 

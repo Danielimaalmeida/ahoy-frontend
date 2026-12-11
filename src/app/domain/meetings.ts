@@ -45,6 +45,7 @@ export interface TopicLike {
   readonly raisedBy: 'us' | 'them';
   readonly raisedByStakeholder: string | null;
   readonly origin: 'planned' | 'in_meeting';
+  readonly priority?: boolean;
   readonly createdAt: string;
   readonly notes: readonly unknown[];
 }
@@ -192,6 +193,13 @@ export function moveInOrder(
   next.splice(from, 1);
   next.splice(to, 0, id);
   return next;
+}
+
+/** The order of a meeting's topics with `id` moved to the top (index 0); the same order when it is already first or absent. */
+export function moveToTop(ids: readonly string[], id: string): string[] {
+  const from = ids.indexOf(id);
+  if (from <= 0) return [...ids];
+  return [id, ...ids.slice(0, from), ...ids.slice(from + 1)];
 }
 
 /** A whole e-mail address, as the API tells one from a name. */
@@ -550,6 +558,7 @@ export function meetingToConfluence(
   lines.push('', 'h2. Topics');
   if (meeting.topics.length === 0) lines.push('_No topics._');
   meeting.topics.forEach((topic, index) => {
+    const priority = topic.priority === true ? 'Priority · ' : '';
     const moved =
       topic.movedTo === null
         ? ''
@@ -557,7 +566,7 @@ export function meetingToConfluence(
     lines.push(
       '',
       `h3. ${index + 1}. ${wiki(topic.title)}`,
-      `_${wiki(raisedByLabel(topic, labels))} · ${topicWhen(topic)}${moved}_`
+      `_${priority}${wiki(raisedByLabel(topic, labels))} · ${topicWhen(topic)}${moved}_`
     );
     const { notes, answers } = threadNotes(topic.notes);
     for (const note of notes) {

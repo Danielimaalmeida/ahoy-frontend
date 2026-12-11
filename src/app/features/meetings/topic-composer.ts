@@ -57,6 +57,11 @@ const SOMEONE_ELSE = '';
       color: var(--accent-text);
       box-shadow: var(--shadow-selected);
     }
+    .priority-toggle[aria-pressed='true'] {
+      background: var(--status-halted-bg);
+      color: var(--status-halted-fg);
+      border-color: var(--danger-line);
+    }
   `,
   template: `
     <form (submit)="$event.preventDefault(); add()">
@@ -102,6 +107,17 @@ const SOMEONE_ELSE = '';
           <option [value]="someoneElse">Someone else</option>
         </select>
       }
+      <button
+        ahButton="ghost"
+        size="sm"
+        type="button"
+        class="priority-toggle"
+        [attr.aria-pressed]="priority()"
+        aria-label="Mark new topic as high priority"
+        (click)="priority.set(!priority())"
+      >
+        ↑ Priority
+      </button>
       <button ahButton="soft" type="submit" [disabled]="busy() || blank()">
         Add topic
       </button>
@@ -120,6 +136,8 @@ export class TopicComposer {
   readonly raisedBy = linkedSignal<RaisedBy>(
     () => this.store.me()?.side ?? 'us'
   );
+  /** Whether the next topic starts marked as high priority (placed at the top of the list). */
+  readonly priority = signal(false);
   private readonly typed = signal('');
 
   protected readonly busy = this.store.busy;
@@ -173,8 +191,12 @@ export class TopicComposer {
     const added = await this.store.addTopic(
       title,
       this.raisedBy(),
-      stakeholder
+      stakeholder,
+      this.priority()
     );
-    if (added) this.title.setValue('');
+    if (added) {
+      this.title.setValue('');
+      this.priority.set(false);
+    }
   }
 }

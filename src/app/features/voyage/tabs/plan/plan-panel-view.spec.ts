@@ -119,4 +119,31 @@ describe('panelView', () => {
       '2 of 3 planners finished, judged by claude-opus-5.5. Best draft: A, 8/10.'
     );
   });
+
+  it('distinguishes questions rounds from runs in which no planner finished', () => {
+    const questions = panelView({ ...panel, judge: null });
+    expect(questions.noJudgeReason).toContain(
+      'the cheapest available completed panel model compiled them'
+    );
+    expect(questions.line).toContain('planners asked questions');
+    const failed = panelView({
+      ...panel,
+      judge: null,
+      members: panel.members.map((m) => ({ ...m, status: 'failed' })),
+    });
+    expect(failed.noJudgeReason).toBe(
+      'No planner finished, so there was nothing to judge.'
+    );
+  });
+
+  it.each([
+    ['plan', 'The judge asked questions before writing its own plan.'],
+    ['compare', 'The judge asked questions after reading the drafts.'],
+    [null, null],
+  ] as const)('describes judgeAsked %s', (judgeAsked, expected) => {
+    const result = panelView({ ...panel, judgeAsked });
+    expect(result.judgeAsked).toBe(expected);
+    if (judgeAsked !== null)
+      expect(result.line).toContain('the judge paused to ask questions.');
+  });
 });

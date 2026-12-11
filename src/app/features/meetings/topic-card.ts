@@ -83,6 +83,9 @@ export const NOTE_MAX = 4000;
     article.moved {
       background: var(--surface-raised);
     }
+    article.priority {
+      border-color: var(--danger-line);
+    }
     article.dropping {
       outline: 2px dashed var(--accent);
       outline-offset: -2px;
@@ -118,6 +121,14 @@ export const NOTE_MAX = 4000;
     .them {
       background: var(--status-sendback-bg);
       color: var(--status-sendback-fg);
+    }
+    .priority-tag {
+      background: var(--status-halted-bg);
+      color: var(--status-halted-fg);
+    }
+    .priority-btn[aria-pressed='true'] {
+      background: var(--status-halted-bg);
+      color: var(--status-halted-fg);
     }
     .actions {
       flex: none;
@@ -372,6 +383,7 @@ export const NOTE_MAX = 4000;
     @let t = topic();
     <article
       [class.moved]="moved()"
+      [class.priority]="t.priority === true && !moved()"
       [class.dropping]="dropping()"
       [attr.aria-labelledby]="'topic-' + t.id"
       (dragover)="dragOver($event)"
@@ -417,6 +429,9 @@ export const NOTE_MAX = 4000;
             <h3 [id]="'topic-' + t.id" (dblclick)="startRename()">
               {{ t.title }}
             </h3>
+          }
+          @if (t.priority) {
+            <span class="ah-tag priority-tag">↑ Priority</span>
           }
           <span
             class="ah-tag"
@@ -467,6 +482,22 @@ export const NOTE_MAX = 4000;
                 Keep
               </button>
             } @else {
+              <button
+                ahButton="ghost"
+                size="sm"
+                type="button"
+                class="priority-btn"
+                [attr.aria-pressed]="t.priority === true"
+                [attr.aria-label]="
+                  (t.priority
+                    ? 'Remove priority from '
+                    : 'Mark as priority: ') + t.title
+                "
+                [attr.aria-disabled]="busy() ? 'true' : null"
+                (click)="togglePriority()"
+              >
+                ↑ Priority
+              </button>
               @if (!(first() && last())) {
                 <button
                   ahButton="ghost"
@@ -1360,6 +1391,15 @@ export class TopicCard {
     }
     if (await this.store.renameTopic(this.topic().id, title))
       this.renaming.set(false);
+  }
+
+  /** Marks the topic as high priority (moving it to the top) or clears its priority. */
+  togglePriority(): Promise<boolean> {
+    if (this.busy()) return Promise.resolve(false);
+    return this.store.setTopicPriority(
+      this.topic().id,
+      this.topic().priority !== true
+    );
   }
 
   /** Whether a question has answers, so it stays a question. */

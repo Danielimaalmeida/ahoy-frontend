@@ -248,7 +248,7 @@ export class Simulator {
       startedAt: null,
       endedAt: null,
     };
-    if (panelRun) voyage.panelRuns.add(run.id);
+    if (panelRun) voyage.panelRuns.set(run.id, story.blindJudge ?? false);
     this.world.addRun(voyage, run);
     story.status = 'running';
     story.currentRunId = run.id;
@@ -465,7 +465,8 @@ export class Simulator {
           this.world.clock.now(),
           run.status !== 'awaiting_input',
           voyage.panels.filter((p) => p.members.some((m) => m.score !== null))
-            .length
+            .length,
+          voyage.panelRuns.get(run.id) ?? false
         )
       );
     for (const q of voyage.questions) if (q.answer !== null) q.consumed = true;

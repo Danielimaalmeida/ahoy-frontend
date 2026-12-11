@@ -150,15 +150,18 @@
       "panelists": [
         {
           "model": "claude-haiku-5.5",
-          "reasoningEffort": null
+          "reasoningEffort": null,
+          "sharePercent": 20
         },
         {
           "model": "gpt-6-luna",
-          "reasoningEffort": null
+          "reasoningEffort": null,
+          "sharePercent": 20
         },
         {
           "model": "gemini-3.8-flash",
-          "reasoningEffort": null
+          "reasoningEffort": null,
+          "sharePercent": 20
         }
       ],
       "judge": {
@@ -170,15 +173,18 @@
       "panelists": [
         {
           "model": "claude-haiku-5.5",
-          "reasoningEffort": null
+          "reasoningEffort": null,
+          "sharePercent": 20
         },
         {
           "model": "gpt-6-luna",
-          "reasoningEffort": null
+          "reasoningEffort": null,
+          "sharePercent": 20
         },
         {
           "model": "gemini-3.8-flash",
-          "reasoningEffort": null
+          "reasoningEffort": null,
+          "sharePercent": 20
         }
       ],
       "judge": {
@@ -188,7 +194,8 @@
     },
     "saved": null,
     "runFactor": 2,
-    "panelistsBudgetPercent": 60
+    "panelistsBudgetPercent": 60,
+    "maxPanelistsBudgetPercent": 80
   },
   "catalog": {
     "source": "built_in",

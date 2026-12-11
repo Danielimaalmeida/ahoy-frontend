@@ -305,6 +305,12 @@ describe('meeting guards', () => {
     expect(isMeetingTopic(withField(addMeetingTopic, 'position', -1))).toBe(
       false
     );
+    expect(isMeetingTopic(withField(addMeetingTopic, 'priority', true))).toBe(
+      true
+    );
+    expect(isMeetingTopic(withField(addMeetingTopic, 'priority', 'high'))).toBe(
+      false
+    );
   });
 
   it('refuse a series with a cadence outside 1 to 366 days', () => {
