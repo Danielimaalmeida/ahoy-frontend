@@ -18,7 +18,8 @@
     "submitSelector": null,
     "steps": null,
     "signedInUrlPattern": "https://test.example.com/app/*",
-    "signedInSelector": null
+    "signedInSelector": null,
+    "accounts": []
   },
   "writes": false,
   "versionUrl": null,

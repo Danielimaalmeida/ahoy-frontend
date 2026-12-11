@@ -7138,6 +7138,8 @@ export interface components {
               readonly components['schemas']['SignInStep'][] | null;
             readonly signedInUrlPattern: string | null;
             readonly signedInSelector: string | null;
+            /** @description The named accounts besides the environment's own (`main`), in order; each signs in with the same login (design §4 "Acceptance evaluation", "Accounts and API checks"). */
+            readonly accounts: readonly components['schemas']['EnvironmentAccount'][];
           };
       /** @description Whether its account may change data; false: read-only. */
       readonly writes: boolean;
@@ -7157,6 +7159,28 @@ export interface components {
       readonly updatedByName: string | null;
       /** Format: date-time */
       readonly updatedAt: string;
+    };
+    readonly EnvironmentAccount: {
+      /** Format: uuid */
+      readonly id: string;
+      /** @description Lower-case letters, digits and hyphens, a letter first; never main. */
+      readonly name: string;
+      /** @description Who the account is (its roles), for the agent to choose it by. */
+      readonly description: string;
+      readonly username: string;
+      readonly passwordSetBy: string;
+      readonly passwordSetByName: string | null;
+      /** Format: date-time */
+      readonly passwordSetAt: string;
+      readonly lastTest: null | {
+        /** @enum {string} */
+        readonly result: 'signed_in' | 'refused' | 'unreachable' | 'failed';
+        readonly detail: string | null;
+        /** Format: date-time */
+        readonly at: string;
+        readonly by: string | null;
+        readonly byName: string | null;
+      };
     };
     /** @description How the environment receives a deploy: not at all, or as a slot (design §4 "Deploys"). */
     readonly EnvironmentDeploy:
@@ -7358,7 +7382,22 @@ export interface components {
           /** @description The URL of a signed-in page, `*` for any characters; this or signedInSelector is required. */
           readonly signedInUrlPattern?: string | null;
           readonly signedInSelector?: string | null;
+          /** @description The named accounts besides the environment's own, in order. Left out, kept as they are. */
+          readonly accounts?: readonly components['schemas']['EnvironmentAccountRequest'][];
         };
+    readonly EnvironmentAccountRequest: {
+      /**
+       * Format: uuid
+       * @description An account the environment has, which keeps its password.
+       */
+      readonly id?: string;
+      /** @description Lower-case letters, digits and hyphens, a letter first; never main, the environment's own. */
+      readonly name: string;
+      readonly description: string;
+      readonly username: string;
+      /** @description Required for a new account and to move the login page to another origin; left out, kept. */
+      readonly password?: string;
+    };
     readonly SignInStep: {
       /**
        * @description Types the user name or the password, picks an option of a select, or clicks.

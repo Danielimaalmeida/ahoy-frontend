@@ -1,5 +1,13 @@
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
-import { Component, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import {
   FormArray,
@@ -9,12 +17,17 @@ import {
 } from '@angular/forms';
 import { map } from 'rxjs';
 import type {
+  EnvironmentAccount,
+  EnvironmentAccountRequest,
   EnvironmentChange,
   EnvironmentRequest,
   EnvironmentRow,
   SignInRequest,
 } from '@core/api/types';
 import {
+  MAX_ACCOUNT_DESCRIPTION_CHARS,
+  MAX_ACCOUNT_NAME_CHARS,
+  MAX_ENVIRONMENT_ACCOUNTS,
   MAX_ENVIRONMENT_NAME_CHARS,
   MAX_SELECTOR_CHARS,
   MAX_SIGN_IN_STEPS,
@@ -22,6 +35,7 @@ import {
   SIGN_IN_STEP_ACTIONS,
   type SignInStep,
   type SignInStepAction,
+  accountNameProblem,
   environmentUrlOf,
   originOfUrl,
   originsOutside,
@@ -54,8 +68,9 @@ function formSignInOf(environment: EnvironmentRow | null): FormSignIn | null {
  * Adds an environment a defect may be reproduced in, or changes or removes one: where its app opens, the other
  * origins its browser may load, how the browser signs in and whether its account may change data. Every origin must
  * be on the hosts Team settings › Defects allows, and the login page and the version URL on an allowed origin; the API checks
- * all of it again. A password is typed, never shown: left empty on an edit, the saved one is kept. Closes with true
- * once something was saved.
+ * all of it again. A form sign-in may have named accounts besides its own, such as an admin and a user without roles,
+ * each with its own user and password, so an evaluation can test as each. A password is typed, never shown: left empty
+ * on an edit, the saved one is kept. Closes with true once something was saved.
  */
 @Component({
   selector: 'ah-environment-dialog',
@@ -118,6 +133,26 @@ function formSignInOf(environment: EnvironmentRow | null): FormSignIn | null {
       grid-column: 1 / -1;
       display: flex;
       gap: 8px;
+    }
+    .accounts {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .accounts li {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--line-soft);
+    }
+    .accounts h3 {
+      margin: 0;
+      font-size: inherit;
+      font-weight: 600;
     }
     .remove {
       margin-top: 16px;
@@ -431,6 +466,114 @@ function formSignInOf(environment: EnvironmentRow | null): FormSignIn | null {
           }
         </fieldset>
 
+        @if (value().kind !== 'form' && savedAccounts > 0) {
+          <p class="ah-hint">
+            Without a sign-in, its other accounts are removed when you save.
+          </p>
+        }
+        @if (value().kind === 'form') {
+          <fieldset>
+            <legend>Other accounts</legend>
+            <p class="ah-hint">
+              Accounts besides the user above, such as an admin and a user
+              without roles, for criteria that need them. Each signs in with the
+              same login page and gets its own browser; the agent picks one by
+              what you say it is.
+            </p>
+            @if (form.controls.accounts.length > 0) {
+              <ol class="accounts" formArrayName="accounts">
+                @for (
+                  account of form.controls.accounts.controls;
+                  track account;
+                  let i = $index
+                ) {
+                  <li [formGroupName]="i">
+                    <h3>Account {{ i + 2 }}</h3>
+                    <ah-field
+                      [label]="'Account ' + (i + 2) + ' name'"
+                      required
+                      hint="Lower-case, such as admin or no-roles."
+                      [errorText]="accountError(i, 'name')"
+                    >
+                      <input
+                        ahInput
+                        mono
+                        formControlName="name"
+                        autocomplete="off"
+                        spellcheck="false"
+                        [attr.maxlength]="maxAccountName"
+                      />
+                    </ah-field>
+                    <ah-field
+                      [label]="'Who account ' + (i + 2) + ' is'"
+                      required
+                      hint="Who it is, for the agent to choose it, such as: an admin of every project."
+                      [errorText]="accountError(i, 'description')"
+                    >
+                      <input
+                        ahInput
+                        formControlName="description"
+                        autocomplete="off"
+                        [attr.maxlength]="maxAccountDescription"
+                      />
+                    </ah-field>
+                    <ah-field
+                      [label]="'Account ' + (i + 2) + ' user'"
+                      required
+                      [errorText]="accountError(i, 'username')"
+                    >
+                      <input
+                        ahInput
+                        formControlName="username"
+                        autocomplete="off"
+                        spellcheck="false"
+                        [attr.maxlength]="maxUsername"
+                      />
+                    </ah-field>
+                    <ah-field
+                      [label]="'Account ' + (i + 2) + ' password'"
+                      [required]="accountPasswordNeeded(i)"
+                      [optional]="!accountPasswordNeeded(i)"
+                      [hint]="accountPasswordHint(i)"
+                      [errorText]="accountError(i, 'password')"
+                    >
+                      <input
+                        ahInput
+                        type="password"
+                        formControlName="password"
+                        autocomplete="new-password"
+                        [attr.maxlength]="maxPassword"
+                      />
+                    </ah-field>
+                    <div>
+                      <button
+                        ahButton="ghost"
+                        size="sm"
+                        type="button"
+                        [attr.aria-label]="'Remove account ' + (i + 2)"
+                        (click)="removeAccount(i)"
+                      >
+                        Remove account
+                      </button>
+                    </div>
+                  </li>
+                }
+              </ol>
+            }
+            <div class="add-account">
+              <button
+                ahButton
+                size="sm"
+                type="button"
+                [disabled]="form.controls.accounts.length >= maxAccounts"
+                (click)="addAccount()"
+              >
+                Add account
+              </button>
+            </div>
+          </fieldset>
+        }
+
         <label class="check">
           <input type="checkbox" formControlName="writes" />
           <span
@@ -506,6 +649,14 @@ export class EnvironmentDialog {
   protected readonly maxSteps = MAX_SIGN_IN_STEPS;
   protected readonly stepActions = SIGN_IN_STEP_ACTIONS;
   protected readonly savedSteps = this.savedSignIn?.steps ?? [];
+  protected readonly savedAccounts = this.savedSignIn?.accounts.length ?? 0;
+  protected readonly maxAccounts = MAX_ENVIRONMENT_ACCOUNTS;
+  protected readonly maxAccountName = MAX_ACCOUNT_NAME_CHARS;
+  protected readonly maxAccountDescription = MAX_ACCOUNT_DESCRIPTION_CHARS;
+  protected readonly maxUsername = MAX_USERNAME_CHARS;
+  protected readonly maxPassword = MAX_PASSWORD_CHARS;
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   protected readonly originsHint =
     this.data.allowedHosts.length === 0
       ? 'One per line: other origins the app loads, such as its API.'
@@ -528,6 +679,9 @@ export class EnvironmentDialog {
     passwordSelector: text(this.savedSignIn?.passwordSelector ?? ''),
     submitSelector: text(this.savedSignIn?.submitSelector ?? ''),
     steps: new FormArray(this.savedSteps.map((step) => stepGroup(step))),
+    accounts: new FormArray(
+      (this.savedSignIn?.accounts ?? []).map((account) => accountGroup(account))
+    ),
     writes: new FormControl(this.environment?.writes ?? false, {
       nonNullable: true,
     }),
@@ -605,27 +759,54 @@ export class EnvironmentDialog {
    */
   protected readonly passwordNeeded = computed(() => {
     if (this.value().kind !== 'form') return false;
-    const saved = this.savedSignIn;
-    if (saved === null || this.environment?.passwordReadable === false)
+    if (
+      this.savedSignIn === null ||
+      this.environment?.passwordReadable === false
+    )
       return true;
-    const login = this.loginUrl();
-    return (
-      login !== undefined && originOfUrl(login) !== originOfUrl(saved.loginUrl)
-    );
+    return this.loginMoved();
   });
   protected readonly passwordHint = computed(() => {
-    if (this.savedSignIn === null)
-      return 'Kept encrypted; never shown again, not even in part.';
+    if (this.savedSignIn === null) return KEPT_ENCRYPTED;
     if (this.environment?.passwordReadable === false)
       return 'The saved password no longer opens with this server’s key: type it again.';
-    return this.passwordNeeded()
-      ? 'The login page moves to another origin, so the password is needed again.'
-      : 'Leave empty to keep the saved password.';
+    return this.passwordNeeded() ? LOGIN_MOVED : KEEP_SAVED;
+  });
+  /**
+   * Whether the login page moves to another origin than the saved one: a saved password never goes to a new host, so
+   * every account's is needed again.
+   */
+  private readonly loginMoved = computed(() => {
+    const saved = this.savedSignIn;
+    const login = this.loginUrl();
+    return (
+      saved !== null &&
+      login !== undefined &&
+      originOfUrl(login) !== originOfUrl(saved.loginUrl)
+    );
+  });
+  /** What is wrong with each named account as typed, field by field; '' for a field that is fine. */
+  protected readonly accountProblems = computed(() => {
+    const accounts = this.value().accounts;
+    return accounts.map((account, i): AccountProblems => ({
+      name: accountNameProblem(
+        account.name,
+        accounts.filter((_, j) => j !== i).map((other) => other.name.trim())
+      ),
+      description:
+        account.description.trim() === ''
+          ? 'Say who the account is, so the agent can choose it.'
+          : '',
+      username:
+        account.username.trim() === '' ? 'Name the user it signs in as.' : '',
+      password:
+        account.password === '' && this.passwordNeededFor(account.id)
+          ? TYPE_PASSWORD
+          : '',
+    }));
   });
   protected readonly passwordProblem = computed(() =>
-    this.passwordNeeded() && this.value().password === ''
-      ? 'Type the account’s password.'
-      : ''
+    this.passwordNeeded() && this.value().password === '' ? TYPE_PASSWORD : ''
   );
   protected readonly signedInProblem = computed(() => {
     const value = this.value();
@@ -660,7 +841,11 @@ export class EnvironmentDialog {
       this.passwordProblem() !== '' ||
       this.signedInProblem() !== '' ||
       this.stepsProblem() !== '' ||
-      this.versionUrlProblem() !== ''
+      this.versionUrlProblem() !== '' ||
+      (this.value().kind === 'form' &&
+        this.accountProblems().some((p) =>
+          ACCOUNT_FIELDS.some((field) => p[field] !== '')
+        ))
   );
 
   /** Whether a field was left, so its problem shows: nothing is in red before the admin typed there. */
@@ -668,6 +853,61 @@ export class EnvironmentDialog {
     this.formEvents();
     const control = this.form.controls[name];
     return control.touched || control.dirty;
+  }
+
+  /** What is wrong with a field of account `index`, once the admin has been there; '' before. */
+  protected accountError(index: number, field: AccountField): string {
+    this.formEvents();
+    const control = this.form.controls.accounts.at(index).controls[field];
+    if (!control.touched && !control.dirty) return '';
+    return this.accountProblems()[index]?.[field] ?? '';
+  }
+
+  /** Whether an account's password must be typed: a new one (no id), or the login page moving to another origin. */
+  private passwordNeededFor(id: string | null): boolean {
+    return id === null || this.loginMoved();
+  }
+
+  protected accountPasswordNeeded(index: number): boolean {
+    return this.passwordNeededFor(this.accountIdAt(index));
+  }
+
+  protected accountPasswordHint(index: number): string {
+    if (this.accountIdAt(index) === null) return KEPT_ENCRYPTED;
+    return this.loginMoved() ? LOGIN_MOVED : KEEP_SAVED;
+  }
+
+  /** The id of account `index` as the environment has it, or null for one added here. */
+  private accountIdAt(index: number): string | null {
+    return this.value().accounts[index]?.id ?? null;
+  }
+
+  /** Adds an empty account at the end and takes the focus to its name. */
+  protected addAccount(): void {
+    const accounts = this.form.controls.accounts;
+    if (accounts.length >= MAX_ENVIRONMENT_ACCOUNTS) return;
+    accounts.push(accountGroup(null));
+    accounts.markAsDirty();
+    this.focusAfterRender(
+      `.accounts li:nth-child(${accounts.length}) input[formcontrolname="name"]`
+    );
+  }
+
+  /** Removes account `index`; the focus goes to Add account, as the button that had it is gone. */
+  protected removeAccount(index: number): void {
+    const accounts = this.form.controls.accounts;
+    accounts.removeAt(index);
+    accounts.markAsDirty();
+    this.focusAfterRender('.add-account button');
+  }
+
+  /** Focuses the dialog's element `selector` matches once the change is drawn. */
+  private focusAfterRender(selector: string): void {
+    afterNextRender(
+      () =>
+        this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus(),
+      { injector: this.injector }
+    );
   }
 
   /** Adds an empty step at the end: a click, the most common. */
@@ -734,6 +974,13 @@ export class EnvironmentDialog {
         : {}),
       signedInUrlPattern: selector(value.signedInUrlPattern),
       signedInSelector: selector(value.signedInSelector),
+      accounts: value.accounts.map((account): EnvironmentAccountRequest => ({
+        ...(account.id !== null ? { id: account.id } : {}),
+        name: account.name.trim(),
+        description: account.description.trim(),
+        username: account.username.trim(),
+        ...(account.password !== '' ? { password: account.password } : {}),
+      })),
     };
   }
 
@@ -791,6 +1038,33 @@ function stepGroup(step: SignInStep) {
     }),
     selector: text(step.selector),
     value: text(step.value ?? ''),
+  });
+}
+
+/** The fields of a named account the admin types. */
+const ACCOUNT_FIELDS = ['name', 'description', 'username', 'password'] as const;
+type AccountField = (typeof ACCOUNT_FIELDS)[number];
+/** What is wrong with each field of an account as typed; '' for a field that is fine. */
+type AccountProblems = Readonly<Record<AccountField, string>>;
+
+/** The longest user and password the API keeps. */
+const MAX_USERNAME_CHARS = 200;
+const MAX_PASSWORD_CHARS = 500;
+
+const KEPT_ENCRYPTED = 'Kept encrypted; never shown again, not even in part.';
+const LOGIN_MOVED =
+  'The login page moves to another origin, so the password is needed again.';
+const KEEP_SAVED = 'Leave empty to keep the saved password.';
+const TYPE_PASSWORD = 'Type the account’s password.';
+
+/** The controls of one named account: its id when the environment has it, which keeps its saved password. */
+function accountGroup(account: EnvironmentAccount | null) {
+  return new FormGroup({
+    id: new FormControl<string | null>(account?.id ?? null),
+    name: text(account?.name ?? ''),
+    description: text(account?.description ?? ''),
+    username: text(account?.username ?? ''),
+    password: text(''),
   });
 }
 

@@ -27,7 +27,25 @@
         "submitSelector": null,
         "steps": null,
         "signedInUrlPattern": "https://test.example.com/app/*",
-        "signedInSelector": null
+        "signedInSelector": null,
+        "accounts": [
+          {
+            "id": "6f0e2a43-5b7c-4d1e-9a8f-1c2d3e4f5a6b",
+            "name": "admin",
+            "description": "An admin of every project",
+            "username": "ahoy-admin",
+            "passwordSetBy": "alex",
+            "passwordSetByName": "Alex Example",
+            "passwordSetAt": "2026-12-10T09:00:00.000Z",
+            "lastTest": {
+              "result": "signed_in",
+              "detail": null,
+              "at": "2026-12-10T09:05:00.000Z",
+              "by": "alex",
+              "byName": "Alex Example"
+            }
+          }
+        ]
       },
       "writes": false,
       "versionUrl": null,

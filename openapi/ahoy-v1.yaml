@@ -1,6 +1,6 @@
 # Vendored copy of the Ahoy API contract. Do not edit it here: change ahoy-hosted, then run `npm run api:sync`.
-# Source: enterprise.ghe.com/fio/ahoy-backend (openapi/ahoy-v1.yaml)
-# Commit: 0e3d9546ef32daf52709d88cabecbf0ea997bc6d
+# Source: github.com/Danielimaalmeida/ahoy-hosted (openapi/ahoy-v1.yaml)
+# Commit: f860f3d2118ae6670908e474064a08ffc2266bbc
 openapi: 3.1.0
 info:
   title: Ahoy control plane API
@@ -11110,6 +11110,7 @@ components:
                   steps,
                   signedInUrlPattern,
                   signedInSelector,
+                  accounts,
                 ]
               properties:
                 kind: { type: string, const: form }
@@ -11131,6 +11132,13 @@ components:
                   description: 'The steps of a login over several pages; null: the one-page form of the selectors.'
                 signedInUrlPattern: { type: [string, 'null'] }
                 signedInSelector: { type: [string, 'null'] }
+                accounts:
+                  type: array
+                  maxItems: 5
+                  items: { $ref: '#/components/schemas/EnvironmentAccount' }
+                  description: >-
+                    The named accounts besides the environment's own (`main`), in order; each signs in with the same
+                    login (design §4 "Acceptance evaluation", "Accounts and API checks").
         writes:
           {
             type: boolean,
@@ -11158,6 +11166,52 @@ components:
         updatedBy: { type: string }
         updatedByName: { type: [string, 'null'] }
         updatedAt: { type: string, format: date-time }
+    EnvironmentAccount:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          name,
+          description,
+          username,
+          passwordSetBy,
+          passwordSetByName,
+          passwordSetAt,
+          lastTest,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        name:
+          {
+            type: string,
+            description: 'Lower-case letters, digits and hyphens, a letter first; never main.',
+          }
+        description:
+          {
+            type: string,
+            description: 'Who the account is (its roles), for the agent to choose it by.',
+          }
+        username: { type: string }
+        passwordSetBy: { type: string }
+        passwordSetByName: { type: [string, 'null'] }
+        passwordSetAt: { type: string, format: date-time }
+        lastTest:
+          oneOf:
+            - { type: 'null' }
+            - type: object
+              additionalProperties: false
+              required: [result, detail, at, by, byName]
+              properties:
+                result:
+                  {
+                    type: string,
+                    enum: [signed_in, refused, unreachable, failed],
+                  }
+                detail: { type: [string, 'null'] }
+                at: { type: string, format: date-time }
+                by: { type: [string, 'null'] }
+                byName: { type: [string, 'null'] }
     EnvironmentDeploy:
       description: 'How the environment receives a deploy: not at all, or as a slot (design §4 "Deploys").'
       oneOf:
@@ -11501,6 +11555,36 @@ components:
               maxLength: 300
               description: 'The URL of a signed-in page, `*` for any characters; this or signedInSelector is required.'
             signedInSelector: { type: [string, 'null'], maxLength: 300 }
+            accounts:
+              type: array
+              maxItems: 5
+              items: { $ref: '#/components/schemas/EnvironmentAccountRequest' }
+              description: "The named accounts besides the environment's own, in order. Left out, kept as they are."
+    EnvironmentAccountRequest:
+      type: object
+      additionalProperties: false
+      required: [name, description, username]
+      properties:
+        id:
+          {
+            type: string,
+            format: uuid,
+            description: 'An account the environment has, which keeps its password.',
+          }
+        name:
+          type: string
+          minLength: 1
+          maxLength: 30
+          pattern: '^(?!main$)[a-z][a-z0-9-]*$'
+          description: "Lower-case letters, digits and hyphens, a letter first; never main, the environment's own."
+        description: { type: string, minLength: 1, maxLength: 200 }
+        username: { type: string, minLength: 1, maxLength: 200 }
+        password:
+          type: string
+          minLength: 1
+          maxLength: 500
+          writeOnly: true
+          description: 'Required for a new account and to move the login page to another origin; left out, kept.'
     SignInStep:
       type: object
       additionalProperties: false

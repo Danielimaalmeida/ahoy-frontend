@@ -1358,6 +1358,12 @@ export const SIGN_IN_STEP_ACTIONS = listOf<SignInStep['action']>()([
 /** How an environment signs in, as a request names it; the password only when it is set or replaced. */
 export type SignInRequest = Schemas['SignInRequest'];
 
+/** A named account of an environment besides its own (`main`): who it is, its user and its last Test sign-in. */
+export type EnvironmentAccount = Schemas['EnvironmentAccount'];
+
+/** A named account as a request names it: `id` keeps an account it has, the password only when set or replaced. */
+export type EnvironmentAccountRequest = Schemas['EnvironmentAccountRequest'];
+
 /** How an environment receives a deploy: not at all, or as a slot leased to one story at a time (`deploy`). */
 export type EnvironmentDeploy = Environment['deploy'];
 

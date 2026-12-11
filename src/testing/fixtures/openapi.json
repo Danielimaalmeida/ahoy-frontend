@@ -18723,7 +18723,8 @@
                   "submitSelector",
                   "steps",
                   "signedInUrlPattern",
-                  "signedInSelector"
+                  "signedInSelector",
+                  "accounts"
                 ],
                 "properties": {
                   "kind": {
@@ -18768,6 +18769,14 @@
                   },
                   "signedInSelector": {
                     "type": ["string", "null"]
+                  },
+                  "accounts": {
+                    "type": "array",
+                    "maxItems": 5,
+                    "items": {
+                      "$ref": "#/components/schemas/EnvironmentAccount"
+                    },
+                    "description": "The named accounts besides the environment's own (`main`), in order; each signs in with the same login (design §4 \"Acceptance evaluation\", \"Accounts and API checks\")."
                   }
                 }
               }
@@ -18827,6 +18836,78 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "EnvironmentAccount": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "description",
+          "username",
+          "passwordSetBy",
+          "passwordSetByName",
+          "passwordSetAt",
+          "lastTest"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "description": "Lower-case letters, digits and hyphens, a letter first; never main."
+          },
+          "description": {
+            "type": "string",
+            "description": "Who the account is (its roles), for the agent to choose it by."
+          },
+          "username": {
+            "type": "string"
+          },
+          "passwordSetBy": {
+            "type": "string"
+          },
+          "passwordSetByName": {
+            "type": ["string", "null"]
+          },
+          "passwordSetAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastTest": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["result", "detail", "at", "by", "byName"],
+                "properties": {
+                  "result": {
+                    "type": "string",
+                    "enum": ["signed_in", "refused", "unreachable", "failed"]
+                  },
+                  "detail": {
+                    "type": ["string", "null"]
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "by": {
+                    "type": ["string", "null"]
+                  },
+                  "byName": {
+                    "type": ["string", "null"]
+                  }
+                }
+              }
+            ]
           }
         }
       },
@@ -19512,10 +19593,54 @@
               "signedInSelector": {
                 "type": ["string", "null"],
                 "maxLength": 300
+              },
+              "accounts": {
+                "type": "array",
+                "maxItems": 5,
+                "items": {
+                  "$ref": "#/components/schemas/EnvironmentAccountRequest"
+                },
+                "description": "The named accounts besides the environment's own, in order. Left out, kept as they are."
               }
             }
           }
         ]
+      },
+      "EnvironmentAccountRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "description", "username"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "An account the environment has, which keeps its password."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 30,
+            "pattern": "^(?!main$)[a-z][a-z0-9-]*$",
+            "description": "Lower-case letters, digits and hyphens, a letter first; never main, the environment's own."
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "writeOnly": true,
+            "description": "Required for a new account and to move the login page to another origin; left out, kept."
+          }
+        }
       },
       "SignInStep": {
         "type": "object",
