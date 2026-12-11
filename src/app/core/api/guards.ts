@@ -363,6 +363,7 @@ const story = shape<Story>({
   controlSha: sha1,
   currentRunId: nullable(runId),
   planningMode: optional(oneOf(PLANNING_MODES)),
+  blindJudge: optional(flag),
   followUp: optional(nullable(storyFollowUp)),
   issueType: optional(
     nullable(boundedText('an issue type of 1 to 100 characters', 1, 100))
@@ -576,6 +577,8 @@ const planPanelConfig = shape<PlanPanelConfig>({
     shape<PlanPanelConfig['panelists'][number]>({
       model: modelId,
       reasoningEffort: nullable(oneOf(REASONING_EFFORTS)),
+      // Absent on a server older than the editable shares.
+      sharePercent: optional(wholeNumber('a percentage from 1 to 80', 1, 80)),
     })
   ),
   judge: shape<PlanPanelConfig['judge']>({
@@ -891,6 +894,11 @@ const planPanel = shape<PlanPanel>({
   ),
   summary: nullable(text),
   ratingsProblem: nullable(text),
+  // Optional: an API older than the judge's own plan sends none of these.
+  judgeAsked: optional(nullable(oneOf(['plan', 'compare'] as const))),
+  planChanged: optional(nullable(flag)),
+  changes: optional(nullable(text)),
+  judgeFirstPlan: optional(nullable(text)),
   members: arrayOf(planPanelMember),
 });
 
@@ -1433,6 +1441,7 @@ const meetingTopic: Check = (value, at) => {
     raisedByStakeholder: nullable(text),
     origin: oneOf(TOPIC_ORIGINS),
     status: oneOf(TOPIC_STATUSES),
+    priority: optional(flag),
     position: count,
     carriedFrom: nullable(topicLink),
     movedTo: nullable(topicLink),
@@ -2931,6 +2940,10 @@ export const isPhaseSettingsPage = guard<PhaseSettingsPage>(
         saved: nullable(planPanelConfig),
         runFactor: wholeNumber('a run factor', 1),
         panelistsBudgetPercent: wholeNumber('a percentage', 1, 100),
+        // Absent on a server older than the editable shares (80 then).
+        maxPanelistsBudgetPercent: optional(
+          wholeNumber('a percentage', 1, 100)
+        ),
       })
     ),
     catalog: shape<PhaseSettingsPage['catalog']>({

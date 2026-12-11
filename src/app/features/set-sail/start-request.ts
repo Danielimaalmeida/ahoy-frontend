@@ -79,6 +79,7 @@ export interface SetSailValues {
   readonly models: Readonly<Record<ModelSlot, ModelValues>>;
   /** How the story is planned: one planner (the default) or a panel. */
   readonly planningMode: PlanningMode;
+  readonly blindJudge: boolean;
 }
 
 const MODEL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/-]*$/;
@@ -145,7 +146,9 @@ export function buildStartRequest(
     ...(title !== '' ? { title } : {}),
     budgetNanoAiu: budget,
     ...(models !== null ? { models } : {}),
-    ...(values.planningMode === 'panel' ? { planningMode: 'panel' } : {}),
+    ...(values.planningMode === 'panel'
+      ? { planningMode: 'panel', blindJudge: values.blindJudge }
+      : {}),
   };
 }
 

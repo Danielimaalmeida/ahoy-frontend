@@ -33,7 +33,11 @@ export type CatalogModel = Schemas['CatalogModel'];
 export type SlotDefault = Schemas['SlotDefault'];
 /** The server's model catalogue and defaults for a new story. */
 export type ModelCatalog = Schemas['ModelCatalog'];
-/** The models a story planned by panel runs on: its planners, and the judge's models, best first (`ModelCatalog.planPanel`). */
+/**
+ * The models a story planned by panel runs on: its planners (each with the percent of a panel run's cap it may spend),
+ * and the judge's models, best first (`ModelCatalog.planPanel`). The guard also takes a planner without `sharePercent`,
+ * as a server older than the editable shares sends it: read it with `typeof`, not as always there.
+ */
 export type PlanPanelConfig = Schemas['PlanPanelConfig'];
 /** Where a plan panel comes from: the built-in one, Team settings › Phases, or the deployment's `AHOY_PHASE_CONFIG`. */
 export type PlanPanelSource = Schemas['PlanPanelSource'];
@@ -584,13 +588,15 @@ export type SetStoryPlanningModeRequest =
 /**
  * One planner of a panel and what became of its draft. Free text (`rationale`, `adopted`, `leftOut`, `error`, the
  * questions, the gate's `message`, and `plan`) was written by agents: untrusted. `plan` is only in `getRunPlanPanel`.
+ * A planner's `questions` are put to a person once: the cheapest available completed panel model merges them with the
+ * other planners' questions, and the answers go to every planner, who then plan again and may not ask again.
  */
 export type PlanPanelMember = Schemas['PlanPanelMember'];
 
-/** One planning run that ran as a panel: the judge, the planners, the judge's ratings and its summary. */
+/** One panel run; `judgeAsked` is in summaries, while `judgeFirstPlan` is only in `getRunPlanPanel`. */
 export type PlanPanel = Schemas['PlanPanel'];
 
-/** Answer of `listStoryPlanPanels`: a story's panel runs, newest first, without the drafts' plans. */
+/** Answer of `listStoryPlanPanels`: newest first, without draft plans or the judge's initial plan. */
 export type PlanPanelList = Schemas['PlanPanelList'];
 
 /** Body of `answerQuestion`. */
@@ -924,7 +930,7 @@ export const CREW_SPRINT_STATES = listOf<CrewSprintState>()([
 ]);
 
 /** How a person changes who is on for a sprint (`CrewChangeRequest.mode`). */
-export type CrewChangeMode = Schemas['CrewChangeRequest']['mode'];
+export type CrewChangeMode = NonNullable<Schemas['CrewChangeRequest']['mode']>;
 export const CREW_CHANGE_MODES = listOf<CrewChangeMode>()([
   'swap',
   'skip',

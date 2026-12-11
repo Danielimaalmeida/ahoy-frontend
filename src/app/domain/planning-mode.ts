@@ -13,6 +13,9 @@ export type PlanningMode = (typeof PLANNING_MODES)[number];
 /** What a story without a planning mode is planned by: a server older than the plan panel sends none. */
 export const DEFAULT_PLANNING_MODE: PlanningMode = 'standard';
 
+export const BLIND_JUDGE_HELP =
+  'When checked, the judge writes its own plan first, then reviews the planners’ drafts and adjusts it in a second pass. Otherwise, the judge writes one plan after reading the drafts.';
+
 /** The mode in words. */
 export const PLANNING_MODE_LABELS: Readonly<Record<PlanningMode, string>> = {
   standard: 'Standard',

@@ -388,6 +388,7 @@ describe('ModelsTab on the mock backend', () => {
       );
       expect(text(section)).toContain('does not use the planning model above');
       expect(text(section)).toContain('costs more AIU');
+      expect(text(section)).toContain('Blind judge: Off');
     });
 
     it('still says the mode when the catalogue cannot be read, without the models of the panel', async () => {
@@ -435,10 +436,9 @@ describe('ModelsTab on the mock backend', () => {
       expect(commands(page)).toHaveLength(1);
       expect(sent?.path).toBe('/stories/PROJ-118/planning-mode');
       expect(sent?.body).toMatchObject({ planningMode: 'panel' });
-      expect(Object.keys(sent?.body as object).sort()).toEqual([
-        'expectedVersion',
-        'planningMode',
-      ]);
+      expect(Object.keys(sent?.body as object).sort()).toEqual(
+        ['expectedVersion', 'blindJudge', 'planningMode'].sort()
+      );
       expect(hasDialog()).toBe(false);
       expect(text(page.root.querySelector('.models__mode'))).toContain('Panel');
       expect(
@@ -447,6 +447,46 @@ describe('ModelsTab on the mock backend', () => {
           .map((t) => t.text)
       ).toContain(
         'Planning is now by a panel. Applies from the next planning run.'
+      );
+    });
+
+    it('saves blind judge changes without changing panel mode and shows both states', async () => {
+      const page = await open('/voyages/PROJ-118/models', asPanel);
+      buttonNamed(page.root, 'Change planning').click();
+      await flush(page);
+      let checkbox = dialog().querySelector<HTMLInputElement>(
+        'input[formControlName="blindJudge"]'
+      )!;
+      expect(checkbox.checked).toBe(false);
+      expect(buttonNamed(dialog(), 'Save planning').disabled).toBe(true);
+      checkbox.click();
+      await flush(page);
+      expect(buttonNamed(dialog(), 'Save planning').disabled).toBe(false);
+      buttonNamed(dialog(), 'Save planning').click();
+      await flush(page);
+      expect(commands(page).at(-1)?.body).toMatchObject({
+        planningMode: 'panel',
+        blindJudge: true,
+      });
+      expect(text(page.root.querySelector('.models__planning'))).toContain(
+        'Blind judge: On'
+      );
+      buttonNamed(page.root, 'Change planning').click();
+      await flush(page);
+      checkbox = dialog().querySelector<HTMLInputElement>(
+        'input[formControlName="blindJudge"]'
+      )!;
+      expect(checkbox.checked).toBe(true);
+      checkbox.click();
+      await flush(page);
+      buttonNamed(dialog(), 'Save planning').click();
+      await flush(page);
+      expect(commands(page).at(-1)?.body).toMatchObject({
+        planningMode: 'panel',
+        blindJudge: false,
+      });
+      expect(text(page.root.querySelector('.models__planning'))).toContain(
+        'Blind judge: Off'
       );
     });
 

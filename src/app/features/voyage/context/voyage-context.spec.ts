@@ -225,13 +225,14 @@ describe('VoyageContext', () => {
     const before = context.version();
     expect(context.story()?.planningMode).toBe('standard');
 
-    const outcome = await context.setPlanningMode('panel', '');
+    const outcome = await context.setPlanningMode('panel', '', true);
 
     expect(outcome.kind).toBe('ok');
     expect(bodies).toEqual([
-      { expectedVersion: before, planningMode: 'panel' },
+      { expectedVersion: before, planningMode: 'panel', blindJudge: true },
     ]);
     expect(context.story()?.planningMode).toBe('panel');
+    expect(context.story()?.blindJudge).toBe(true);
     expect(context.version()).toBe((before ?? 0) + 1);
     expect(TestBed.inject(StoriesStore).find('PROJ-140')?.planningMode).toBe(
       'panel'

@@ -125,6 +125,7 @@ function planned(
     title: 'Show the due date',
     budgetNanoAiu: 40 * AIU,
     planningMode: mode,
+    blindJudge: mode === 'panel',
   });
   advanceUntil(mock, key, (s) => s['status'] === 'awaiting_input');
   if (until === 'asked') return;
@@ -167,6 +168,12 @@ function showPlan(card: HTMLElement): HTMLButtonElement {
 function panelPlanRequests(page: Page): MockRequest[] {
   return page.requests.filter((r) =>
     /^\/runs\/[^/]+\/plan-panel$/.test(r.path)
+  );
+}
+
+function judgePlanButton(page: Page): HTMLButtonElement | undefined {
+  return [...(section(page)?.querySelectorAll('button') ?? [])].find((button) =>
+    /judge’s initial plan$/.test(text(button))
   );
 }
 
@@ -229,6 +236,9 @@ describe('the Plan tab: Plan panel', () => {
     expect(
       cards(page).map((c) => text(c.querySelector('.draft__score b')))
     ).toEqual(['8/10', '7/10', '6/10']);
+    expect(text(panel.querySelector('.panel__change'))).toContain(
+      'did not change the judge’s own plan'
+    );
     expect(text(panel.querySelector('.panel__summary'))).toContain(
       'Simulated judge'
     );
@@ -294,9 +304,105 @@ describe('the Plan tab: Plan panel', () => {
     expect(text(showPlan(a!))).toBe('Show draft plan');
   });
 
+  it('lazily reads and toggles the judge’s initial plan, sharing the detail with drafts', async () => {
+    const mock = testServer();
+    planned(mock, 'PANEL-1', 'panel', 'review');
+    const page = await open('/voyages/PANEL-1/plan', mock);
+    expect(panelPlanRequests(page)).toHaveLength(0);
+    expect(text(judgePlanButton(page))).toBe('Check for judge’s initial plan');
+    judgePlanButton(page)!.click();
+    await flush(page);
+
+    expect(panelPlanRequests(page)).toHaveLength(1);
+    expect(text(judgePlanButton(page))).toBe('Hide judge’s initial plan');
+    expect(judgePlanButton(page)!.getAttribute('aria-expanded')).toBe('true');
+    const id = judgePlanButton(page)!.getAttribute('aria-controls');
+    expect(
+      section(page)!.querySelector(`#${id} .ah-markdown h1`)?.textContent
+    ).toBe('Own plan (simulated)');
+    judgePlanButton(page)!.click();
+    await flush(page);
+    expect(text(judgePlanButton(page))).toBe('Show judge’s initial plan');
+    expect(section(page)!.querySelector(`#${id}`)).toBeNull();
+    showPlan(cards(page)[0]!).click();
+    await flush(page);
+    expect(panelPlanRequests(page)).toHaveLength(1);
+  });
+
+  it('handles a missing initial plan without a toggle and reuses a draft detail read', async () => {
+    const mock = testServer();
+    planned(mock, 'PANEL-1', 'panel', 'review');
+    const voyage = mock.server.state.voyages.get('PANEL-1')!;
+    const latest = voyage.panels.at(-1)!;
+    voyage.panels[voyage.panels.length - 1] = {
+      ...latest,
+      judgeFirstPlan: null,
+      planChanged: null,
+    };
+    const page = await open('/voyages/PANEL-1/plan', mock);
+    showPlan(cards(page)[0]!).click();
+    await flush(page);
+    expect(panelPlanRequests(page)).toHaveLength(1);
+    expect(judgePlanButton(page)).toBeUndefined();
+    expect(text(section(page))).toContain(
+      'No judge’s initial plan is available.'
+    );
+    expect(section(page)!.querySelector('.panel__change')).toBeNull();
+    expect(text(section(page))).toContain('Judge’s summary');
+    expect(text(section(page))).not.toContain(
+      'How the drafts compared with the judge’s own plan'
+    );
+  });
+
+  it('retries a failed judge plan read and reports an absent plan', async () => {
+    const mock = testServer();
+    planned(mock, 'PANEL-1', 'panel', 'review');
+    const voyage = mock.server.state.voyages.get('PANEL-1')!;
+    const latest = voyage.panels.at(-1)!;
+    voyage.panels[voyage.panels.length - 1] = {
+      ...latest,
+      judgeFirstPlan: null,
+    };
+    const page = await open('/voyages/PANEL-1/plan', mock);
+    mock.server.switches.failNext = 503;
+    judgePlanButton(page)!.click();
+    await flush(page);
+    const initial = section(page)!.querySelector('.panel__initial-plan')!;
+    const retry = [...initial.querySelectorAll('button')].find(
+      (button) => text(button) === 'Try again'
+    )!;
+    expect(retry).toBeDefined();
+    retry.click();
+    await flush(page);
+    expect(panelPlanRequests(page)).toHaveLength(2);
+    expect(text(initial)).toContain('No judge’s initial plan is available.');
+    expect(judgePlanButton(page)).toBeUndefined();
+  });
+
+  it.each([
+    ['plan', 'The judge asked questions before writing its own plan.'],
+    ['compare', 'The judge asked questions after reading the drafts.'],
+    [null, ''],
+  ] as const)(
+    'shows judge question status for %s',
+    async (judgeAsked, expected) => {
+      const mock = testServer();
+      planned(mock, 'PANEL-1', 'panel', 'review');
+      const voyage = mock.server.state.voyages.get('PANEL-1')!;
+      const latest = voyage.panels.at(-1)!;
+      voyage.panels[voyage.panels.length - 1] = { ...latest, judgeAsked };
+      const page = await open('/voyages/PANEL-1/plan', mock);
+      expect(text(section(page)!.querySelector('.panel__asked'))).toBe(
+        expected
+      );
+    }
+  );
+
   it('lists earlier panel runs in a selector and shows the planners’ questions of the one chosen', async () => {
     const mock = testServer();
     planned(mock, 'PANEL-1', 'panel', 'review');
+    const voyage = mock.server.state.voyages.get('PANEL-1')!;
+    voyage.panels[0] = { ...voyage.panels[0]!, judge: null };
     const page = await open('/voyages/PANEL-1/plan', mock);
     const select = section(page)!.querySelector<HTMLSelectElement>(
       'select[aria-label="Panel run"]'
@@ -320,8 +426,33 @@ describe('the Plan tab: Plan panel', () => {
       'Which invoices does the due date apply to? Recommended: All open invoices.'
     );
     expect(text(section(page)!.querySelector('ah-panel-head'))).toContain(
-      '3 of 3 planners finished'
+      '3 of 3 planners finished; planners asked questions, so the judge did not run yet.'
     );
+    expect(text(section(page)!.querySelector('.panel__judge'))).toContain(
+      'The planners asked questions first; the cheapest available completed panel model compiled them, so the judge did not run yet.'
+    );
+  });
+
+  it('can show an initial plan when the judge paused after reading drafts without a judge summary', async () => {
+    const mock = testServer();
+    planned(mock, 'PANEL-1', 'panel', 'review');
+    const voyage = mock.server.state.voyages.get('PANEL-1')!;
+    const latest = voyage.panels.at(-1)!;
+    voyage.panels[voyage.panels.length - 1] = {
+      ...latest,
+      judge: null,
+      judgeAsked: 'compare',
+    };
+    const page = await open('/voyages/PANEL-1/plan', mock);
+    expect(text(section(page)!.querySelector('.panel__judge'))).toContain(
+      'Judge paused to ask questions.'
+    );
+    expect(text(section(page)!.querySelector('ah-panel-head'))).toContain(
+      'the judge paused to ask questions.'
+    );
+    judgePlanButton(page)!.click();
+    await flush(page);
+    expect(text(judgePlanButton(page))).toBe('Hide judge’s initial plan');
   });
 
   it('has no selector for a voyage with one panel run', async () => {
@@ -463,7 +594,7 @@ describe('the Plan tab: Plan panel', () => {
       const page = await open('/voyages/PROJ-123/plan', mock);
       const panel = section(page)!;
       expect(text(panel.querySelector('.panel__judge'))).toContain(
-        'No judge ran.'
+        'No judge ran. No planner finished, so there was nothing to judge.'
       );
       expect(text(panel.querySelector('ah-panel-head'))).toContain(
         '0 of 3 planners finished, so no judge ran.'
@@ -510,6 +641,8 @@ describe('the Plan tab: Plan panel', () => {
       voyage.panels[voyage.panels.length - 1] = {
         ...latest,
         summary: hostile,
+        planChanged: true,
+        changes: hostile,
         ratingsProblem: hostile,
         members: latest.members.map((m) => ({
           ...m,
@@ -529,6 +662,9 @@ describe('the Plan tab: Plan panel', () => {
       ).not.toContain('bold');
       expect(text(panel)).toContain('<img src=x onerror="alert(1)">');
       expect(text(panel.querySelector('.panel__summary'))).toBe(hostile);
+      expect(text(panel.querySelector('.panel__change'))).toBe(
+        `The drafts changed the judge’s own plan: ${hostile}`
+      );
     });
 
     it('shows a draft’s plan only through the markdown component, which drops raw HTML', async () => {
@@ -551,6 +687,26 @@ describe('the Plan tab: Plan panel', () => {
       expect(markdown.querySelector('img, script, [onerror]')).toBeNull();
       expect(markdown.querySelector('a[href^="javascript"]')).toBeNull();
       expect(markdown.querySelector('h1')?.textContent).toBe('Plan');
+    });
+
+    it('renders the judge’s initial plan as untrusted markdown', async () => {
+      const mock = testServer();
+      planned(mock, 'PANEL-1', 'panel', 'review');
+      const voyage = mock.server.state.voyages.get('PANEL-1')!;
+      const latest = voyage.panels.at(-1)!;
+      voyage.panels[voyage.panels.length - 1] = {
+        ...latest,
+        judgeFirstPlan: `# Judge plan\n\n${hostile}\n\n[a link](javascript:alert(1))`,
+      };
+      const page = await open('/voyages/PANEL-1/plan', mock);
+      judgePlanButton(page)!.click();
+      await flush(page);
+      const markdown = section(page)!.querySelector(
+        '.panel__initial-plan .ah-markdown'
+      )!;
+      expect(markdown.querySelector('img, script, [onerror]')).toBeNull();
+      expect(markdown.querySelector('a[href^="javascript"]')).toBeNull();
+      expect(markdown.querySelector('h1')?.textContent).toBe('Judge plan');
     });
   });
 });

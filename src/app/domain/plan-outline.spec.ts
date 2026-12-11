@@ -71,11 +71,14 @@ describe('plan outline', () => {
 
   it('keeps a fenced block of the summary as code, lines and indentation as written', () => {
     const plan = parsePlan(
-      '# K — t\n\n## In short\n\nBefore.\n\n```text\non(x)\n  if y\n```\n\nAfter.\n\n---\n'
+      '# K — t\n\n## In short\n\nBefore.\n\n```text\non(x)\n  if y\n```\n\n````typescript\nconst a = 1;\n````\n\n~~~~sql\nselect 1;\n~~~~\n\n```\nstep 1\n```\n\nAfter.\n\n---\n'
     );
     expect(plan.summary).toEqual([
       { kind: 'text', text: 'Before.' },
-      { kind: 'code', text: 'on(x)\n  if y' },
+      { kind: 'code', text: 'on(x)\n  if y', language: 'text' },
+      { kind: 'code', text: 'const a = 1;', language: 'typescript' },
+      { kind: 'code', text: 'select 1;', language: 'sql' },
+      { kind: 'code', text: 'step 1' },
       { kind: 'text', text: 'After.' },
     ]);
   });

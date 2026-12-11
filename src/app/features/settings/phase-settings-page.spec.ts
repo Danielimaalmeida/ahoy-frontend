@@ -513,8 +513,41 @@ describe('the Phases section of Team settings', () => {
       ...getPhaseSettings,
       planPanel: { ...getPhaseSettings.planPanel, ...planPanel },
     });
+    /** The panel config of `models` with the given shares (none: a server older than the editable shares). */
+    const configOf = (
+      models: readonly string[],
+      shares: readonly number[] | null = null
+    ) => ({
+      panelists: models.map((model, i) => ({
+        model,
+        reasoningEffort: null,
+        ...(shares === null ? {} : { sharePercent: shares[i] }),
+      })),
+      judge: { models: ['claude-sonnet-5.5'], reasoningEffort: null },
+    });
+    const shareInput = (planner: number) =>
+      control(`Share of the cap for planner ${planner}, in percent`);
+    const shares = () =>
+      [1, 2, 3, 4, 5]
+        .map((i) =>
+          root.querySelector<HTMLInputElement>(
+            `[aria-label="Share of the cap for planner ${i}, in percent"]`
+          )
+        )
+        .filter((s) => s !== null)
+        .map((s) => s.value);
+    const typeShare = async (planner: number, value: string) => {
+      type(shareInput(planner), value);
+      await settle();
+    };
+    const sendPanel = async () => {
+      buttonNamed(panel(), 'Save panel').click();
+      await settle();
+      const [patch] = patches();
+      return patch!;
+    };
 
-    it('shows the built-in panel with what each planner may spend, and saves the models and efforts the admin chose', async () => {
+    it('shows the built-in panel with what each planner may spend, and saves the models, efforts and shares the admin chose', async () => {
       await answer();
       expect(text(panel())).toContain('Built-in');
       expect(plannerModels()).toEqual([
@@ -522,7 +555,14 @@ describe('the Phases section of Team settings', () => {
         'gpt-6-luna',
         'gemini-3.8-flash',
       ]);
-      expect(text(panel())).toContain("Up to 16 AIU each, of the run's 80 AIU");
+      expect(shares()).toEqual(['20', '20', '20']);
+      expect(text(panel())).toContain("Up to 16 AIU of the run's 80 AIU");
+      expect(text(panel())).toContain(
+        'Planners together 60% of the cap · the judge keeps 40%'
+      );
+      expect(text(panel())).toContain(
+        "Each has its own share of the run's cap, together at most 80%: the judge keeps the rest. The planners have half the run's time."
+      );
       expect(text(root)).toContain(
         'it runs on the plan panel below, with twice the Planning cap and timeout.'
       );
@@ -554,9 +594,13 @@ describe('the Phases section of Team settings', () => {
         version: 3,
         planPanel: {
           panelists: [
-            { model: 'claude-haiku-5.5' },
-            { model: 'claude-sonnet-5.5', reasoningEffort: 'high' },
-            { model: 'gemini-3.8-flash' },
+            { model: 'claude-haiku-5.5', sharePercent: 20 },
+            {
+              model: 'claude-sonnet-5.5',
+              reasoningEffort: 'high',
+              sharePercent: 20,
+            },
+            { model: 'gemini-3.8-flash', sharePercent: 20 },
           ],
           judge: {
             models: ['claude-opus-5.5', 'claude-sonnet-5.5', 'gpt-6-luna'],
@@ -606,8 +650,12 @@ describe('the Phases section of Team settings', () => {
     it('moves a judge model up, and gives a saved panel back to the built-in one with null', async () => {
       const saved = {
         panelists: [
-          { model: 'gpt-6-luna', reasoningEffort: null },
-          { model: 'gemini-3.8-flash', reasoningEffort: null },
+          { model: 'gpt-6-luna', reasoningEffort: null, sharePercent: 35 },
+          {
+            model: 'gemini-3.8-flash',
+            reasoningEffort: null,
+            sharePercent: 45,
+          },
         ],
         judge: {
           models: ['claude-sonnet-5.5', 'claude-opus-5.5'],
@@ -616,6 +664,7 @@ describe('the Phases section of Team settings', () => {
       };
       await answer(withPanel({ source: 'settings', runsOn: saved, saved }));
       expect(text(panel())).toContain('Team setting');
+      expect(shares()).toEqual(['35', '45']);
       buttonNamed(panel(), 'Move judge model 2 up').click();
       await settle();
       expect(control<HTMLSelectElement>('Judge model 1').value).toBe(
@@ -634,6 +683,336 @@ describe('the Phases section of Team settings', () => {
       expect(control<HTMLSelectElement>('Judge model 1').value).toBe(
         'claude-opus-5.5'
       );
+      expect(shares()).toEqual(['20', '20', '20']);
+    });
+
+    it('enables Save when only a share changes, and sends the share of every planner', async () => {
+      await answer();
+      expect(buttonNamed(panel(), 'Save panel').disabled).toBe(true);
+      await typeShare(1, '25');
+      expect(text(panel())).toContain('Unsaved changes');
+      expect(text(panel())).toContain(
+        'Planners together 65% of the cap · the judge keeps 35%'
+      );
+      expect(text(panel())).toContain("Up to 20 AIU of the run's 80 AIU");
+      expect(buttonNamed(panel(), 'Save panel').disabled).toBe(false);
+
+      const patch = await sendPanel();
+      expect(patch.request.body).toEqual({
+        version: 3,
+        planPanel: {
+          panelists: [
+            { model: 'claude-haiku-5.5', sharePercent: 25 },
+            { model: 'gpt-6-luna', sharePercent: 20 },
+            { model: 'gemini-3.8-flash', sharePercent: 20 },
+          ],
+          judge: { models: ['claude-opus-5.5', 'claude-sonnet-5.5'] },
+        },
+      });
+      expect(
+        requestViolations('updatePhaseSettings', patch.request.body)
+      ).toEqual([]);
+      await respond(patch, {
+        ...updatePhaseSettings,
+        planPanel: {
+          ...updatePhaseSettings.planPanel,
+          source: 'settings',
+          runsOn: configOf(
+            ['claude-haiku-5.5', 'gpt-6-luna', 'gemini-3.8-flash'],
+            [25, 20, 20]
+          ),
+        },
+      });
+      expect(shares()).toEqual(['25', '20', '20']);
+      await answer(updatePhaseSettings);
+      expect(toasts()).toContain('Plan panel saved.');
+    });
+
+    it('omits all shares when an older server returns a mixed partial share set', async () => {
+      const names = ['claude-haiku-5.5', 'gpt-6-luna', 'gemini-3.8-flash'];
+      const partial = {
+        ...configOf(names),
+        panelists: [
+          { model: names[0]!, reasoningEffort: null, sharePercent: 30 },
+          { model: names[1]!, reasoningEffort: null },
+          { model: names[2]!, reasoningEffort: null, sharePercent: 20 },
+        ],
+      };
+      await answer(
+        withPanel({ source: 'settings', runsOn: partial, saved: partial })
+      );
+      choose(
+        control<HTMLSelectElement>('Planner 2 model'),
+        'claude-sonnet-5.5'
+      );
+      await settle();
+      expect(buttonNamed(panel(), 'Save panel').disabled).toBe(false);
+
+      const patch = await sendPanel();
+      expect(
+        (
+          patch.request.body as {
+            planPanel: { panelists: Record<string, unknown>[] };
+          }
+        ).planPanel.panelists
+      ).toEqual([
+        { model: names[0] },
+        { model: 'claude-sonnet-5.5' },
+        { model: names[2] },
+      ]);
+      expect(
+        requestViolations('updatePhaseSettings', patch.request.body)
+      ).toEqual([]);
+    });
+
+    it('does not enable Save for a share put back to what was saved', async () => {
+      await answer();
+      await typeShare(2, '30');
+      expect(buttonNamed(panel(), 'Save panel').disabled).toBe(false);
+      await typeShare(2, '20');
+      expect(buttonNamed(panel(), 'Save panel').disabled).toBe(true);
+      expect(text(panel())).not.toContain('Unsaved changes');
+    });
+
+    it('allows the planners 80% together, and says so when the total is over, blocking Save', async () => {
+      await answer();
+      await typeShare(1, '40');
+      expect(text(panel())).toContain(
+        'Planners together 80% of the cap · the judge keeps 20%'
+      );
+      expect(buttonNamed(panel(), 'Save panel').disabled).toBe(false);
+
+      await typeShare(1, '45');
+      expect(text(panel())).toContain(
+        'Together the planners may have 80% of the cap at most (now 85%), so the judge keeps 20%. Lower a share by 5%.'
+      );
+      expect(text(panel())).not.toContain('the judge keeps 15%');
+      expect(buttonNamed(panel(), 'Save panel').disabled).toBe(true);
+      expect(patches()).toEqual([]);
+
+      await typeShare(2, '15');
+      expect(text(panel())).not.toContain('Lower a share');
+      expect(buttonNamed(panel(), 'Save panel').disabled).toBe(false);
+    });
+
+    it.each(['', '0', '81', '2.5', '-3'])(
+      'flags a share of "%s" on its row, and blocks Save',
+      async (typed) => {
+        await answer();
+        await typeShare(3, typed);
+        expect(text(shareInput(3).closest('td'))).toContain(
+          'A whole number from 1 to 80.'
+        );
+        expect(buttonNamed(panel(), 'Save panel').disabled).toBe(true);
+        await typeShare(3, '20');
+        expect(text(panel())).not.toContain('A whole number from 1 to 80.');
+        expect(buttonNamed(panel(), 'Save panel').disabled).toBe(true);
+      }
+    );
+
+    it('takes the most the planners may have together from the server', async () => {
+      const names = ['claude-haiku-5.5', 'gpt-6-luna', 'gemini-3.8-flash'];
+      await answer(
+        withPanel({
+          maxPanelistsBudgetPercent: 50,
+          runsOn: configOf(names, [10, 15, 15]),
+        })
+      );
+      expect(shareInput(1).getAttribute('max')).toBe('50');
+      expect(shareInput(1).getAttribute('min')).toBe('1');
+      expect(text(panel())).toContain('together at most 50%');
+      await typeShare(1, '31');
+      expect(text(panel())).toContain(
+        'Together the planners may have 50% of the cap at most (now 61%), so the judge keeps 50%. Lower a share by 11%.'
+      );
+      await typeShare(1, '51');
+      expect(text(shareInput(1).closest('td'))).toContain(
+        'A whole number from 1 to 50.'
+      );
+    });
+
+    it('keeps the API per-planner limit at 80% when the server allows a higher total', async () => {
+      const names = ['claude-haiku-5.5', 'gpt-6-luna', 'gemini-3.8-flash'];
+      await answer(
+        withPanel({
+          maxPanelistsBudgetPercent: 100,
+          runsOn: configOf(names, [80, 1, 1]),
+        })
+      );
+      expect(shareInput(1).getAttribute('max')).toBe('80');
+      await typeShare(1, '81');
+      expect(text(shareInput(1).closest('td'))).toContain(
+        'A whole number from 1 to 80.'
+      );
+      expect(text(panel())).toContain(
+        'Planners together 2% of the cap · the judge keeps 98%'
+      );
+      expect(buttonNamed(panel(), 'Save panel').disabled).toBe(true);
+
+      await typeShare(1, '79');
+      expect(text(shareInput(1).closest('td'))).not.toContain('A whole number');
+      expect(buttonNamed(panel(), 'Save panel').disabled).toBe(false);
+      const patch = await sendPanel();
+      expect(
+        requestViolations('updatePhaseSettings', patch.request.body)
+      ).toEqual([]);
+      await respond(patch, updatePhaseSettings);
+      await answer(updatePhaseSettings);
+    });
+
+    it('excludes a share above the individual cap from the displayed and validated total', async () => {
+      const names = ['claude-haiku-5.5', 'gpt-6-luna', 'gemini-3.8-flash'];
+      await answer(
+        withPanel({
+          maxPanelistsBudgetPercent: 90,
+          runsOn: configOf(names, [70, 10, 10]),
+        })
+      );
+      expect(shareInput(1).getAttribute('max')).toBe('80');
+      await typeShare(1, '85');
+      expect(text(shareInput(1).closest('td'))).toContain(
+        'A whole number from 1 to 80.'
+      );
+      expect(text(panel())).toContain(
+        'Planners together 20% of the cap · the judge keeps 80%'
+      );
+      expect(buttonNamed(panel(), 'Save panel').disabled).toBe(true);
+    });
+
+    it('links each share input to its hint and announces row and aggregate validation', async () => {
+      await answer();
+      const input = shareInput(3);
+      type(input, '2.5');
+      await settle();
+      expect(input.getAttribute('aria-invalid')).toBe('true');
+      const describedBy = input.getAttribute('aria-describedby')!.split(' ');
+      expect(describedBy).toContain('plan-panel-share-error-2');
+      expect(describedBy).toContain('plan-panel-shares-status');
+      expect(
+        root.querySelector('[id="plan-panel-share-error-2"]')
+      ).not.toBeNull();
+      expect(
+        root.querySelector('[role="status"]#plan-panel-shares-status')
+      ).not.toBeNull();
+
+      type(input, '20');
+      type(shareInput(1), '45');
+      await settle();
+      expect(shareInput(3).getAttribute('aria-invalid')).toBe('true');
+      expect(
+        shareInput(3).getAttribute('aria-describedby')?.split(' ')
+      ).toContain('plan-panel-shares-status');
+      expect(text(root.querySelector('#plan-panel-shares-status'))).toContain(
+        'Together the planners may have 80% of the cap at most'
+      );
+
+      type(shareInput(1), '40');
+      await settle();
+      expect(shareInput(3).getAttribute('aria-invalid')).toBeNull();
+      expect(
+        shareInput(3).getAttribute('aria-describedby')?.split(' ')
+      ).toContain('plan-panel-share-hint-2');
+    });
+
+    it("gives an added planner an equal part of 60% for one more, or what is left under the most, and leaves the others' shares when one is removed", async () => {
+      await answer();
+      buttonNamed(panel(), 'Add planner').click();
+      await settle();
+      expect(shares()).toEqual(['20', '20', '20', '15']);
+      buttonNamed(panel(), 'Add planner').click();
+      await settle();
+      expect(shares()).toEqual(['20', '20', '20', '15', '5']);
+      expect(text(panel())).toContain(
+        'Planners together 80% of the cap · the judge keeps 20%'
+      );
+      expect(buttonNamed(panel(), 'Save panel').disabled).toBe(false);
+
+      await typeShare(2, '33');
+      buttonNamed(panel(), 'Remove planner 1').click();
+      await settle();
+      expect(shares()).toEqual(['33', '20', '15', '5']);
+      expect(text(panel())).toContain('Planners together 73% of the cap');
+    });
+
+    it('gives an added planner 1% when nothing is left, and shows the total over the limit until another share is lowered', async () => {
+      const full = configOf(['gpt-6-luna', 'gemini-3.8-flash'], [40, 40]);
+      await answer(
+        withPanel({ source: 'settings', runsOn: full, saved: full })
+      );
+      buttonNamed(panel(), 'Add planner').click();
+      await settle();
+      expect(shares()).toEqual(['40', '40', '1']);
+      expect(text(panel())).toContain(
+        'Together the planners may have 80% of the cap at most (now 81%), so the judge keeps 20%. Lower a share by 1%.'
+      );
+      expect(buttonNamed(panel(), 'Save panel').disabled).toBe(true);
+      await typeShare(1, '39');
+      expect(buttonNamed(panel(), 'Save panel').disabled).toBe(false);
+      const patch = await sendPanel();
+      expect(
+        (patch.request.body as { planPanel: { panelists: object[] } }).planPanel
+          .panelists
+      ).toEqual([
+        { model: 'gpt-6-luna', sharePercent: 39 },
+        { model: 'gemini-3.8-flash', sharePercent: 40 },
+        { model: 'claude-haiku-4.5', sharePercent: 1 },
+      ]);
+      expect(
+        requestViolations('updatePhaseSettings', patch.request.body)
+      ).toEqual([]);
+      await respond(patch, updatePhaseSettings);
+      await answer(updatePhaseSettings);
+    });
+
+    it('shows the equal split as text, sends no share and keeps Save to the models for a server older than the editable shares', async () => {
+      const names = ['claude-haiku-5.5', 'gpt-6-luna', 'gemini-3.8-flash'];
+      const old = configOf(names);
+      await answer({
+        ...getPhaseSettings,
+        planPanel: {
+          ...(withoutField(
+            getPhaseSettings.planPanel,
+            'maxPanelistsBudgetPercent'
+          ) as object),
+          runsOn: old,
+          builtIn: old,
+        },
+      });
+      expect(shares()).toEqual([]);
+      expect(panel().querySelectorAll('input')).toHaveLength(0);
+      expect(text(panel())).toContain("Up to 16 AIU each, of the run's 80 AIU");
+      expect(text(panel())).toContain(
+        "Together they may spend 60% of the run's cap and half its time."
+      );
+      expect(text(panel())).not.toContain('Planners together');
+
+      choose(
+        control<HTMLSelectElement>('Planner 2 model'),
+        'claude-sonnet-5.5'
+      );
+      await settle();
+      buttonNamed(panel(), 'Add planner').click();
+      await settle();
+      expect(shares()).toEqual([]);
+      expect(text(panel())).toContain("Up to 12 AIU each, of the run's 80 AIU");
+      const patch = await sendPanel();
+      expect(patch.request.body).toEqual({
+        version: 3,
+        planPanel: {
+          panelists: [
+            { model: 'claude-haiku-5.5' },
+            { model: 'claude-sonnet-5.5' },
+            { model: 'gemini-3.8-flash' },
+            { model: 'claude-haiku-4.5' },
+          ],
+          judge: { models: ['claude-sonnet-5.5'] },
+        },
+      });
+      expect(
+        requestViolations('updatePhaseSettings', patch.request.body)
+      ).toEqual([]);
+      await respond(patch, updatePhaseSettings);
+      await answer(updatePhaseSettings);
     });
 
     it('shows no Plan panel section for a server older than the plan panel settings', async () => {
@@ -643,14 +1022,31 @@ describe('the Phases section of Team settings', () => {
       expect(text(row('Planning'))).toContain('claude-sonnet-5');
     });
 
-    it('shows a panel the deployment sets as text, without controls', async () => {
+    it('shows a panel the deployment sets as text, without controls, with each planner share', async () => {
       await answer(withPanel({ source: 'deployment', editable: false }));
       expect(text(panel())).toContain('Set by the deployment');
       expect(text(panel())).toContain(
         'Set by the deployment (AHOY_PHASE_CONFIG, planning.planPanel).'
       );
-      expect(panel().querySelectorAll('select, button')).toHaveLength(0);
+      expect(panel().querySelectorAll('select, button, input')).toHaveLength(0);
       expect(text(panel())).toContain('gemini-3.8-flash');
+      const cells = [...panel().querySelectorAll('tbody tr')]
+        .slice(0, 3)
+        .map((tr) => text(tr.querySelectorAll('td')[2]));
+      expect(cells).toEqual([
+        "20%Up to 16 AIU of the run's 80 AIU",
+        "20%Up to 16 AIU of the run's 80 AIU",
+        "20%Up to 16 AIU of the run's 80 AIU",
+      ]);
+      expect(text(panel())).toContain(
+        'Planners together 60% of the cap · the judge keeps 40%'
+      );
+    });
+
+    it('shows the planners shares as text, without controls, to someone who is not an admin', async () => {
+      await answer({ ...getPhaseSettings, canEdit: false });
+      expect(panel().querySelectorAll('select, button, input')).toHaveLength(0);
+      expect(text(panel())).toContain("20%Up to 16 AIU of the run's 80 AIU");
     });
   });
 });

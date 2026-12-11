@@ -244,6 +244,37 @@ describe('isModelCatalog', () => {
     ).toBe(true);
   });
 
+  it('accepts a panel with a share on each planner, and the panel of a server older than the editable shares, with none', () => {
+    expect(listModels.planPanel.panelists.map((p) => p.sharePercent)).toEqual([
+      20, 20, 20,
+    ]);
+    expect(
+      isModelCatalog({
+        ...listModels,
+        planPanel: {
+          ...listModels.planPanel,
+          panelists: listModels.planPanel.panelists.map(
+            ({ model, reasoningEffort }) => ({ model, reasoningEffort })
+          ),
+        },
+      })
+    ).toBe(true);
+  });
+
+  it.each([0, 81, 12.5, '20', null])(
+    'refuses a planner share of %j',
+    (sharePercent) => {
+      expect(
+        isModelCatalog.explain(
+          withField(listModels, 'planPanel', {
+            ...listModels.planPanel,
+            panelists: [{ model: 'm', reasoningEffort: null, sharePercent }],
+          })
+        )
+      ).toContain('ModelCatalog.planPanel.panelists[0].sharePercent');
+    }
+  );
+
   it.each([
     ['null', null],
     [
@@ -374,6 +405,13 @@ describe('isStory', () => {
     expect(isStory(setStoryPlanningMode)).toBe(true);
     for (const mode of ['standard', 'panel'])
       expect(isStory(withField(getStory, 'planningMode', mode))).toBe(true);
+  });
+
+  it('accepts an absent or boolean blindJudge but rejects other values', () => {
+    expect(isStory(getStory)).toBe(true);
+    expect(isStory({ ...getStory, blindJudge: true })).toBe(true);
+    expect(isStory({ ...getStory, blindJudge: false })).toBe(true);
+    expect(isStory({ ...getStory, blindJudge: 'true' })).toBe(false);
   });
 
   it.each(['duo', 'Panel', '', null, 2])(
@@ -926,16 +964,46 @@ describe('isPlanPanel', () => {
   const [first, second, third] = getRunPlanPanel.members;
   const member = first!;
 
-  it.each(Object.keys(getRunPlanPanel).filter((field) => field !== 'members'))(
-    'requires %s and names it',
-    (field) => {
-      const broken = withoutField(getRunPlanPanel, field);
-      expect(isPlanPanel(broken)).toBe(false);
-      expect(isPlanPanel.explain(broken)).toContain(
-        `PlanPanel.${field} must be`
-      );
-    }
-  );
+  it.each(
+    Object.keys(getRunPlanPanel).filter(
+      (field) =>
+        ![
+          'members',
+          'judgeFirstPlan',
+          'judgeAsked',
+          'planChanged',
+          'changes',
+        ].includes(field)
+    )
+  )('requires %s and names it', (field) => {
+    const broken = withoutField(getRunPlanPanel, field);
+    expect(isPlanPanel(broken)).toBe(false);
+    expect(isPlanPanel.explain(broken)).toContain(`PlanPanel.${field} must be`);
+  });
+
+  it('takes the judge’s own plan only as text or null, and not at all in a list entry', () => {
+    expect(isPlanPanel(withoutField(getRunPlanPanel, 'judgeFirstPlan'))).toBe(
+      true
+    );
+    expect(isPlanPanel({ ...getRunPlanPanel, judgeFirstPlan: null })).toBe(
+      true
+    );
+    expect(isPlanPanel({ ...getRunPlanPanel, judgeFirstPlan: 7 })).toBe(false);
+  });
+
+  it('accepts the answer of an API older than the judge’s own plan', () => {
+    let older: unknown = getRunPlanPanel;
+    for (const field of ['judgeAsked', 'planChanged', 'changes'])
+      older = withoutField(older as typeof getRunPlanPanel, field);
+    expect(isPlanPanel(older)).toBe(true);
+  });
+
+  it('accepts where the judge asked, and refuses any other place', () => {
+    for (const judgeAsked of ['plan', 'compare', null])
+      expect(isPlanPanel({ ...getRunPlanPanel, judgeAsked })).toBe(true);
+    expect(isPlanPanel({ ...getRunPlanPanel, judgeAsked: 'late' })).toBe(false);
+    expect(isPlanPanel({ ...getRunPlanPanel, planChanged: 'yes' })).toBe(false);
+  });
 
   it('accepts a panel whose judge never ran, and one the judge could not rate', () => {
     expect(

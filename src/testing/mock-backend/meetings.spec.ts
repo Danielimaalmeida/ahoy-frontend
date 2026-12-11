@@ -329,6 +329,70 @@ describe('the mock meetings', () => {
     );
   });
 
+  it('places a priority topic at the top of the meeting when added or marked, and keeps its priority when carried over', () => {
+    const { server, running } = seeded();
+    const added = call(server, 'POST', `/meetings/${running.id}/topics`, {
+      title: 'Critical outage review',
+      raisedBy: 'us',
+      priority: true,
+    }).body as MeetingTopic;
+    expect([added.priority, added.position]).toEqual([true, 0]);
+    const afterAdd = call(server, 'GET', `/meetings/${running.id}`)
+      .body as Meeting;
+    expect(
+      afterAdd.topics.map((t) => [t.title, t.priority, t.position])
+    ).toEqual([
+      ['Critical outage review', true, 0],
+      ['Overdue invoice reminders', false, 1],
+      ['Tax ID validation for EU customers', false, 2],
+      ['Late fees for enterprise accounts', false, 3],
+    ]);
+
+    const last = afterAdd.topics.at(-1)!;
+    const promoted = call(server, 'PATCH', `/meeting-topics/${last.id}`, {
+      priority: true,
+    }).body as MeetingTopic;
+    expect([promoted.priority, promoted.position]).toEqual([true, 0]);
+    const afterPromote = call(server, 'GET', `/meetings/${running.id}`)
+      .body as Meeting;
+    expect(afterPromote.topics.map((t) => t.title)).toEqual([
+      'Late fees for enterprise accounts',
+      'Critical outage review',
+      'Overdue invoice reminders',
+      'Tax ID validation for EU customers',
+    ]);
+
+    // Reordering a priority topic downward, then sending priority: true again, returns it to position 0.
+    call(server, 'PUT', `/meetings/${running.id}/topic-order`, {
+      topicIds: [...afterPromote.topics].reverse().map((t) => t.id),
+    });
+    const rePromoted = call(server, 'PATCH', `/meeting-topics/${last.id}`, {
+      priority: true,
+    }).body as MeetingTopic;
+    expect([rePromoted.priority, rePromoted.position]).toEqual([true, 0]);
+    const afterRePromote = call(server, 'GET', `/meetings/${running.id}`)
+      .body as Meeting;
+    expect(afterRePromote.topics.map((t) => [t.title, t.position])).toEqual([
+      ['Late fees for enterprise accounts', 0],
+      ['Tax ID validation for EU customers', 1],
+      ['Overdue invoice reminders', 2],
+      ['Critical outage review', 3],
+    ]);
+
+    const demoted = call(server, 'PATCH', `/meeting-topics/${last.id}`, {
+      priority: false,
+    }).body as MeetingTopic;
+    expect(demoted.priority).toBe(false);
+
+    // Carrying topics over to the next meeting preserves their priority flag.
+    const ended = call(server, 'POST', `/meetings/${running.id}/end`, {
+      carryOver: [added.id, last.id],
+    }).body as EndMeetingResult;
+    const carried = ended.nextMeeting!.topics;
+    expect(carried.find((t) => t.title === added.title)?.priority).toBe(true);
+    expect(carried.find((t) => t.title === last.title)?.priority).toBe(false);
+  });
+
   it('seeds last week with an open action and a decision, listed across the series', () => {
     const { server, running } = seeded();
     const open = call(

@@ -49,6 +49,7 @@ export interface PanelMemberView {
 /** What the functions below read of a panel run. */
 export interface PanelView {
   readonly judge: { readonly model: string } | null;
+  readonly judgeAsked?: 'plan' | 'compare' | null;
   readonly ratingsProblem: string | null;
   readonly members: readonly PanelMemberView[];
 }
@@ -104,7 +105,12 @@ export function panelSummaryLine(
   const total = panel.members.length;
   const finished = total - unfinishedMembers(panel.members).length;
   const planners = `${finished} of ${total} ${total === 1 ? 'planner' : 'planners'} finished`;
-  if (panel.judge === null) return `${planners}, so no judge ran.`;
+  if (panel.judgeAsked != null)
+    return `${planners}; the judge paused to ask questions.`;
+  if (panel.judge === null)
+    return finished === 0
+      ? `${planners}, so no judge ran.`
+      : `${planners}; planners asked questions, so the judge did not run yet.`;
   const judged = `${planners}, judged by ${modelName(panel.judge.model)}.`;
   if (panel.ratingsProblem !== null)
     return `${judged} The ratings could not be used.`;
@@ -158,6 +164,8 @@ export function judgeModelsLine(names: readonly string[]): string {
 export const MIN_PLANNERS = 2;
 export const MAX_PLANNERS = 5;
 export const MAX_JUDGE_MODELS = 5;
+/** The API's upper bound for one planner's share, independent of the total-share limit. */
+export const MAX_PLANNER_SHARE_PERCENT = 80;
 
 /** Where a plan panel comes from: the built-in one, Team settings › Phases, or the deployment's `AHOY_PHASE_CONFIG`. */
 export type PlanPanelOrigin = 'built_in' | 'settings' | 'deployment';
@@ -172,10 +180,27 @@ export const PLAN_PANEL_ORIGIN_LABELS: Readonly<
 };
 
 /**
- * What one planner may spend, in nano-AIU: an equal part of the planners' share of a panel run's cap, rounded down as
- * the worker rounds it. `runCapNanoAiu` is the panel run's cap (the planning phase's times the run factor).
+ * The most of a panel run's cap the planners' shares may add up to, so that the judge keeps the rest: what a server
+ * older than `maxPanelistsBudgetPercent` is taken to allow.
+ */
+export const DEFAULT_MAX_PLANNERS_PERCENT = 80;
+
+/**
+ * What one planner may spend, in nano-AIU: its percent of the panel run's cap, rounded down as the worker rounds it.
+ * `runCapNanoAiu` is the panel run's cap (the planning phase's times the run factor).
  */
 export function plannerShareNanoAiu(
+  runCapNanoAiu: number,
+  sharePercent: number
+): number {
+  return Math.floor((runCapNanoAiu * sharePercent) / 100);
+}
+
+/**
+ * What each planner may spend when the API sends no share per planner: an equal part of the planners' share of the
+ * run's cap, rounded down as the worker rounds it.
+ */
+export function equalPlannerShareNanoAiu(
   runCapNanoAiu: number,
   plannersPercent: number,
   planners: number
@@ -183,6 +208,56 @@ export function plannerShareNanoAiu(
   // Integer steps: the planners' share first, then each one's part (the same result as the worker's single floor).
   const share = Math.floor((runCapNanoAiu * plannersPercent) / 100);
   return Math.floor(share / Math.max(1, planners));
+}
+
+/** Why `percent` is not a share the API takes (a whole number from 1 to `max`), or null when it is one. */
+export function plannerShareProblem(
+  percent: number | null,
+  max: number
+): string | null {
+  return percent !== null &&
+    Number.isSafeInteger(percent) &&
+    percent >= 1 &&
+    percent <= max
+    ? null
+    : `A whole number from 1 to ${max}.`;
+}
+
+/** The planners' shares added up; an empty or invalid one counts for nothing (it is flagged on its own row). */
+export function plannersTotalPercent(
+  shares: readonly (number | null)[],
+  max: number
+): number {
+  return shares.reduce<number>(
+    (sum, share) =>
+      plannerShareProblem(share, max) === null ? sum + (share ?? 0) : sum,
+    0
+  );
+}
+
+/** Why the planners' shares together would be refused (more than `max`, so the judge would keep too little), or null. */
+export function plannersTotalProblem(
+  total: number,
+  max: number
+): string | null {
+  return total <= max
+    ? null
+    : `Together the planners may have ${max}% of the cap at most (now ${total}%), so the judge keeps ${100 - max}%. Lower a share by ${total - max}%.`;
+}
+
+/**
+ * The share a planner added to the panel starts with: an equal part of the default total for one planner more, or
+ * what is left under `max` if that is less, and 1 at least (when nothing is left the total is then over the limit,
+ * which is flagged until a person lowers another share).
+ */
+export function newPlannerSharePercent(
+  shares: readonly (number | null)[],
+  defaultTotalPercent: number,
+  max: number
+): number {
+  const equal = Math.floor(defaultTotalPercent / (shares.length + 1));
+  const room = max - plannersTotalPercent(shares, max);
+  return Math.max(1, Math.min(equal, room));
 }
 
 /** The 0-based index of the first planner before `index` that runs on the same model, or null when none does. */

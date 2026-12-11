@@ -96,6 +96,16 @@ function topics(n: number): string {
       flex-direction: column;
       gap: 2px;
     }
+    .topic-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .priority-tag {
+      background: var(--status-halted-bg);
+      color: var(--status-halted-fg);
+    }
   `,
   template: `
     <ah-dialog
@@ -135,7 +145,12 @@ function topics(n: number): string {
                 (change)="toggle(topic.id)"
               />
               <span class="topic">
-                <span>{{ topic.title }}</span>
+                <span class="topic-head">
+                  <span>{{ topic.title }}</span>
+                  @if (topic.priority) {
+                    <span class="ah-tag priority-tag">↑ Priority</span>
+                  }
+                </span>
                 <span class="ah-hint"
                   >{{ label(topic) }} · {{ notes(topic.notes.length) }}</span
                 >
