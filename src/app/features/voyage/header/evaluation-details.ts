@@ -167,6 +167,7 @@ export function resultTagClass(result: EvaluationTone | null): string {
     <ah-browser-reports
       [consoleErrors]="e.result?.consoleErrors ?? []"
       [failedRequests]="e.result?.failedRequests ?? []"
+      [apiRequests]="e.result?.apiRequests ?? []"
       [subject]="'the evaluation in ' + e.slotKey"
     />
   `,

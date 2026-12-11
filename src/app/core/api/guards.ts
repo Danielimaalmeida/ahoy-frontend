@@ -153,6 +153,7 @@ import {
   SLOT_STANDING_KINDS,
   type SlotLease,
   type Acceptance,
+  type ApiRequest,
   type CriterionOutcome,
   type StoryEvaluation,
   type StoryEvaluations,
@@ -2387,6 +2388,16 @@ export const isDefectSettingsPage = guard<DefectSettingsPage>(
   })
 );
 
+/** One call of `http_request` a browser run's results list. */
+const apiRequest = shape<ApiRequest>({
+  account: nonEmptyText,
+  method: nonEmptyText,
+  url: text,
+  status: nullable(wholeNumber('an HTTP status', 0, 999)),
+  at: timestamp,
+  withToken: flag,
+});
+
 const reproductionResult = shape<Reproduction>({
   verdict: oneOf(REPRODUCTION_VERDICTS),
   why: text,
@@ -2400,7 +2411,8 @@ const reproductionResult = shape<Reproduction>({
       url: text,
       status: nullable(wholeNumber('an HTTP status', 0, 999)),
     })
-  ),
+  ), // Optional: a run that sent no API request, and an API from before `http_request`, leave it out.
+  apiRequests: optional(arrayOf(apiRequest)),
 });
 
 /**
@@ -2677,6 +2689,7 @@ const acceptanceResult = shape<Acceptance>({
       status: nullable(wholeNumber('an HTTP status', 0, 999)),
     })
   ),
+  apiRequests: optional(arrayOf(apiRequest)),
 });
 
 /** An acceptance evaluation: its results set exactly once the run ended ({@link resultOnlyOnceEnded}). */

@@ -1,3 +1,4 @@
+import { clockTime } from './slot-deploys';
 import { absoluteDay } from './time';
 
 /**
@@ -97,4 +98,23 @@ export function failedRequestLine(request: {
   readonly status: number | null;
 }): string {
   return `${request.method} ${request.url} · ${request.status ?? 'no answer'}`;
+}
+
+/** What a line says of one API call a browser run sent. */
+export interface ApiRequestFacts {
+  readonly account: string;
+  readonly method: string;
+  readonly url: string;
+  readonly status: number | null;
+  readonly at: string;
+  readonly withToken: boolean;
+}
+
+/**
+ * "10:02 · admin · POST https://api.test.example.com/items · 201", then "without a token" when the app had sent the
+ * account none yet: the status in words when no answer came.
+ */
+export function apiRequestLine(request: ApiRequestFacts): string {
+  const line = `${clockTime(request.at)} · ${request.account} · ${request.method} ${request.url} · ${request.status ?? 'no answer'}`;
+  return request.withToken ? line : `${line} · without a token`;
 }
