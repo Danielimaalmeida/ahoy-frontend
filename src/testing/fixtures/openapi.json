@@ -20311,6 +20311,14 @@
                 }
               }
             }
+          },
+          "apiRequests": {
+            "type": "array",
+            "maxItems": 50,
+            "description": "The calls of `http_request` the run sent (design §4 \"Accounts and API checks\"), in order; left out when it\nsent none. Each says the account whose browser's token it carried, never a header or a body.\n",
+            "items": {
+              "$ref": "#/components/schemas/ApiRequest"
+            }
           }
         }
       },
@@ -20394,6 +20402,36 @@
             "items": {
               "$ref": "#/components/schemas/ReproductionEvidence"
             }
+          }
+        }
+      },
+      "ApiRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["account", "method", "url", "status", "at", "withToken"],
+        "properties": {
+          "account": {
+            "type": "string",
+            "description": "main, or the named account whose browser's token it carried."
+          },
+          "method": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "Its origin and path, without the query."
+          },
+          "status": {
+            "type": ["integer", "null"],
+            "description": "The HTTP status, or null when no answer came."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "withToken": {
+            "type": "boolean",
+            "description": "Whether it carried the app's Authorization header; false before the app had sent one there."
           }
         }
       },
@@ -20483,6 +20521,14 @@
                   "type": ["integer", "null"]
                 }
               }
+            }
+          },
+          "apiRequests": {
+            "type": "array",
+            "maxItems": 50,
+            "description": "The calls of `http_request` the run sent (design §4 \"Accounts and API checks\"), in order; left out when it\nsent none. Each says the account whose browser's token it carried, never a header or a body.\n",
+            "items": {
+              "$ref": "#/components/schemas/ApiRequest"
             }
           }
         }

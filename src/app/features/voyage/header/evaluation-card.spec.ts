@@ -137,6 +137,13 @@ describe('EvaluationCard', () => {
     expect(text(root)).toContain(
       'POST https://slot-1.example.com/api/filters · 500'
     );
+    const calls = [
+      ...root.querySelectorAll('.reports__list:last-of-type li'),
+    ].map((li) => text(li).replace(/^\d\d:\d\d · /u, ''));
+    expect(calls).toEqual([
+      'admin · GET https://slot-1.example.com/api/filters · 200',
+      'no-roles · DELETE https://slot-1.example.com/api/filters/7 · no answer · without a token',
+    ]);
     expect(
       api.callsOf('getEvaluationEvidence').map((c) => c.args)
     ).toContainEqual(['PROJ-123', ENDED.evidence[0]!.id]);

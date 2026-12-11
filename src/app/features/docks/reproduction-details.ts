@@ -149,6 +149,7 @@ export function reproductionTagClass(tone: ReproductionTone): string {
     <ah-browser-reports
       [consoleErrors]="reproduction().result?.consoleErrors ?? []"
       [failedRequests]="reproduction().result?.failedRequests ?? []"
+      [apiRequests]="reproduction().result?.apiRequests ?? []"
       [subject]="'the reproduction of ' + defectKey()"
     />
   `,

@@ -81,6 +81,24 @@
             "url": "https://slot-1.example.com/api/filters",
             "status": 500
           }
+        ],
+        "apiRequests": [
+          {
+            "account": "admin",
+            "method": "GET",
+            "url": "https://slot-1.example.com/api/filters",
+            "status": 200,
+            "at": "2026-12-10T10:02:00.000Z",
+            "withToken": true
+          },
+          {
+            "account": "no-roles",
+            "method": "DELETE",
+            "url": "https://slot-1.example.com/api/filters/7",
+            "status": null,
+            "at": "2026-12-10T10:03:00.000Z",
+            "withToken": false
+          }
         ]
       },
       "evidence": [
