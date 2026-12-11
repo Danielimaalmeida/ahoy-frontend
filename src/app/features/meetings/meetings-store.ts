@@ -703,11 +703,15 @@ export class MeetingsStore {
     return ended;
   }
 
-  /** Adds a topic at the end of the open meeting; `stakeholder` (a name or an e-mail) only for a topic raised by them. */
+  /**
+   * Adds a topic at the end of the open meeting (or at the top when `priority` is true); `stakeholder` (a name or an
+   * e-mail) only for a topic raised by them.
+   */
   async addTopic(
     title: string,
     raisedBy: RaisedBy,
-    stakeholder: string | null
+    stakeholder: string | null,
+    priority = false
   ): Promise<boolean> {
     const id = this.meeting()?.id;
     if (id === undefined) return false;
@@ -718,10 +722,22 @@ export class MeetingsStore {
         ...(raisedBy === 'them' && stakeholder !== null && stakeholder !== ''
           ? { raisedByStakeholder: stakeholder }
           : {}),
+        ...(priority ? { priority: true } : {}),
       })
     );
     if (added === null) return false;
-    this.patchMeeting((m) => ({ ...m, topics: [...m.topics, added] }));
+    const current = this.meeting();
+    if (current?.id === added.meetingId) {
+      this.meeting.set({
+        ...current,
+        topics: priority
+          ? [added, ...current.topics].map((t, position) => ({
+              ...t,
+              position,
+            }))
+          : [...current.topics, added],
+      });
+    }
     await this.refreshList();
     return true;
   }
@@ -733,6 +749,29 @@ export class MeetingsStore {
     );
     if (updated === null) return false;
     this.replaceTopic(updated);
+    return true;
+  }
+
+  /** Marks a topic as high priority (moving it to the top of the meeting's topics) or clears its priority. */
+  async setTopicPriority(topicId: string, priority: boolean): Promise<boolean> {
+    const updated = await this.run(() =>
+      this.api.updateMeetingTopic(topicId, { priority })
+    );
+    if (updated === null) return false;
+    if (priority) {
+      const current = this.meeting();
+      if (current?.id === updated.meetingId) {
+        this.meeting.set({
+          ...current,
+          topics: [
+            updated,
+            ...current.topics.filter((t) => t.id !== topicId),
+          ].map((t, position) => ({ ...t, position })),
+        });
+      }
+    } else {
+      this.replaceTopic(updated);
+    }
     return true;
   }
 

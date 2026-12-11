@@ -4,14 +4,19 @@ import {
   bestMembers,
   catalogModelLabel,
   earlierPlannerOnSameModel,
+  equalPlannerShareNanoAiu,
   formatAverageScore,
   formatGateRatio,
   formatScore,
   formatScoreRange,
   judgeModelsLine,
+  newPlannerSharePercent,
   panelSummaryLine,
   panelistStatusModifier,
   plannerShareNanoAiu,
+  plannerShareProblem,
+  plannersTotalPercent,
+  plannersTotalProblem,
   PLAN_PANEL_ORIGIN_LABELS,
   rankMembers,
   scoreBarPercent,
@@ -161,6 +166,12 @@ describe('panelSummaryLine', () => {
     ).toBe('0 of 1 planner finished, so no judge ran.');
   });
 
+  it('explains why the judge has not run after planners finished to ask questions', () => {
+    expect(panelSummaryLine({ ...rated, judge: null })).toBe(
+      '3 of 3 planners finished; planners asked questions, so the judge did not run yet.'
+    );
+  });
+
   it('says that nothing was rated when the judge rated nothing and gave no reason', () => {
     expect(
       panelSummaryLine({ ...rated, members: [member('A', null)] })
@@ -219,11 +230,71 @@ describe('judgeModelsLine', () => {
 });
 
 describe('plannerShareNanoAiu', () => {
+  it("takes a planner's percent of the run cap, rounded down as the worker does", () => {
+    // An 80 AIU panel run.
+    expect(plannerShareNanoAiu(80_000_000_000, 20)).toBe(16_000_000_000);
+    expect(plannerShareNanoAiu(80_000_000_000, 35)).toBe(28_000_000_000);
+    expect(plannerShareNanoAiu(10, 15)).toBe(1);
+    expect(plannerShareNanoAiu(0, 20)).toBe(0);
+  });
+});
+
+describe('equalPlannerShareNanoAiu', () => {
   it("splits the planners' share of the run cap equally, rounded down as the worker does", () => {
     // An 80 AIU panel run: 60% for the planners.
-    expect(plannerShareNanoAiu(80_000_000_000, 60, 3)).toBe(16_000_000_000);
-    expect(plannerShareNanoAiu(80_000_000_000, 60, 4)).toBe(12_000_000_000);
-    expect(plannerShareNanoAiu(10, 60, 4)).toBe(1);
+    expect(equalPlannerShareNanoAiu(80_000_000_000, 60, 3)).toBe(
+      16_000_000_000
+    );
+    expect(equalPlannerShareNanoAiu(80_000_000_000, 60, 4)).toBe(
+      12_000_000_000
+    );
+    expect(equalPlannerShareNanoAiu(10, 60, 4)).toBe(1);
+  });
+});
+
+describe('plannerShareProblem', () => {
+  it('takes a whole number of percent from 1 to the most the planners may have', () => {
+    expect(plannerShareProblem(1, 80)).toBeNull();
+    expect(plannerShareProblem(80, 80)).toBeNull();
+    for (const bad of [null, 0, -5, 81, 2.5, Number.NaN])
+      expect(plannerShareProblem(bad, 80)).toBe('A whole number from 1 to 80.');
+    expect(plannerShareProblem(50, 40)).toBe('A whole number from 1 to 40.');
+  });
+});
+
+describe('plannersTotalPercent', () => {
+  it('adds up the shares, leaving out an empty or invalid one', () => {
+    expect(plannersTotalPercent([20, 20, 20], 80)).toBe(60);
+    expect(plannersTotalPercent([30, null, 2.5, 0, 100, 10], 80)).toBe(40);
+    expect(plannersTotalPercent([], 80)).toBe(0);
+  });
+});
+
+describe('plannersTotalProblem', () => {
+  it('refuses a total over the most the planners may have, and says how much to lower it', () => {
+    expect(plannersTotalProblem(80, 80)).toBeNull();
+    expect(plannersTotalProblem(60, 80)).toBeNull();
+    expect(plannersTotalProblem(90, 80)).toBe(
+      'Together the planners may have 80% of the cap at most (now 90%), so the judge keeps 20%. Lower a share by 10%.'
+    );
+  });
+});
+
+describe('newPlannerSharePercent', () => {
+  it('gives the new planner an equal part of the default total for one more planner', () => {
+    expect(newPlannerSharePercent([30, 30], 60, 80)).toBe(20);
+    expect(newPlannerSharePercent([20, 20, 20], 60, 80)).toBe(15);
+    expect(newPlannerSharePercent([15, 15, 15, 15], 60, 80)).toBe(12);
+  });
+
+  it('gives it what is left under the most when that is less, and 1 when nothing is', () => {
+    expect(newPlannerSharePercent([40, 30], 60, 80)).toBe(10);
+    expect(newPlannerSharePercent([40, 40], 60, 80)).toBe(1);
+    expect(newPlannerSharePercent([50, 50], 60, 80)).toBe(1);
+  });
+
+  it('counts an empty or invalid share for nothing', () => {
+    expect(newPlannerSharePercent([null, 70], 60, 80)).toBe(10);
   });
 });
 

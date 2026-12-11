@@ -16,6 +16,9 @@
       },
       "summary": "Took the work package split of A, the acceptance criteria wording of B, and left out C, which did not finish.",
       "ratingsProblem": null,
+      "judgeAsked": null,
+      "planChanged": true,
+      "changes": "Took draft A's work package split.",
       "members": [
         {
           "label": "A",
@@ -103,6 +106,9 @@
       },
       "summary": "Merged the two drafts into one plan.",
       "ratingsProblem": "The judge's ratings were not valid JSON, so no draft has a score.",
+      "judgeAsked": null,
+      "planChanged": null,
+      "changes": null,
       "members": [
         {
           "label": "A",

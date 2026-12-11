@@ -435,7 +435,7 @@ describe('Metrics: Plan panel ratings', () => {
       [
         'claude-haiku-4.5',
         'claude-opus-5.5',
-        '2',
+        '1',
         '1',
         '8.0',
         '8',
@@ -447,7 +447,7 @@ describe('Metrics: Plan panel ratings', () => {
       [
         'gemini-3.8-flash',
         'claude-opus-5.5',
-        '2',
+        '1',
         '1',
         '7.0',
         '7',
@@ -459,12 +459,48 @@ describe('Metrics: Plan panel ratings', () => {
       [
         'gpt-5.6-terra',
         'claude-opus-5.5',
-        '2',
+        '1',
         '1',
         '6.0',
         '6',
         '0',
         '1/1',
+        '0',
+        '0.30',
+      ],
+      [
+        'claude-haiku-4.5',
+        'No judge ran',
+        '1',
+        '0',
+        '—',
+        '—',
+        '0',
+        '—',
+        '0',
+        '0.25',
+      ],
+      [
+        'gemini-3.8-flash',
+        'No judge ran',
+        '1',
+        '0',
+        '—',
+        '—',
+        '0',
+        '—',
+        '0',
+        '0.35',
+      ],
+      [
+        'gpt-5.6-terra',
+        'No judge ran',
+        '1',
+        '0',
+        '—',
+        '—',
+        '0',
+        '—',
         '0',
         '0.30',
       ],
@@ -492,7 +528,7 @@ describe('Metrics: Plan panel ratings', () => {
       panel(page.root, 'Plan panel ratings').querySelector('.note')
     );
     expect(note).toContain('2 panels in the period.');
-    expect(note).toContain('Judges: claude-opus-5.5 ran 2 panels.');
+    expect(note).toContain('Judges: claude-opus-5.5 ran 1 panel.');
   });
 
   it('draws the average as text and as a bar a screen reader skips, so colour alone says nothing', async () => {

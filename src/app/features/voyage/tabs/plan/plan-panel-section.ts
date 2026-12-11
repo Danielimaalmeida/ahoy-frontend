@@ -30,6 +30,7 @@ type Detail =
       readonly status: 'ready';
       /** The draft's markdown by label; null for a planner that wrote none. */
       readonly plans: ReadonlyMap<string, string | null>;
+      readonly judgeFirstPlan: string | null;
     };
 
 /**
@@ -65,10 +66,13 @@ type Detail =
       max-width: 220px;
     }
     .panel__judge,
+    .panel__asked,
+    .panel__change,
     .panel__summary {
       margin: 0;
       overflow-wrap: anywhere;
     }
+    .panel__change,
     .panel__summary {
       white-space: pre-line;
     }
@@ -164,9 +168,10 @@ type Detail =
             @if (v.judge; as j) {
               <b>Judge</b>&ngsp;<span class="ah-mono">{{ j.model }}</span> ·
               {{ j.effort }} · {{ j.cost }}
+            } @else if (v.judgeAsked) {
+              <b>Judge paused to ask questions.</b>
             } @else {
-              <b>No judge ran.</b> No planner finished, so there was nothing to
-              judge.
+              <b>No judge ran.</b> {{ v.noJudgeReason }}
             }
             · run
             <a [routerLink]="['/voyages', key(), 'runs', v.runId]">{{
@@ -174,6 +179,10 @@ type Detail =
             }}</a>
             · {{ v.createdAt | ahRelative }}
           </p>
+
+          @if (v.judgeAsked; as asked) {
+            <p class="panel__asked">{{ asked }}</p>
+          }
 
           @if (v.ratingsProblem; as problem) {
             <ah-banner
@@ -321,9 +330,85 @@ type Detail =
             }
           </ul>
 
+          @if (v.mayHaveJudgePlan) {
+            <div class="panel__initial-plan">
+              @switch (detailOf(v.runId)?.status) {
+                @case ('loading') {
+                  <p aria-busy="true" role="status">Loading panel plans…</p>
+                }
+                @case ('error') {
+                  @if (detailError(v.runId); as e) {
+                    <ah-banner
+                      [variant]="e.variant"
+                      [heading]="e.heading"
+                      [tech]="e.tech ?? ''"
+                    >
+                      {{ e.text }}
+                      <button
+                        type="button"
+                        ahButton
+                        size="sm"
+                        (click)="retry(v.runId)"
+                      >
+                        Try again
+                      </button>
+                    </ah-banner>
+                  }
+                }
+                @case ('ready') {
+                  @if (judgePlanOf(v.runId); as plan) {
+                    <button
+                      type="button"
+                      ahButton
+                      size="sm"
+                      [attr.aria-expanded]="isJudgeOpen(v.runId)"
+                      [attr.aria-controls]="judgePlanId(v.runId)"
+                      (click)="toggleJudge(v.runId)"
+                    >
+                      {{
+                        isJudgeOpen(v.runId)
+                          ? 'Hide judge’s initial plan'
+                          : 'Show judge’s initial plan'
+                      }}
+                    </button>
+                    @if (isJudgeOpen(v.runId)) {
+                      <div class="draft__plan" [id]="judgePlanId(v.runId)">
+                        <ah-markdown [source]="plan" />
+                      </div>
+                    }
+                  } @else {
+                    <p class="ah-muted">
+                      No judge’s initial plan is available.
+                    </p>
+                  }
+                }
+                @default {
+                  <button
+                    type="button"
+                    ahButton
+                    size="sm"
+                    (click)="toggleJudge(v.runId)"
+                  >
+                    Check for judge’s initial plan
+                  </button>
+                }
+              }
+            </div>
+          }
+
+          @if (v.planChange; as change) {
+            <div>
+              <b>Did the drafts change the judge’s plan?</b>
+              <p class="panel__change">{{ change }}</p>
+            </div>
+          }
           @if (v.summary; as summary) {
             <div>
-              <b>How the judge built the final plan</b>
+              <b>{{
+                v.planChange
+                  ? 'How the drafts compared with the judge’s own plan'
+                  : 'Judge’s summary'
+              }}</b>
               <p class="panel__summary">{{ summary }}</p>
             </div>
           }
@@ -346,6 +431,7 @@ export class PlanPanelSection {
   } | null>(null);
   private readonly selected = signal<string | null>(null);
   private readonly open = signal<ReadonlySet<string>>(new Set());
+  private readonly openJudge = signal<ReadonlySet<string>>(new Set());
   private readonly details = signal<ReadonlyMap<string, Detail>>(new Map());
 
   protected readonly key = computed(() => this.context.key() ?? '');
@@ -427,6 +513,29 @@ export class PlanPanelSection {
     void this.loadDetail(runId);
   }
 
+  protected isJudgeOpen(runId: string): boolean {
+    return this.openJudge().has(runId);
+  }
+
+  protected judgePlanId(runId: string): string {
+    return `plan-judge-${runId.replace(/[^A-Za-z0-9_-]/g, '-')}`;
+  }
+
+  protected toggleJudge(runId: string): void {
+    const next = new Set(this.openJudge());
+    if (next.has(runId)) next.delete(runId);
+    else {
+      next.add(runId);
+      if (this.details().get(runId) === undefined) void this.loadDetail(runId);
+    }
+    this.openJudge.set(next);
+  }
+
+  protected judgePlanOf(runId: string): string | null {
+    const detail = this.details().get(runId);
+    return detail?.status === 'ready' ? detail.judgeFirstPlan : null;
+  }
+
   protected detailOf(runId: string): Detail | undefined {
     return this.details().get(runId);
   }
@@ -451,15 +560,17 @@ export class PlanPanelSection {
     if (this.read()?.key !== key) {
       this.selected.set(null);
       this.open.set(new Set());
+      this.openJudge.set(new Set());
       this.details.set(new Map());
     }
     this.read.set({ key, panels: result.value });
   }
 
   private async loadDetail(runId: string): Promise<void> {
+    const key = this.context.key();
     this.setDetail(runId, { status: 'loading' });
     const result = await this.api.getRunPlanPanel(runId);
-    if (this.disposed) return;
+    if (this.disposed || this.context.key() !== key) return;
     this.setDetail(
       runId,
       result.ok
@@ -468,6 +579,7 @@ export class PlanPanelSection {
             plans: new Map(
               result.value.members.map((m) => [m.label, m.plan ?? null])
             ),
+            judgeFirstPlan: result.value.judgeFirstPlan ?? null,
           }
         : { status: 'error', error: result.error }
     );

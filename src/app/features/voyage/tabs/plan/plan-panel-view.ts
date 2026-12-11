@@ -53,7 +53,12 @@ export interface PanelView {
     readonly effort: string;
     readonly cost: string;
   } | null;
+  readonly noJudgeReason: string | null;
+  readonly judgeAsked: string | null;
+  readonly mayHaveJudgePlan: boolean;
   readonly summary: string | null;
+  /** What reading the drafts did to the judge's own plan; null when it was not rated. */
+  readonly planChange: string | null;
   readonly ratingsProblem: string | null;
   /** The drafts, best first. */
   readonly cards: readonly DraftCard[];
@@ -98,6 +103,17 @@ function card(
   };
 }
 
+/** Whether the drafts changed the judge's own plan, in words; null when the judge did not rate them. */
+function planChangeText(panel: PlanPanel): string | null {
+  // An API older than the judge's own plan sends no such field.
+  const changed = panel.planChanged ?? null;
+  if (changed === null) return null;
+  if (!changed) return 'The drafts did not change the judge’s own plan.';
+  return (panel.changes ?? null) === null
+    ? 'The drafts changed the judge’s own plan.'
+    : `The drafts changed the judge’s own plan: ${panel.changes}`;
+}
+
 /** A panel run as the section shows it: the drafts best first, the judge, and what did not go to plan. */
 export function panelView(panel: PlanPanel): PanelView {
   const best = new Set(bestMembers(panel.members).map((m) => m.label));
@@ -118,7 +134,21 @@ export function panelView(panel: PlanPanel): PanelView {
             effort: panel.judge.reasoningEffort ?? EFFORT_DEFAULT,
             cost: aiu(panel.judge.usage.nanoAiu),
           },
+    noJudgeReason:
+      panel.judge !== null || panel.judgeAsked != null
+        ? null
+        : cards.some((c) => c.finished)
+          ? 'The planners asked questions first; the cheapest available completed panel model compiled them, so the judge did not run yet.'
+          : 'No planner finished, so there was nothing to judge.',
+    judgeAsked:
+      panel.judgeAsked === 'plan'
+        ? 'The judge asked questions before writing its own plan.'
+        : panel.judgeAsked === 'compare'
+          ? 'The judge asked questions after reading the drafts.'
+          : null,
+    mayHaveJudgePlan: panel.judge !== null || panel.judgeAsked === 'compare',
     summary: panel.summary,
+    planChange: planChangeText(panel),
     ratingsProblem: panel.ratingsProblem,
     cards,
     unfinished: cards.filter((c) => unfinished.has(c.label)),

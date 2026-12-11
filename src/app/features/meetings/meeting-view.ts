@@ -572,6 +572,9 @@ const STATUS_WORDS = {
         <div class="topics-head">
           <h2>{{ m.status === 'planned' ? 'Topics to raise' : 'Topics' }}</h2>
           <span class="ah-tabs__count">{{ m.topics.length }}</span>
+          @if (priorityCount() > 0) {
+            <span class="ah-hint">· {{ priorityCount() }} priority</span>
+          }
         </div>
 
         @if (m.topics.length === 0) {
@@ -656,6 +659,13 @@ export class MeetingView {
   protected readonly day = meetingDay;
   protected readonly actionsOpen = actionsOpen;
   protected readonly questionCount = questionCount;
+  /** How many open topics in this meeting are marked as high priority. */
+  protected readonly priorityCount = computed(
+    () =>
+      this.meeting()?.topics.filter(
+        (t) => t.status === 'open' && t.priority === true
+      ).length ?? 0
+  );
   /**
    * Whether the meeting to show is still being read: there is none on screen and nothing else to say instead (no
    * meeting at all, or a list or meeting that could not be read).

@@ -34,7 +34,7 @@ export const THEME_STORAGE = new InjectionToken<Pick<
 
 /**
  * Reads and writes the theme: `data-theme` on `<html>`, light by default, remembered in `localStorage` when the
- * browser allows it. The app has no theme button yet (F16); only the `/_kit` gallery switches it.
+ * browser allows it. Toggled from the top bar and the `/_kit` gallery.
  */
 @Injectable({ providedIn: 'root' })
 export class ThemeService {

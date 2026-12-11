@@ -78,7 +78,11 @@ export interface PlanImplementer {
 /** One block of the "In short" prose: a paragraph, or a fenced block shown as it was written. */
 export type PlanBlock =
   | { readonly kind: 'text'; readonly text: string }
-  | { readonly kind: 'code'; readonly text: string };
+  | {
+      readonly kind: 'code';
+      readonly text: string;
+      readonly language?: string;
+    };
 
 /**
  * The plan the Cartographer writes (`implementation-plan.md`) read as the outline its brief defines: an approval part
@@ -112,7 +116,7 @@ const TRAILING_REFS = new RegExp(
   `\\s*\`?\\(\\s*(${ID}(?:\\s*,\\s*${ID})*)\\s*\\)\`?[.]?\\s*$`
 );
 const RULE = /^\s*-{3,}\s*$/;
-const FENCE = /^\s*(```|~~~)/;
+const FENCE = /^\s*(`{3,}|~{3,})[ \t]*([^\s`~]*)/;
 const SECTION_HEADING = /^##\s+(.+?)\s*#*\s*$/;
 const TITLE = /^#\s+(.+?)\s*#*\s*$/;
 const CHECK_LEAD = /^\*\*\s*before you approve,?\s*check:?\s*\*\*:?\s*$/i;
@@ -161,16 +165,28 @@ function joinLines(lines: readonly string[]): string {
     .join(' ');
 }
 
+/** Whether `fence` closes an open fence started with `opening`. */
+function closesFence(opening: string, fence: RegExpExecArray): boolean {
+  const run = fence[1] ?? '';
+  const lang = fence[2] ?? '';
+  return run[0] === opening[0] && run.length >= opening.length && lang === '';
+}
+
 /** The lines outside code fences that `isBreak` accepts, with their positions. */
 function splitOutsideFences(
   lines: readonly string[],
   isBreak: (line: string) => boolean
 ): { readonly at: number; readonly line: string }[] {
   const found: { at: number; line: string }[] = [];
-  let fenced = false;
+  let opening: string | null = null;
   lines.forEach((line, at) => {
-    if (FENCE.test(line)) fenced = !fenced;
-    else if (!fenced && isBreak(line)) found.push({ at, line });
+    const fence = FENCE.exec(line);
+    if (fence !== null) {
+      if (opening === null) opening = fence[1] ?? '';
+      else if (closesFence(opening, fence)) opening = null;
+    } else if (opening === null && isBreak(line)) {
+      found.push({ at, line });
+    }
   });
   return found;
 }
@@ -198,26 +214,41 @@ function parseChecks(lines: readonly string[]): {
   const head = lead < 0 ? lines : lines.slice(0, lead);
   const summary: PlanBlock[] = [];
   let paragraph: string[] = [];
-  let code: string[] | null = null;
+  let code: { lines: string[]; language: string; opening: string } | null =
+    null;
   const flush = (): void => {
     if (paragraph.length > 0)
       summary.push({ kind: 'text', text: joinLines(paragraph) });
     paragraph = [];
   };
+  const pushCode = (block: { lines: string[]; language: string }): void => {
+    summary.push({
+      kind: 'code',
+      text: block.lines.join('\n'),
+      ...(block.language !== '' ? { language: block.language } : {}),
+    });
+  };
   for (const line of head) {
-    if (FENCE.test(line)) {
-      if (code === null) {
-        flush();
-        code = [];
-      } else {
-        summary.push({ kind: 'code', text: code.join('\n') });
-        code = null;
-      }
-    } else if (code !== null) code.push(line);
+    const fence = FENCE.exec(line);
+    if (fence !== null && code === null) {
+      flush();
+      code = {
+        lines: [],
+        language: fence[2] ?? '',
+        opening: fence[1] ?? '',
+      };
+    } else if (
+      fence !== null &&
+      code !== null &&
+      closesFence(code.opening, fence)
+    ) {
+      pushCode(code);
+      code = null;
+    } else if (code !== null) code.lines.push(line);
     else if (line.trim() === '') flush();
     else paragraph.push(line);
   }
-  if (code !== null) summary.push({ kind: 'code', text: code.join('\n') });
+  if (code !== null) pushCode(code);
   flush();
   const checks =
     lead < 0

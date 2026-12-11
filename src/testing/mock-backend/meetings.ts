@@ -601,6 +601,8 @@ export class MeetingDesk {
         'raisedByStakeholder is only for a topic raised by them'
       );
     const at = this.now();
+    const existing = this.topicsOf(meetingId);
+    const priority = body.priority === true;
     const topic: TopicRecord = {
       id: this.id(),
       meetingId,
@@ -609,7 +611,8 @@ export class MeetingDesk {
       raisedByStakeholder: stakeholder,
       origin: meeting.status === 'planned' ? 'planned' : 'in_meeting',
       status: 'open',
-      position: this.topicsOf(meetingId).length,
+      priority,
+      position: priority ? 0 : existing.length,
       carriedFromTopicId: null,
       movedToTopicId: null,
       createdBy: actor,
@@ -619,6 +622,7 @@ export class MeetingDesk {
       updatedByName: this.nameOf(actor),
       updatedAt: at,
     };
+    if (priority) existing.forEach((t, i) => (t.position = i + 1));
     this.topics.set(topic.id, topic);
     return this.topicDto(topic);
   }
@@ -643,6 +647,16 @@ export class MeetingDesk {
         'raisedByStakeholder is only for a topic raised by them'
       );
     if (body.title !== undefined) topic.title = body.title.trim();
+    if (body.priority !== undefined) {
+      if (body.priority) {
+        const others = this.topicsOf(topic.meetingId).filter(
+          (t) => t.id !== topic.id
+        );
+        topic.position = 0;
+        others.forEach((t, i) => (t.position = i + 1));
+      }
+      topic.priority = body.priority;
+    }
     topic.raisedBy = raisedBy;
     topic.raisedByStakeholder = stakeholder;
     topic.updatedBy = actor;

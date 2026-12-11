@@ -654,10 +654,20 @@ export interface paths {
      * Choose how the story is planned: by one planner, or by a panel of planners and a judge.
      * @description `standard` plans the story with one planner, as before. `panel` has three cheaper planners (the models
      *     `GET /models` lists under `planPanel.panelists`) each plan it on their own and in parallel, then a judge (the
-     *     first of `planPanel.judge.models` the owner's Copilot account may use) reads their drafts, writes the final
-     *     plan from the best of each and rates every draft from 1 to 10 (`GET /stories/{key}/plan-panels`). A panel run
+     *     first of `planPanel.judge.models` the owner's Copilot account may use) reads and rates the drafts from 1 to 10
+     *     and writes the final plan (`GET /stories/{key}/plan-panels`). With `blindJudge: true`, it first writes its own plan
+     *     without seeing the drafts, then reads them and adjusts its plan. A panel run
      *     costs more than a planner's: its cap and its deadline are the planning phase's times two, and the story's own
      *     budget is still the hard stop. The model chosen for the `planning` slot is not used in panel mode.
+     *
+     *     The panel asks a person in at most two rounds, and only when it must. A planner that has questions asks them
+     *     instead of planning; the cheapest available completed panel model merges what
+     *     they asked (a question several of them asked comes once) and asks a person all of it, and the run ends
+     *     `awaiting_input`. When the person has answered, the next run has every planner plan again with all the questions
+     *     and all the answers, whichever of them asked, and no planner may ask again. The judge sees these answers and may
+     *     ask once after seeing the drafts, never during its blind first plan. The run ends `awaiting_input` with
+     *     drafts kept, and the judge continues with the answers and drafts. If cached drafts cannot be read, planners run
+     *     again. With no questions, the panel plans and the judge judges in one run.
      *
      *     Takes effect when the reconciler next queues a planning run (the first one, a re-plan after the plan is sent
      *     back, or the run after the planners' questions are answered): an active run keeps what it started with. Status
@@ -682,7 +692,7 @@ export interface paths {
     /**
      * The panel runs of a story's planning, newest first, with the judge's rating of every draft.
      * @description One entry per planning run that ran as a panel, whatever its gate said. Each lists the judge (the model that
-     *     wrote the final plan), the planners with their models, how their sessions ended, the harness's own plan gate
+     *     wrote the plan and rated the drafts), the planners with their models, how their sessions ended, the harness's own plan gate
      *     verdict on their drafts, the judge's score from 1 to 10 and its reasons, and what it took from each draft.
      *     The drafts' plans are not included: read one with `GET /runs/{runId}/plan-panel`. The judge saw the drafts
      *     under the labels `A`, `B`, `C`, in an order nobody can predict, and was not told which model wrote which.
@@ -4220,6 +4230,11 @@ export interface components {
       readonly currentRunId: components['schemas']['RunId'] | null;
       /** @description How the story is planned. Always sent by this server; a server older than the plan panel sends none, which is `standard`. */
       readonly planningMode?: components['schemas']['PlanningMode'];
+      /**
+       * @description Whether the panel judge writes an independent plan before seeing drafts.
+       * @default false
+       */
+      readonly blindJudge?: boolean;
       /** @description Set when the story is a follow-up voyage of a done story; null for any other. Absent from an older server. */
       readonly followUp?: components['schemas']['StoryFollowUp'] | null;
       /** @description What Jira calls the story's issue (Story, Bug, Defect…), as intake last read it; null until intake has read it (a story the defect watch knew before this field existed is `Defect`). Always sent by this server; a server older than it sends none. */
@@ -4245,6 +4260,11 @@ export interface components {
       readonly models?: components['schemas']['ModelPlanRequest'];
       /** @description How the story is planned: `standard` (the default) with one planner, or `panel` with a panel of planners and a judge (`setStoryPlanningMode` describes it). Can be changed later with `setStoryPlanningMode`. */
       readonly planningMode?: components['schemas']['PlanningMode'];
+      /**
+       * @description Have the panel judge plan independently before reading drafts.
+       * @default false
+       */
+      readonly blindJudge?: boolean;
     };
     readonly StopStoryRequest: {
       readonly expectedVersion: components['schemas']['Version'];
@@ -4365,7 +4385,7 @@ export interface components {
     readonly UnblockStoryRequest: {
       readonly reason: string;
       /** @default 1 */
-      readonly rounds: number;
+      readonly rounds?: number;
       readonly repos?: readonly components['schemas']['RepoAlias'][];
       readonly expectedVersion: components['schemas']['Version'];
     };
@@ -4676,13 +4696,18 @@ export interface components {
       readonly planPanel?: components['schemas']['PlanPanelConfig'];
     };
     /**
-     * @description `standard`: one planner writes the plan. `panel`: planners write drafts on their own, and a judge writes the final plan from them and rates them.
+     * @description `standard`: one planner writes the plan. `panel`: planners write drafts and a judge reads and rates them.
      * @enum {string}
      */
     readonly PlanningMode: 'standard' | 'panel';
     readonly SetStoryPlanningModeRequest: {
       readonly expectedVersion: components['schemas']['Version'];
       readonly planningMode: components['schemas']['PlanningMode'];
+      /**
+       * @description Have the panel judge plan independently before reading drafts.
+       * @default false
+       */
+      readonly blindJudge?: boolean;
       readonly reason?: string;
     };
     /**
@@ -4698,6 +4723,8 @@ export interface components {
         readonly model: components['schemas']['ModelId'];
         readonly reasoningEffort:
           components['schemas']['ReasoningEffort'] | null;
+        /** @description The percent of a panel run's cap this planner may spend: the one an admin set, or its part of the default share (the planners' `panelistsBudgetPercent` split equally) when none was set. A planner that spends it is left out, and the panel goes on without it. */
+        readonly sharePercent: number;
       }[];
       /** @description The judge runs on the first of `models` the owner's Copilot account may use, so it is the strongest model the account has; a run whose account may use none fails before it spends anything. */
       readonly judge: {
@@ -4731,7 +4758,7 @@ export interface components {
           'pass' | 'fail' | 'error' | 'branch' | 'halt' | 'reject';
         readonly message: string;
       } | null;
-      /** @description The questions the planner asked; the judge decided whether a person must answer them. */
+      /** @description The questions the planner asked; a model cheaper than the judge merged them with the other planners' and put them to a person, who answered them for every planner. */
       readonly questions: readonly {
         readonly text: string;
         readonly recommendation: string;
@@ -4757,10 +4784,18 @@ export interface components {
           components['schemas']['ReasoningEffort'] | null;
         readonly usage: components['schemas']['Usage'];
       } | null;
-      /** @description How the judge says it built the final plan. */
+      /** @description How the judge says the drafts compare with its own plan and what it did about it. */
       readonly summary: string | null;
       /** @description Why the judge's ratings could not be used, when they could not; then no draft has a score. */
       readonly ratingsProblem: string | null;
+      /** @description Where the judge put its own questions to a person, when the run ended there: `plan` before it wrote its own plan, `compare` after it read the drafts. Null otherwise. */
+      readonly judgeAsked: ('plan' | 'compare') | null;
+      /** @description Whether drafts changed the blind judge's own plan; null for a direct judge or unrated drafts. */
+      readonly planChanged: boolean | null;
+      /** @description What changed in the judge's plan and which draft changed it; null when nothing changed or nothing was rated. */
+      readonly changes: string | null;
+      /** @description The judge's own implementation plan, written before it saw a draft; only in `getRunPlanPanel`, null when it asked first or wrote none. */
+      readonly judgeFirstPlan?: string | null;
       readonly members: readonly components['schemas']['PlanPanelMember'][];
     };
     readonly PlanPanelList: {
@@ -5882,6 +5917,8 @@ export interface components {
       readonly raisedByStakeholder: string | null;
       readonly origin: components['schemas']['TopicOrigin'];
       readonly status: components['schemas']['TopicStatus'];
+      /** @description Whether the topic is marked as high priority (must discuss); false by default. Always sent by this server; a server older than it sends none. */
+      readonly priority?: boolean;
       readonly position: number;
       /** @description The topic this one was carried over from, in the previous meeting. */
       readonly carriedFrom: components['schemas']['MeetingTopicLink'] | null;
@@ -5980,6 +6017,8 @@ export interface components {
       readonly title: string;
       readonly raisedBy: components['schemas']['RaisedBy'];
       readonly raisedByStakeholder?: components['schemas']['Stakeholder'];
+      /** @description Whether the topic starts marked as high priority (false by default). */
+      readonly priority?: boolean;
     };
     readonly UpdateMeetingTopicRequest: {
       readonly title?: string;
@@ -5987,6 +6026,8 @@ export interface components {
       /** @description null removes the stakeholder. */
       readonly raisedByStakeholder?:
         components['schemas']['Stakeholder'] | null;
+      /** @description Whether the topic is marked as high priority. Setting this to `true` always moves the topic to `position: 0` (even if already `true`) and shifts the remaining topics down; setting it to `false` clears the flag without changing the topic's position. */
+      readonly priority?: boolean;
     };
     readonly MeetingTopicOrderRequest: {
       readonly topicIds: readonly string[];
@@ -6173,7 +6214,7 @@ export interface components {
        * @default swap
        * @enum {string}
        */
-      readonly mode: 'swap' | 'skip' | 'restart';
+      readonly mode?: 'swap' | 'skip' | 'restart';
       readonly reason?: string;
     };
     readonly Me: {
@@ -7845,7 +7886,7 @@ export interface components {
         readonly agent: string;
         readonly servers: readonly string[];
       }[];
-      /** @description The plan panel stories planned by panel run on (D22). Its run's cap and deadline are the planning phase's times `runFactor`; the planners share `panelistsBudgetPercent` of the cap equally, the judge keeps the rest. Always sent; absent only on a server older than the plan panel settings. */
+      /** @description The plan panel stories planned by panel run on (D22). Its run's cap and deadline are the planning phase's times `runFactor`; each planner has its `sharePercent` of the cap (together at most `maxPanelistsBudgetPercent`), the judge keeps the rest. Always sent; absent only on a server older than the plan panel settings. */
       readonly planPanel?: {
         readonly source: components['schemas']['PlanPanelSource'];
         /** @description False when `AHOY_PHASE_CONFIG` sets the panel. */
@@ -7855,7 +7896,10 @@ export interface components {
         /** @description The panel an admin saved; null: none. */
         readonly saved: components['schemas']['PlanPanelConfig'] | null;
         readonly runFactor: number;
+        /** @description The share of the cap the planners have together when no planner has a `sharePercent` of its own: split equally. */
         readonly panelistsBudgetPercent: number;
+        /** @description The most the planners' `sharePercent` may add up to, so the judge keeps the rest of the cap. Absent on a server older than the editable shares (80 then). */
+        readonly maxPanelistsBudgetPercent?: number;
       };
       readonly catalog: {
         /** @enum {string} */
@@ -7902,6 +7946,8 @@ export interface components {
           readonly model: components['schemas']['ModelId'];
           readonly reasoningEffort?:
             components['schemas']['ReasoningEffort'] | null;
+          /** @description The percent of the panel run's cap this planner may spend. Set it on every planner or on none (an equal split of `panelistsBudgetPercent`); together they may not pass `maxPanelistsBudgetPercent`, so the judge keeps some of the cap. */
+          readonly sharePercent?: number;
         }[];
         readonly judge: {
           readonly models: readonly components['schemas']['ModelId'][];

@@ -1,6 +1,6 @@
 # Vendored copy of the Ahoy API contract. Do not edit it here: change ahoy-hosted, then run `npm run api:sync`.
 # Source: github.com/Danielimaalmeida/ahoy-hosted (openapi/ahoy-v1.yaml)
-# Commit: 3bcb0dd2105ace778d1101a13d9f6370079a4e27
+# Commit: 30a7c39d2c37dc1817cfc59b0a5b63b08159cd66
 openapi: 3.1.0
 info:
   title: Ahoy control plane API
@@ -843,10 +843,20 @@ paths:
       description: |
         `standard` plans the story with one planner, as before. `panel` has three cheaper planners (the models
         `GET /models` lists under `planPanel.panelists`) each plan it on their own and in parallel, then a judge (the
-        first of `planPanel.judge.models` the owner's Copilot account may use) reads their drafts, writes the final
-        plan from the best of each and rates every draft from 1 to 10 (`GET /stories/{key}/plan-panels`). A panel run
+        first of `planPanel.judge.models` the owner's Copilot account may use) reads and rates the drafts from 1 to 10
+        and writes the final plan (`GET /stories/{key}/plan-panels`). With `blindJudge: true`, it first writes its own plan
+        without seeing the drafts, then reads them and adjusts its plan. A panel run
         costs more than a planner's: its cap and its deadline are the planning phase's times two, and the story's own
         budget is still the hard stop. The model chosen for the `planning` slot is not used in panel mode.
+
+        The panel asks a person in at most two rounds, and only when it must. A planner that has questions asks them
+        instead of planning; the cheapest available completed panel model merges what
+        they asked (a question several of them asked comes once) and asks a person all of it, and the run ends
+        `awaiting_input`. When the person has answered, the next run has every planner plan again with all the questions
+        and all the answers, whichever of them asked, and no planner may ask again. The judge sees these answers and may
+        ask once after seeing the drafts, never during its blind first plan. The run ends `awaiting_input` with
+        drafts kept, and the judge continues with the answers and drafts. If cached drafts cannot be read, planners run
+        again. With no questions, the panel plans and the judge judges in one run.
 
         Takes effect when the reconciler next queues a planning run (the first one, a re-plan after the plan is sent
         back, or the run after the planners' questions are answered): an active run keeps what it started with. Status
@@ -876,7 +886,7 @@ paths:
       summary: The panel runs of a story's planning, newest first, with the judge's rating of every draft.
       description: |
         One entry per planning run that ran as a panel, whatever its gate said. Each lists the judge (the model that
-        wrote the final plan), the planners with their models, how their sessions ended, the harness's own plan gate
+        wrote the plan and rated the drafts), the planners with their models, how their sessions ended, the harness's own plan gate
         verdict on their drafts, the judge's score from 1 to 10 and its reasons, and what it took from each draft.
         The drafts' plans are not included: read one with `GET /runs/{runId}/plan-panel`. The judge saw the drafts
         under the labels `A`, `B`, `C`, in an order nobody can predict, and was not told which model wrote which.
@@ -5429,6 +5439,10 @@ components:
           description: >-
             How the story is planned. Always sent by this server; a server older than the plan panel sends none, which
             is `standard`.
+        blindJudge:
+          type: boolean
+          default: false
+          description: Whether the panel judge writes an independent plan before seeing drafts.
         followUp:
           oneOf:
             [{ $ref: '#/components/schemas/StoryFollowUp' }, { type: 'null' }]
@@ -5484,6 +5498,10 @@ components:
           description: >-
             How the story is planned: `standard` (the default) with one planner, or `panel` with a panel of planners and
             a judge (`setStoryPlanningMode` describes it). Can be changed later with `setStoryPlanningMode`.
+        blindJudge:
+          type: boolean
+          default: false
+          description: Have the panel judge plan independently before reading drafts.
     StopStoryRequest:
       type: object
       required: [expectedVersion, reason]
@@ -6301,8 +6319,7 @@ components:
       type: string
       enum: [standard, panel]
       description: >-
-        `standard`: one planner writes the plan. `panel`: planners write drafts on their own, and a judge writes the
-        final plan from them and rates them.
+        `standard`: one planner writes the plan. `panel`: planners write drafts and a judge reads and rates them.
     SetStoryPlanningModeRequest:
       type: object
       required: [expectedVersion, planningMode]
@@ -6310,6 +6327,10 @@ components:
       properties:
         expectedVersion: { $ref: '#/components/schemas/Version' }
         planningMode: { $ref: '#/components/schemas/PlanningMode' }
+        blindJudge:
+          type: boolean
+          default: false
+          description: Have the panel judge plan independently before reading drafts.
         reason: { type: string, minLength: 1, maxLength: 2000 }
     PlanPanelSource:
       type: string
@@ -6332,7 +6353,7 @@ components:
           maxItems: 5
           items:
             type: object
-            required: [model, reasoningEffort]
+            required: [model, reasoningEffort, sharePercent]
             additionalProperties: false
             properties:
               model: { $ref: '#/components/schemas/ModelId' }
@@ -6340,6 +6361,14 @@ components:
                 oneOf:
                   - $ref: '#/components/schemas/ReasoningEffort'
                   - type: 'null'
+              sharePercent:
+                type: integer
+                minimum: 1
+                maximum: 80
+                description: >-
+                  The percent of a panel run's cap this planner may spend: the one an admin set, or its part of the
+                  default share (the planners' `panelistsBudgetPercent` split equally) when none was set. A planner
+                  that spends it is left out, and the panel goes on without it.
         judge:
           type: object
           required: [models, reasoningEffort]
@@ -6413,7 +6442,7 @@ components:
         questions:
           type: array
           maxItems: 20
-          description: The questions the planner asked; the judge decided whether a person must answer them.
+          description: The questions the planner asked; a model cheaper than the judge merged them with the other planners' and put them to a person, who answered them for every planner.
           items:
             type: object
             required: [text, recommendation]
@@ -6446,7 +6475,18 @@ components:
     PlanPanel:
       type: object
       required:
-        [runId, storyKey, createdAt, judge, summary, ratingsProblem, members]
+        [
+          runId,
+          storyKey,
+          createdAt,
+          judge,
+          summary,
+          ratingsProblem,
+          judgeAsked,
+          planChanged,
+          changes,
+          members,
+        ]
       additionalProperties: false
       properties:
         runId: { $ref: '#/components/schemas/RunId' }
@@ -6467,15 +6507,34 @@ components:
                 usage: { $ref: '#/components/schemas/Usage' }
             - type: 'null'
         summary:
-          {
-            type: [string, 'null'],
-            maxLength: 6000,
-            description: How the judge says it built the final plan.,
-          }
+          type: [string, 'null']
+          maxLength: 6000
+          description: How the judge says the drafts compare with its own plan and what it did about it.
         ratingsProblem:
           type: [string, 'null']
           maxLength: 2000
           description: Why the judge's ratings could not be used, when they could not; then no draft has a score.
+        judgeAsked:
+          oneOf:
+            - type: string
+              enum: [plan, compare]
+            - type: 'null'
+          description: >-
+            Where the judge put its own questions to a person, when the run ended there: `plan` before it wrote its own
+            plan, `compare` after it read the drafts. Null otherwise.
+        planChanged:
+          type: [boolean, 'null']
+          description: Whether drafts changed the blind judge's own plan; null for a direct judge or unrated drafts.
+        changes:
+          type: [string, 'null']
+          maxLength: 4000
+          description: What changed in the judge's plan and which draft changed it; null when nothing changed or nothing was rated.
+        judgeFirstPlan:
+          type: [string, 'null']
+          maxLength: 200000
+          description: >-
+            The judge's own implementation plan, written before it saw a draft; only in `getRunPlanPanel`, null when it
+            asked first or wrote none.
         members:
           type: array
           items: { $ref: '#/components/schemas/PlanPanelMember' }
@@ -8690,6 +8749,11 @@ components:
           description: 'The stakeholder who raised it (a name or an e-mail), when known.'
         origin: { $ref: '#/components/schemas/TopicOrigin' }
         status: { $ref: '#/components/schemas/TopicStatus' }
+        priority:
+          type: boolean
+          description: >-
+            Whether the topic is marked as high priority (must discuss); false by default. Always sent by this server; a
+            server older than it sends none.
         position: { type: integer, minimum: 0 }
         carriedFrom:
           description: The topic this one was carried over from, in the previous meeting.
@@ -8871,6 +8935,9 @@ components:
         title: { type: string, minLength: 1, maxLength: 300, pattern: "\\S" }
         raisedBy: { $ref: '#/components/schemas/RaisedBy' }
         raisedByStakeholder: { $ref: '#/components/schemas/Stakeholder' }
+        priority:
+          type: boolean
+          description: Whether the topic starts marked as high priority (false by default).
     UpdateMeetingTopicRequest:
       type: object
       additionalProperties: false
@@ -8883,6 +8950,12 @@ components:
           oneOf:
             - { $ref: '#/components/schemas/Stakeholder' }
             - { type: 'null' }
+        priority:
+          type: boolean
+          description: >-
+            Whether the topic is marked as high priority. Setting this to `true` always moves the topic to `position: 0`
+            (even if already `true`) and shifts the remaining topics down; setting it to `false` clears the flag without
+            changing the topic's position.
     MeetingTopicOrderRequest:
       type: object
       additionalProperties: false
@@ -12439,7 +12512,8 @@ components:
             ]
           description: >-
             The plan panel stories planned by panel run on (D22). Its run's cap and deadline are the planning phase's
-            times `runFactor`; the planners share `panelistsBudgetPercent` of the cap equally, the judge keeps the rest.
+            times `runFactor`; each planner has its `sharePercent` of the cap (together at most
+            `maxPanelistsBudgetPercent`), the judge keeps the rest.
             Always sent; absent only on a server older than the plan panel settings.
           properties:
             source: { $ref: '#/components/schemas/PlanPanelSource' }
@@ -12456,7 +12530,18 @@ components:
                 - $ref: '#/components/schemas/PlanPanelConfig'
                 - { type: 'null' }
             runFactor: { type: integer, minimum: 1 }
-            panelistsBudgetPercent: { type: integer, minimum: 1, maximum: 100 }
+            panelistsBudgetPercent:
+              type: integer
+              minimum: 1
+              maximum: 100
+              description: 'The share of the cap the planners have together when no planner has a `sharePercent` of its own: split equally.'
+            maxPanelistsBudgetPercent:
+              type: integer
+              minimum: 1
+              maximum: 100
+              description: >-
+                The most the planners' `sharePercent` may add up to, so the judge keeps the rest of the cap. Absent on
+                a server older than the editable shares (80 then).
         catalog:
           type: object
           additionalProperties: false
@@ -12558,6 +12643,14 @@ components:
                         oneOf:
                           - { $ref: '#/components/schemas/ReasoningEffort' }
                           - { type: 'null' }
+                      sharePercent:
+                        type: integer
+                        minimum: 1
+                        maximum: 80
+                        description: >-
+                          The percent of the panel run's cap this planner may spend. Set it on every planner or on
+                          none (an equal split of `panelistsBudgetPercent`); together they may not pass
+                          `maxPanelistsBudgetPercent`, so the judge keeps some of the cap.
                 judge:
                   type: object
                   additionalProperties: false

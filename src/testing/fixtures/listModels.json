@@ -47,9 +47,21 @@
   ],
   "planPanel": {
     "panelists": [
-      { "model": "claude-haiku-4.5", "reasoningEffort": null },
-      { "model": "gpt-5.6-terra", "reasoningEffort": "low" },
-      { "model": "gemini-3.8-flash", "reasoningEffort": null }
+      {
+        "model": "claude-haiku-4.5",
+        "reasoningEffort": null,
+        "sharePercent": 20
+      },
+      {
+        "model": "gpt-5.6-terra",
+        "reasoningEffort": "low",
+        "sharePercent": 20
+      },
+      {
+        "model": "gemini-3.8-flash",
+        "reasoningEffort": null,
+        "sharePercent": 20
+      }
     ],
     "judge": {
       "models": ["claude-opus-5.5", "claude-sonnet-5"],

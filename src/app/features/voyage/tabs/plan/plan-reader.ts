@@ -6,6 +6,7 @@ import type {
   PlanRepo,
 } from '@domain/plan-outline';
 import { Markdown } from '@ui/markdown/markdown';
+import { PlanCode } from './plan-code';
 import { PlanRef } from './plan-ref';
 import { PlanRefs } from './plan-refs';
 import { PlanText } from './plan-text';
@@ -31,7 +32,7 @@ export function planAnchor(id: string): string {
  */
 @Component({
   selector: 'ah-plan-reader',
-  imports: [Markdown, PlanRef, PlanText],
+  imports: [Markdown, PlanCode, PlanRef, PlanText],
   providers: [PlanRefs],
   styleUrl: './plan-reader.scss',
   template: `
@@ -52,7 +53,10 @@ export function planAnchor(id: string): string {
           @case ('short') {
             @for (block of outline().summary; track $index) {
               @if (block.kind === 'code') {
-                <pre class="reader__code ah-mono">{{ block.text }}</pre>
+                <ah-plan-code
+                  [source]="block.text"
+                  [language]="block.language ?? null"
+                />
               } @else {
                 <p class="reader__lede">
                   <ah-plan-text [text]="block.text" />

@@ -39,6 +39,12 @@ The same `MockAhoyServer` runs in three places, never as two mocks:
   scores (turned round for each re-plan) and a judge's summary. `GET /stories/{key}/plan-panels` lists them newest first
   without the plans, `GET /runs/{runId}/plan-panel` has the plans, and `GET /metrics/plan-panel` is worked out from the panels
   of the world. Every story answers `planningMode` (seeds: `standard`); one planned by one planner has no panels.
+- **The plan panel's settings** (`plan-panel.ts`, `server.ts`): `getPhaseSettings` answers `getPhaseSettings.json`, and
+  `updatePhaseSettings` changes only its plan panel (a change to the phases or the catalogue answers `500 internal_error`):
+  the version is checked (`409 stale_version`), and the planners' `sharePercent` follow the real API (on every planner or on
+  none, whole 1 to 80, 80 together at most; `400 validation_failed` otherwise). A panel saved without shares gets an equal
+  split of 60%; `null` gives the built-in one back (shares 20, 20, 20). `GET /models` lists the saved panel. The simulated
+  panel runs keep the fixture's models.
 - **Eight seeded voyages** (`seeds.ts`): PROJ-123, 131, 140, 118, 126, 109, 097 and 102, as the wireframes show them. Every
   time is relative to the start (in specs, `SEED_AT`, Tuesday 6 October 2026 10:10 UTC).
 

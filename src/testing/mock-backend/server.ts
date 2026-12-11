@@ -42,7 +42,9 @@ import type {
   MoveMeetingTopicRequest,
   ModelChoice,
   ModelSlot,
+  PhaseSettingsChange,
   PlanPanel,
+  PlanPanelConfig,
   MetricsTrends,
   PlanPanelMetrics,
   ProblemCode,
@@ -87,6 +89,8 @@ import {
 import { planFitOf } from './plan-fit';
 import {
   PANEL_METRICS_MAX_DAYS,
+  panelSharesProblem,
+  panelWithShares,
   planPanelMetrics,
   withoutPlans,
 } from './plan-panel';
@@ -121,6 +125,7 @@ import {
 } from './voyage';
 import { World } from './world';
 import listModels from '@testing/fixtures/listModels.json';
+import getPhaseSettings from '@testing/fixtures/getPhaseSettings.json';
 import getMetrics from '@testing/fixtures/getMetrics.json';
 import getMetricsTrends from '@testing/fixtures/getMetricsTrends.json';
 import getSetup from '@testing/fixtures/getSetup.json';
@@ -290,6 +295,16 @@ export class MockAhoyServer {
     name: null,
     side: 'us',
   };
+  /**
+   * Team settings › Phases, as far as the mock simulates them: the plan panel an admin saved (null: the built-in one)
+   * and the settings' version. Null until the first change; the page is then `getPhaseSettings.json`.
+   */
+  private phasePanel: {
+    readonly panel: PlanPanelConfig | null;
+    readonly version: number;
+    readonly actor: string;
+    readonly at: string;
+  } | null = null;
 
   constructor(options: MockServerOptions) {
     if (!isRecord(options.contract) || !isRecord(options.contract['paths']))
@@ -421,6 +436,7 @@ export class MockAhoyServer {
     this.followUpGrills = new FollowUpGrills(this.clock);
     this.conversations = this.newConversations();
     this.productVersion = null;
+    this.phasePanel = null;
     Object.assign(this.switches, {
       latencyMs: 0,
       failNext: null,
@@ -702,8 +718,24 @@ export class MockAhoyServer {
     switch (operationId) {
       case 'getHealth':
         return jsonResponse(200, { status: 'ok', database: 'ok' });
-      case 'listModels':
-        return jsonResponse(200, listModels);
+      case 'listModels': {
+        const saved = this.phasePanel;
+        if (saved === null) return jsonResponse(200, listModels);
+        const builtIn = saved.panel === null;
+        return jsonResponse(200, {
+          ...listModels,
+          planPanel: {
+            ...(saved.panel ?? getPhaseSettings.planPanel.builtIn),
+            source: builtIn ? 'built_in' : 'settings',
+          },
+        });
+      }
+      case 'getPhaseSettings':
+        return jsonResponse(200, this.phaseSettingsPage(), {
+          'Cache-Control': 'no-store',
+        });
+      case 'updatePhaseSettings':
+        return jsonResponse(200, this.updatePhaseSettings(call));
       case 'listJiraBacklog':
         return jsonResponse(200, jiraBacklog);
       case 'listStories':
@@ -1352,6 +1384,66 @@ export class MockAhoyServer {
     this.conversations.budgetCapNanoAiu = nanoAiu;
   }
 
+  /** Team settings › Phases, as `getPhaseSettings` answers it: the fixture's phases, with the plan panel as saved. */
+  private phaseSettingsPage() {
+    const saved = this.phasePanel;
+    if (saved === null) return getPhaseSettings;
+    return {
+      ...getPhaseSettings,
+      planPanel: {
+        ...getPhaseSettings.planPanel,
+        source: saved.panel === null ? 'built_in' : 'settings',
+        runsOn: saved.panel ?? getPhaseSettings.planPanel.builtIn,
+        saved: saved.panel,
+      },
+      version: saved.version,
+      updatedBy: saved.actor,
+      updatedByName: null,
+      updatedAt: saved.at,
+    };
+  }
+
+  /**
+   * `updatePhaseSettings` for the plan panel only: the version is checked, and the planners' shares follow the real
+   * API's rules (on every planner or on none, whole 1 to 80, together at most 80). A panel's shares are saved as
+   * sent, or as an equal split of 60% when none was sent. A change to the phases or the catalogue is not simulated.
+   */
+  private updatePhaseSettings(call: Call) {
+    const body = call.body as PhaseSettingsChange; // validated
+    if (body.phases !== undefined || body.models !== undefined)
+      throw new MockProblem(
+        'internal_error',
+        "The mock backend changes only the plan panel of the phases' settings"
+      );
+    const version = this.phasePanel?.version ?? getPhaseSettings.version;
+    if (body.version !== version)
+      throw new MockProblem(
+        'stale_version',
+        `The phases' settings are at version ${version}, not ${body.version ?? 0}`,
+        { currentVersion: version }
+      );
+    const change = body.planPanel;
+    if (change) {
+      const problem = panelSharesProblem(change.panelists);
+      if (problem !== null)
+        throw new MockProblem('validation_failed', problem, {
+          errors: [{ path: 'body/planPanel/panelists', message: problem }],
+        });
+    }
+    this.phasePanel = {
+      panel:
+        change === undefined
+          ? (this.phasePanel?.panel ?? null)
+          : change === null
+            ? null
+            : panelWithShares(change),
+      version: version + 1,
+      actor: call.actor,
+      at: new Date(this.clock.now()).toISOString(),
+    };
+    return this.phaseSettingsPage();
+  }
+
   /** Names the two sides of a meeting, as an admin would in Team settings › Meetings. */
   setMeetingLabels(usLabel: string, themLabel: string): void {
     this.meetingLabels = { usLabel, themLabel };
@@ -1486,6 +1578,7 @@ export class MockAhoyServer {
     voyage.chosen = chosen;
     if (body.planningMode !== undefined)
       voyage.story.planningMode = body.planningMode;
+    voyage.story.blindJudge = body.blindJudge ?? false;
     this.world.voyages.set(body.key, voyage);
     this.world.append(voyage, 'story.started', call.actor, {
       phase: 'intake',
@@ -1988,6 +2081,7 @@ export class MockAhoyServer {
       throw new MockProblem('invalid_state', `Story ${story.key} is terminal`);
     const from = story.planningMode ?? 'standard';
     story.planningMode = body.planningMode;
+    story.blindJudge = body.blindJudge ?? false;
     this.world.touch(voyage);
     this.world.append(voyage, 'story.planning_mode_changed', call.actor, {
       from,

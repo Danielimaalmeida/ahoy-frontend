@@ -26,12 +26,19 @@ import {
 } from '@core/api/types';
 import {
   catalogModelLabel,
+  DEFAULT_MAX_PLANNERS_PERCENT,
   earlierPlannerOnSameModel,
+  equalPlannerShareNanoAiu,
   MAX_JUDGE_MODELS,
   MAX_PLANNERS,
+  MAX_PLANNER_SHARE_PERCENT,
   MIN_PLANNERS,
+  newPlannerSharePercent,
   PLAN_PANEL_ORIGIN_LABELS,
   plannerShareNanoAiu,
+  plannerShareProblem,
+  plannersTotalPercent,
+  plannersTotalProblem,
 } from '@domain/plan-panel';
 import { aiuLabel } from '@domain/phase-settings';
 import { Banner } from '@ui/banner/banner';
@@ -43,10 +50,11 @@ import { CellSub, Nowrap, Table } from '@ui/table/table';
 /** The model's default effort: an empty control. */
 const MODEL_DEFAULT = '';
 
-/** One planner as typed: its model, and its effort ('' for the model's default). */
+/** One planner as typed: its model, its effort ('' for the model's default) and its share (null: none, or not typed). */
 interface PlannerText {
   readonly model: string;
   readonly effort: string;
+  readonly share: number | null;
 }
 
 /** The panel as typed. */
@@ -59,6 +67,7 @@ interface PanelText {
 type PlannerGroup = FormGroup<{
   model: FormControl<string>;
   effort: FormControl<string>;
+  share: FormControl<number | null>;
 }>;
 
 function control(value: string): FormControl<string> {
@@ -69,15 +78,17 @@ function plannerGroup(text: PlannerText): PlannerGroup {
   return new FormGroup({
     model: control(text.model),
     effort: control(text.effort),
+    share: new FormControl<number | null>(text.share),
   });
 }
 
-/** A panel as the form shows it. */
+/** A panel as the form shows it. A planner without a share (a server older than the editable shares) has null. */
 function panelTextOf(panel: PlanPanelConfig): PanelText {
   return {
     planners: panel.panelists.map((p) => ({
       model: p.model,
       effort: p.reasoningEffort ?? MODEL_DEFAULT,
+      share: typeof p.sharePercent === 'number' ? p.sharePercent : null,
     })),
     judges: [...panel.judge.models],
     judgeEffort: panel.judge.reasoningEffort ?? MODEL_DEFAULT,
@@ -96,7 +107,10 @@ function isEffort(word: string): word is ReasoningEffort {
  * Team settings › Phases › Plan panel (ahoy-hosted D22): the models a story planned by panel runs on. Two to five
  * planners, each a model and an effort, and the judge's models, best first (it runs on the first one the owner's account
  * may use), with one effort. Only models of the catalogue; a model two planners share is allowed but flagged, since its
- * ratings then count twice. The panel changes no cap, so saving asks nothing; the page sends the change.
+ * ratings then count twice. Each planner also has its own share of the run's cap (a whole percent, all planners or
+ * none), together at most what the API allows, so the judge keeps the rest; a server older than the shares sends none,
+ * and the equal split is then shown as text and no share is sent. The panel changes no cap, so saving asks nothing;
+ * the page sends the change.
  */
 @Component({
   selector: 'ah-plan-panel-settings',
@@ -149,6 +163,9 @@ function isEffort(word: string): word is ReasoningEffort {
     select.model {
       min-width: 170px;
       max-width: 240px;
+    }
+    input.share {
+      width: 72px;
     }
     .err {
       color: var(--danger-text);
@@ -215,12 +232,7 @@ function isEffort(word: string): word is ReasoningEffort {
 
       <div class="intro">
         <b>Planners</b>
-        <span class="ah-hint"
-          >Each plans the story on its own and in parallel, from
-          {{ minPlanners }} to {{ maxPlanners }}. Together they may spend
-          {{ panel().panelistsBudgetPercent }}% of the run's cap and half its
-          time.</span
-        >
+        <span class="ah-hint">{{ plannersIntro() }}</span>
       </div>
       <div class="scroll">
         <table ahTable aria-label="Planners">
@@ -301,7 +313,48 @@ function isEffort(word: string): word is ReasoningEffort {
                       }
                     </span>
                   </td>
-                  <td class="ah-hint" ahNowrap>{{ share() }}</td>
+                  @if (sharesOn()) {
+                    <td>
+                      <span class="cell">
+                        <span class="row">
+                          <input
+                            ahInput
+                            class="share"
+                            type="number"
+                            min="1"
+                            step="1"
+                            inputmode="numeric"
+                            formControlName="share"
+                            [attr.max]="individualShareMaxPercent()"
+                            [attr.aria-invalid]="
+                              errors().has('planner.' + i + '.share') ||
+                              errors().has('shares')
+                                ? 'true'
+                                : null
+                            "
+                            [attr.aria-describedby]="shareDescribedBy(i)"
+                            [attr.aria-label]="
+                              'Share of the cap for planner ' +
+                              (i + 1) +
+                              ', in percent'
+                            "
+                          />
+                          <span class="ah-hint">%</span>
+                        </span>
+                        @if (errors().get('planner.' + i + '.share'); as e) {
+                          <span class="err" [id]="shareErrorId(i)">{{
+                            e
+                          }}</span>
+                        } @else {
+                          <span class="ah-hint" [id]="shareHintId(i)">{{
+                            shareHint(group.controls.share.value)
+                          }}</span>
+                        }
+                      </span>
+                    </td>
+                  } @else {
+                    <td class="ah-hint" ahNowrap>{{ equalShare() }}</td>
+                  }
                   <td>
                     <button
                       ahButton="ghost"
@@ -331,27 +384,52 @@ function isEffort(word: string): word is ReasoningEffort {
                     </span>
                   </td>
                   <td>{{ p.reasoningEffort ?? 'model default' }}</td>
-                  <td class="ah-hint" ahNowrap>{{ share() }}</td>
+                  @if (sharesOn()) {
+                    <td>
+                      <span class="cell">
+                        <span>{{ p.sharePercent }}%</span>
+                        <span class="ah-hint">{{
+                          shareHint(p.sharePercent)
+                        }}</span>
+                      </span>
+                    </td>
+                  } @else {
+                    <td class="ah-hint" ahNowrap>{{ equalShare() }}</td>
+                  }
                 </tr>
               }
             }
           </tbody>
         </table>
       </div>
-      @if (editable()) {
+      @if (editable() || sharesOn()) {
         <div class="add">
-          <button
-            ahButton
-            size="sm"
-            type="button"
-            [disabled]="busy() || planners.length >= maxPlanners"
-            (click)="addPlanner()"
-          >
-            Add planner
-          </button>
-          <span class="ah-hint"
-            >{{ planners.length }} of {{ maxPlanners }}</span
-          >
+          @if (editable()) {
+            <button
+              ahButton
+              size="sm"
+              type="button"
+              [disabled]="busy() || planners.length >= maxPlanners"
+              (click)="addPlanner()"
+            >
+              Add planner
+            </button>
+            <span class="ah-hint"
+              >{{ planners.length }} of {{ maxPlanners }}</span
+            >
+          }
+          @if (sharesOn()) {
+            @if (editable()) {
+              <span class="grow"></span>
+            }
+            <span id="plan-panel-shares-status" role="status">
+              @if (errors().get('shares'); as e) {
+                <span class="err">{{ e }}</span>
+              } @else {
+                <span class="ah-hint">{{ sharesSummary() }}</span>
+              }
+            </span>
+          }
         </div>
       }
 
@@ -610,7 +688,7 @@ export class PlanPanelSettings {
     () => !sameText(this.typed(), panelTextOf(this.panel().runsOn))
   );
 
-  /** Why the panel as typed would be refused, by `planner.<i>.model`, `planner.<i>.effort`, `judge.<i>` or `judgeEffort`. */
+  /** Why the panel as typed would be refused, by `planner.<i>.model`, `.effort` or `.share`, `shares`, `judge.<i>` or `judgeEffort`. */
   protected readonly errors = computed((): ReadonlyMap<string, string> => {
     const out = new Map<string, string>();
     const typed = this.typed();
@@ -622,6 +700,22 @@ export class PlanPanelSettings {
         );
       const problem = this.effortProblem(p.model, p.effort);
       if (problem !== null) out.set(`planner.${i}.effort`, problem);
+    }
+    if (this.sharesOn()) {
+      const totalMax = this.maxPercent();
+      const shareMax = this.individualShareMaxPercent();
+      for (const [i, p] of typed.planners.entries()) {
+        const bad = plannerShareProblem(p.share, shareMax);
+        if (bad !== null) out.set(`planner.${i}.share`, bad);
+      }
+      const total = plannersTotalProblem(
+        plannersTotalPercent(
+          typed.planners.map((p) => p.share),
+          shareMax
+        ),
+        totalMax
+      );
+      if (total !== null) out.set('shares', total);
     }
     const seen = new Set<string>();
     for (const [i, m] of typed.judges.entries()) {
@@ -654,15 +748,56 @@ export class PlanPanelSettings {
       : 'The models a story planned by panel runs on.'
   );
 
-  /** What one planner may spend: "Up to 16 AIU each, of the run's 80 AIU". */
-  protected readonly share = computed(() => {
-    const cap = this.planningCapNanoAiu();
-    if (cap === null) return '—';
-    const run = cap * this.panel().runFactor;
+  /** Whether the panel has a share per planner: not on a server older than the editable shares. */
+  protected readonly sharesOn = computed(() =>
+    this.panel().runsOn.panelists.every(
+      (p) => typeof p.sharePercent === 'number'
+    )
+  );
+
+  /** The most the planners' shares may add up to, so that the judge keeps the rest. */
+  protected readonly maxPercent = computed(
+    () => this.panel().maxPanelistsBudgetPercent ?? DEFAULT_MAX_PLANNERS_PERCENT
+  );
+
+  /** One planner is capped at 80%, even when the server allows a higher combined share. */
+  protected readonly individualShareMaxPercent = computed(() =>
+    Math.min(this.maxPercent(), MAX_PLANNER_SHARE_PERCENT)
+  );
+
+  /** The planners' shares as the table shows them now: as typed while the panel is editable, else as saved. */
+  private readonly shownShares = computed((): readonly (number | null)[] =>
+    this.editable()
+      ? this.typed().planners.map((p) => p.share)
+      : panelTextOf(this.panel().runsOn).planners.map((p) => p.share)
+  );
+
+  /** "Planners together 60% of the cap · the judge keeps 40%". */
+  protected readonly sharesSummary = computed(() => {
+    const total = plannersTotalPercent(
+      this.shownShares(),
+      this.individualShareMaxPercent()
+    );
+    return `Planners together ${total}% of the cap · the judge keeps ${100 - total}%`;
+  });
+
+  /** The intro of the planners' table: how many, what each may spend and how long they have. */
+  protected readonly plannersIntro = computed(() => {
+    const panel = this.panel();
+    const own = `Each plans the story on its own and in parallel, from ${MIN_PLANNERS} to ${MAX_PLANNERS}.`;
+    return this.sharesOn()
+      ? `${own} Each has its own share of the run's cap, together at most ${this.maxPercent()}%: the judge keeps the rest. The planners have half the run's time.`
+      : `${own} Together they may spend ${panel.panelistsBudgetPercent}% of the run's cap and half its time.`;
+  });
+
+  /** What each planner may spend on a server that sends no shares: "Up to 16 AIU each, of the run's 80 AIU". */
+  protected readonly equalShare = computed(() => {
+    const run = this.runCap();
+    if (run === null) return '—';
     const count = this.editable()
       ? this.typed().planners.length
       : this.panel().runsOn.panelists.length;
-    const each = plannerShareNanoAiu(
+    const each = equalPlannerShareNanoAiu(
       run,
       this.panel().panelistsBudgetPercent,
       count
@@ -702,6 +837,35 @@ export class PlanPanelSettings {
     return catalogModelLabel(this.catalog(), id);
   }
 
+  /** A panel run's AIU cap now (the planning phase's times the run factor); null when the planning cap is not known. */
+  private runCap(): number | null {
+    const cap = this.planningCapNanoAiu();
+    return cap === null ? null : cap * this.panel().runFactor;
+  }
+
+  /** What a planner may spend at `percent` of the run's cap: "Up to 16 AIU of the run's 80 AIU". */
+  protected shareHint(percent: number | null): string {
+    const run = this.runCap();
+    if (run === null || percent === null || !Number.isSafeInteger(percent))
+      return '—';
+    return `Up to ${aiuLabel(plannerShareNanoAiu(run, percent))} of the run's ${aiuLabel(run)}`;
+  }
+
+  protected shareHintId(index: number): string {
+    return `plan-panel-share-hint-${index}`;
+  }
+
+  protected shareErrorId(index: number): string {
+    return `plan-panel-share-error-${index}`;
+  }
+
+  protected shareDescribedBy(index: number): string {
+    const rowDescription = this.errors().has(`planner.${index}.share`)
+      ? this.shareErrorId(index)
+      : this.shareHintId(index);
+    return `${rowDescription} plan-panel-shares-status`;
+  }
+
   /** The 1-based number of an earlier planner on the same model, or null. */
   protected repeatOf(index: number): number | null {
     const at = earlierPlannerOnSameModel(
@@ -739,10 +903,18 @@ export class PlanPanelSettings {
 
   protected addPlanner(): void {
     if (this.planners.length >= MAX_PLANNERS) return;
+    const typed = this.typed();
     this.planners.push(
       plannerGroup({
-        model: this.unusedModel(this.typed().planners.map((p) => p.model)),
+        model: this.unusedModel(typed.planners.map((p) => p.model)),
         effort: MODEL_DEFAULT,
+        share: this.sharesOn()
+          ? newPlannerSharePercent(
+              typed.planners.map((p) => p.share),
+              this.panel().panelistsBudgetPercent,
+              this.maxPercent()
+            )
+          : null,
       })
     );
     this.planners.markAsDirty();
@@ -786,10 +958,14 @@ export class PlanPanelSettings {
     const typed = this.typed();
     const effort = (word: string) =>
       isEffort(word) ? { reasoningEffort: word } : {};
+    const includeShares =
+      this.sharesOn() && typed.planners.every((p) => p.share !== null);
     this.save.emit({
       panelists: typed.planners.map((p) => ({
         model: p.model,
         ...effort(p.effort),
+        // The API accepts shares for every planner or none; older servers may return a partial set.
+        ...(includeShares && p.share !== null ? { sharePercent: p.share } : {}),
       })),
       judge: { models: [...typed.judges], ...effort(typed.judgeEffort) },
     });

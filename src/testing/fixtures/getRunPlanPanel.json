@@ -14,6 +14,10 @@
   },
   "summary": "Took the work package split of A, the acceptance criteria wording of B, and left out C, which did not finish.",
   "ratingsProblem": null,
+  "judgeAsked": null,
+  "planChanged": true,
+  "changes": "Took draft A's work package split.",
+  "judgeFirstPlan": "# Own plan\n\nOne work package per repository.\n",
   "members": [
     {
       "label": "A",
@@ -27,7 +31,10 @@
         "inputTokens": 96000,
         "outputTokens": 7200
       },
-      "gate": { "result": "pass", "message": "The plan passes all checks." },
+      "gate": {
+        "result": "pass",
+        "message": "The plan passes all checks."
+      },
       "questions": [],
       "score": 8,
       "rationale": "Clear work packages in dependency order, and every criterion has a test. It misses the empty-state case.",
