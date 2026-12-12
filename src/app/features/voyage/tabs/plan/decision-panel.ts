@@ -1,10 +1,12 @@
 import {
   Component,
+  type ElementRef,
   booleanAttribute,
   computed,
   inject,
   input,
   signal,
+  viewChild,
 } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -38,6 +40,9 @@ import { PlanText } from './plan-text';
  */
 @Component({
   selector: 'ah-decision-panel',
+  host: {
+    '(keydown.escape)': 'onDrawerEscape($event)',
+  },
   imports: [
     Banner,
     Button,
@@ -55,134 +60,299 @@ import { PlanText } from './plan-text';
   styleUrl: './decision-panel.scss',
   template: `
     @if (gate(); as gateKey) {
-      <ah-panel id="decide">
-        <ah-panel-head [heading]="heading()"
-          ><span class="ah-api" aria-label="Gate">{{
-            gateKey
-          }}</span></ah-panel-head
+      @if (wide()) {
+        <section
+          id="decide"
+          class="decision-bar"
+          [class.decision-bar--reject]="choice() === 'reject'"
+          aria-labelledby="decision-bar-heading"
         >
-        <ah-panel-body>
-          @if (decision.kind() === 'delivery') {
-            @if (pullRequests().length > 0) {
-              <p class="decision__prs">
-                <span class="ah-muted">Review before deciding:</span>&ngsp;
-                @for (pr of pullRequests(); track pr.url) {
-                  <span
-                    ><a
-                      [href]="pr.url"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      >{{ pr.label }}</a
-                    >
-                    @if (pr.state) {
-                      &ngsp;<span class="ah-muted">{{ pr.state }}</span>
+          <div class="decision-bar__main">
+            <div class="decision-bar__lead">
+              <div class="decision-bar__title-row">
+                <h2 id="decision-bar-heading" class="decision-bar__title">
+                  {{ heading() }}
+                </h2>
+                <span class="ah-api" aria-label="Gate">{{ gateKey }}</span>
+              </div>
+              @if (decision.kind() === 'delivery') {
+                @if (pullRequests().length > 0) {
+                  <p class="decision__prs">
+                    <span class="ah-muted">Review before deciding:</span>&ngsp;
+                    @for (pr of pullRequests(); track pr.url) {
+                      <span
+                        ><a
+                          [href]="pr.url"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          >{{ pr.label }}</a
+                        >
+                        @if (pr.state) {
+                          &ngsp;<span class="ah-muted">{{ pr.state }}</span>
+                        }
+                      </span>
                     }
-                  </span>
-                }
-              </p>
-            }
-          } @else if (!decision.isPlan()) {
-            <p class="ah-hint">
-              The summary of this gate arrives in a later phase. You can still
-              decide it here.
-            </p>
-          }
-          @if (panelError(); as e) {
-            <ah-banner
-              [variant]="e.variant"
-              [heading]="e.heading"
-              [tech]="e.tech ?? ''"
-              announce="alert"
-              >{{ e.text ?? '' }}</ah-banner
-            >
-          }
-          @if (decision.isPlan() && checks().length > 0) {
-            <fieldset class="decision__checks">
-              <legend class="decision__checks-head">
-                <b>Before you approve, check</b>
-                <span class="ah-muted" aria-live="polite"
-                  >{{ ticked().size }} of {{ checks().length }}</span
-                >
-              </legend>
-              @for (check of checks(); track $index) {
-                <label class="decision__check">
-                  <input
-                    type="checkbox"
-                    [checked]="ticked().has($index)"
-                    (change)="tick($index, $any($event.target).checked)"
-                  />
-                  <span><ah-plan-text [text]="check.text" /></span>
-                </label>
-              }
-              <p class="ah-hint">
-                The checks help you read; they never block the decision.
-              </p>
-            </fieldset>
-          }
-          <ah-choice-card-group
-            label="Your decision"
-            [options]="options()"
-            [formControl]="decision.choice"
-            [row]="wide()"
-          />
-          @if (needsReason()) {
-            <ah-field
-              [label]="'Reason for ' + decision.crew()"
-              required
-              [hint]="
-                'Required for send back and reject. Recorded as ' +
-                decision.actor() +
-                '.'
-              "
-              [errorMessages]="messages"
-              [errorText]="decision.reasonError()"
-            >
-              <textarea
-                ahInput
-                rows="4"
-                [formControl]="decision.reason"
-              ></textarea>
-            </ah-field>
-          }
-          @if (choice() === 'send_back') {
-            <div class="decision__quote">
-              <span class="ah-hint">The revision runs on</span>
-              <span>
-                @if (model(); as m) {
-                  <b class="ah-mono">{{ m }}</b
-                  >&ngsp;<span class="ah-hint"
-                    >for {{ slot() }} · {{ origin() }}</span
-                  >&ngsp;
+                  </p>
                 } @else {
-                  <span class="ah-hint"
-                    >the models of this voyage, still being read</span
-                  >&ngsp;
+                  <p class="decision-bar__hint ah-muted">
+                    {{ approveDescription() }}
+                  </p>
                 }
-                <a
-                  [routerLink]="['/voyages', key(), 'models']"
-                  [queryParams]="{ change: slot() }"
-                  >Change</a
-                >
-              </span>
-              <span class="ah-hint"
-                >Spends from the remaining {{ remaining() }} AIU, billed to
-                {{ owner() }}.</span
+              } @else if (!decision.isPlan()) {
+                <p class="decision-bar__hint ah-muted">
+                  The summary of this gate arrives in a later phase. You can
+                  still decide it here.
+                </p>
+              }
+            </div>
+            <div class="decision-bar__actions">
+              <button
+                type="button"
+                ahButton="primary"
+                class="decision-bar__approve"
+                [attr.aria-disabled]="decision.busy() ? 'true' : null"
+                (click)="approveDirectly()"
+              >
+                {{ approveLabel() }}
+              </button>
+              <button
+                #sendBackBtn
+                type="button"
+                [ahButton]="choice() === 'send_back' ? 'soft' : 'default'"
+                class="decision-bar__toggle"
+                [attr.aria-expanded]="choice() === 'send_back'"
+                (click)="toggleDrawer('send_back')"
+              >
+                Send back
+              </button>
+              <button
+                #rejectBtn
+                type="button"
+                [ahButton]="choice() === 'reject' ? 'danger-outline' : 'ghost'"
+                class="decision-bar__reject-btn"
+                [attr.aria-expanded]="choice() === 'reject'"
+                (click)="toggleDrawer('reject')"
+              >
+                Reject
+              </button>
+            </div>
+          </div>
+
+          @if (panelError(); as e) {
+            <div class="decision-bar__banner">
+              <ah-banner
+                [variant]="e.variant"
+                [heading]="e.heading"
+                [tech]="e.tech ?? ''"
+                announce="alert"
+                >{{ e.text ?? '' }}</ah-banner
               >
             </div>
           }
-          <button
-            type="button"
-            [ahButton]="choice() === 'reject' ? 'danger' : 'primary'"
-            class="decision__submit"
-            [class.decision__submit--end]="wide()"
-            [disabled]="choice() === null"
-            [attr.aria-disabled]="decision.busy() ? 'true' : null"
-            (click)="decide()"
+
+          @if (needsReason()) {
+            <div
+              #drawerEl
+              class="decision-bar__drawer"
+              [class.decision-bar__drawer--reject]="choice() === 'reject'"
+            >
+              <p
+                class="decision-bar__consequence"
+                [class.decision-bar__consequence--reject]="
+                  choice() === 'reject'
+                "
+              >
+                {{ activeDescription() }}
+              </p>
+              <ah-field
+                [label]="'Reason for ' + decision.crew()"
+                required
+                [hint]="
+                  'Required for send back and reject. Recorded as ' +
+                  decision.actor() +
+                  '.'
+                "
+                [errorMessages]="messages"
+                [errorText]="decision.reasonError()"
+              >
+                <textarea
+                  ahInput
+                  rows="3"
+                  [formControl]="decision.reason"
+                ></textarea>
+              </ah-field>
+              @if (choice() === 'send_back') {
+                <div class="decision__quote">
+                  <span class="ah-hint">The revision runs on</span>
+                  <span>
+                    @if (model(); as m) {
+                      <b class="ah-mono">{{ m }}</b
+                      >&ngsp;<span class="ah-hint"
+                        >for {{ slot() }} · {{ origin() }}</span
+                      >&ngsp;
+                    } @else {
+                      <span class="ah-hint"
+                        >the models of this voyage, still being read</span
+                      >&ngsp;
+                    }
+                    <a
+                      [routerLink]="['/voyages', key(), 'models']"
+                      [queryParams]="{ change: slot() }"
+                      >Change</a
+                    >
+                  </span>
+                  <span class="ah-hint"
+                    >Spends from the remaining {{ remaining() }} AIU, billed to
+                    {{ owner() }}.</span
+                  >
+                </div>
+              }
+              <div class="decision-bar__footer">
+                <button type="button" ahButton="ghost" (click)="closeDrawer()">
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  [ahButton]="choice() === 'reject' ? 'danger' : 'primary'"
+                  class="decision__submit"
+                  [attr.aria-disabled]="decision.busy() ? 'true' : null"
+                  (click)="decide()"
+                >
+                  {{ label() }}
+                </button>
+              </div>
+            </div>
+          }
+        </section>
+      } @else {
+        <ah-panel id="decide">
+          <ah-panel-head [heading]="heading()"
+            ><span class="ah-api" aria-label="Gate">{{
+              gateKey
+            }}</span></ah-panel-head
           >
-            {{ label() }}
-          </button>
-        </ah-panel-body>
-      </ah-panel>
+          <ah-panel-body>
+            @if (decision.kind() === 'delivery') {
+              @if (pullRequests().length > 0) {
+                <p class="decision__prs">
+                  <span class="ah-muted">Review before deciding:</span>&ngsp;
+                  @for (pr of pullRequests(); track pr.url) {
+                    <span
+                      ><a
+                        [href]="pr.url"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        >{{ pr.label }}</a
+                      >
+                      @if (pr.state) {
+                        &ngsp;<span class="ah-muted">{{ pr.state }}</span>
+                      }
+                    </span>
+                  }
+                </p>
+              }
+            } @else if (!decision.isPlan()) {
+              <p class="ah-hint">
+                The summary of this gate arrives in a later phase. You can still
+                decide it here.
+              </p>
+            }
+            @if (panelError(); as e) {
+              <ah-banner
+                [variant]="e.variant"
+                [heading]="e.heading"
+                [tech]="e.tech ?? ''"
+                announce="alert"
+                >{{ e.text ?? '' }}</ah-banner
+              >
+            }
+            @if (decision.isPlan() && checks().length > 0) {
+              <fieldset class="decision__checks">
+                <legend class="decision__checks-head">
+                  <b>Before you approve, check</b>
+                  <span class="ah-muted" aria-live="polite"
+                    >{{ ticked().size }} of {{ checks().length }}</span
+                  >
+                </legend>
+                @for (check of checks(); track $index) {
+                  <label class="decision__check">
+                    <input
+                      type="checkbox"
+                      [checked]="ticked().has($index)"
+                      (change)="tick($index, $any($event.target).checked)"
+                    />
+                    <span><ah-plan-text [text]="check.text" /></span>
+                  </label>
+                }
+                <p class="ah-hint">
+                  The checks help you read; they never block the decision.
+                </p>
+              </fieldset>
+            }
+            <ah-choice-card-group
+              label="Your decision"
+              [options]="options()"
+              [formControl]="decision.choice"
+              [row]="false"
+            />
+            @if (needsReason()) {
+              <ah-field
+                [label]="'Reason for ' + decision.crew()"
+                required
+                [hint]="
+                  'Required for send back and reject. Recorded as ' +
+                  decision.actor() +
+                  '.'
+                "
+                [errorMessages]="messages"
+                [errorText]="decision.reasonError()"
+              >
+                <textarea
+                  ahInput
+                  rows="4"
+                  [formControl]="decision.reason"
+                ></textarea>
+              </ah-field>
+            }
+            @if (choice() === 'send_back') {
+              <div class="decision__quote">
+                <span class="ah-hint">The revision runs on</span>
+                <span>
+                  @if (model(); as m) {
+                    <b class="ah-mono">{{ m }}</b
+                    >&ngsp;<span class="ah-hint"
+                      >for {{ slot() }} · {{ origin() }}</span
+                    >&ngsp;
+                  } @else {
+                    <span class="ah-hint"
+                      >the models of this voyage, still being read</span
+                    >&ngsp;
+                  }
+                  <a
+                    [routerLink]="['/voyages', key(), 'models']"
+                    [queryParams]="{ change: slot() }"
+                    >Change</a
+                  >
+                </span>
+                <span class="ah-hint"
+                  >Spends from the remaining {{ remaining() }} AIU, billed to
+                  {{ owner() }}.</span
+                >
+              </div>
+            }
+            <button
+              type="button"
+              [ahButton]="choice() === 'reject' ? 'danger' : 'primary'"
+              class="decision__submit"
+              [disabled]="choice() === null"
+              [attr.aria-disabled]="decision.busy() ? 'true' : null"
+              (click)="decide()"
+            >
+              {{ label() }}
+            </button>
+          </ah-panel-body>
+        </ah-panel>
+      }
     } @else {
       <ah-panel>
         <ah-panel-head heading="Your decision" />
@@ -212,6 +382,11 @@ export class DecisionPanel {
 
   private readonly context = inject(VoyageContext);
   private readonly dialogs = inject(PlanDialogs);
+  private readonly drawerEl = viewChild<ElementRef<HTMLElement>>('drawerEl');
+  private readonly sendBackBtn =
+    viewChild<ElementRef<HTMLButtonElement>>('sendBackBtn');
+  private readonly rejectBtn =
+    viewChild<ElementRef<HTMLButtonElement>>('rejectBtn');
 
   protected readonly decision = inject(PlanDecision);
   protected readonly ticked = signal<ReadonlySet<number>>(new Set());
@@ -242,6 +417,22 @@ export class DecisionPanel {
     return choice === null
       ? 'Choose a decision'
       : confirmLabel(choice, this.decision.crew(), this.decision.kind());
+  });
+
+  /** The 1-click primary approval label for the compact bar ("Accept delivery" / "Approve"). */
+  protected readonly approveLabel = computed(() =>
+    confirmLabel('approve', this.decision.crew(), this.decision.kind())
+  );
+
+  /** Consequence copy for approving, shown when no PR links are present on the compact bar. */
+  protected readonly approveDescription = computed(
+    () => this.options().find((o) => o.value === 'approve')?.description ?? ''
+  );
+
+  /** Consequence copy for the currently expanded drawer (`send_back` or `reject`). */
+  protected readonly activeDescription = computed(() => {
+    const c = this.choice();
+    return this.options().find((o) => o.value === c)?.description ?? '';
   });
 
   /** "Approve the plan?" at the plan gate, "Accept the delivery?" at the delivery's, "Your decision" elsewhere. */
@@ -308,6 +499,42 @@ export class DecisionPanel {
       else next.delete(index);
       return next;
     });
+  }
+
+  /** Toggles the inline Send back or Reject drawer on the compact delivery bar. */
+  protected toggleDrawer(mode: 'send_back' | 'reject'): void {
+    const next = this.decision.choice.value === mode ? null : mode;
+    this.decision.clearOutcome();
+    this.decision.choice.setValue(next);
+  }
+
+  /** Closes the inline drawer on the compact delivery bar. */
+  protected closeDrawer(): void {
+    this.decision.clearOutcome();
+    this.decision.choice.setValue(null);
+  }
+
+  /** Dismisses the inline drawer on Escape and restores focus to the opening toggle button. */
+  protected onDrawerEscape(event: Event): void {
+    const drawer = this.drawerEl()?.nativeElement;
+    if (
+      !drawer ||
+      !(event.target instanceof Node) ||
+      !drawer.contains(event.target)
+    ) {
+      return;
+    }
+    event.stopPropagation();
+    const was = this.choice();
+    this.closeDrawer();
+    const trigger = was === 'reject' ? this.rejectBtn() : this.sendBackBtn();
+    trigger?.nativeElement.focus();
+  }
+
+  /** One-click approval from the compact delivery bar. */
+  protected async approveDirectly(): Promise<void> {
+    if (this.decision.busy()) return;
+    await this.decision.submit('approve', 'panel');
   }
 
   /** Approve goes out from here; Send back and Reject open their dialog, once the reason is written. */

@@ -14,20 +14,20 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { AcceptanceEvaluations } from '../context/acceptance-evaluations';
 import { VoyageContext } from '../context/voyage-context';
 import { EvaluationCard } from './evaluation-card';
-import { resultTagClass } from './evaluation-details';
+import { resultBadgeClass } from './evaluation-details';
 
 const ENDED = getStoryEvaluations.evaluations[0] as StoryEvaluation;
 const INCONCLUSIVE = getStoryEvaluations.evaluations[1] as StoryEvaluation;
 const QUEUED = evaluateSlotLease as StoryEvaluation;
 
-describe('resultTagClass', () => {
-  it('accents a failure and outlines a result without a clear answer', () => {
-    expect(resultTagClass('failed')).toBe('ah-tag ah-tag--accent');
-    expect(resultTagClass('passed')).toBe('ah-tag');
-    expect(resultTagClass('not_testable')).toBe('ah-tag ah-tag--outline');
-    expect(resultTagClass(null)).toBe('ah-tag ah-tag--outline');
-    expect(resultTagClass('inconclusive')).toBe('ah-tag ah-tag--outline');
-    expect(resultTagClass('busy')).toBe('ah-tag ah-tag--outline');
+describe('resultBadgeClass', () => {
+  it('maps each evaluation tone to its semantic ah-badge class', () => {
+    expect(resultBadgeClass('passed')).toBe('ah-badge ah-badge--done');
+    expect(resultBadgeClass('failed')).toBe('ah-badge ah-badge--halted');
+    expect(resultBadgeClass('not_testable')).toBe('ah-badge ah-badge--input');
+    expect(resultBadgeClass('inconclusive')).toBe('ah-badge ah-badge--input');
+    expect(resultBadgeClass('busy')).toBe('ah-badge ah-badge--running');
+    expect(resultBadgeClass(null)).toBe('ah-badge ah-badge--queued');
   });
 });
 
@@ -94,11 +94,14 @@ describe('EvaluationCard', () => {
   const text = (element: Element | null | undefined): string =>
     (element?.textContent ?? '').replace(/\s+/g, ' ').trim();
 
-  /** The text of each child element, joined by a space. */
+  /** The non-empty text of each child element, joined by a space. */
   const parts = (element: Element | null): string =>
-    [...(element?.children ?? [])].map((child) => text(child)).join(' ');
+    [...(element?.children ?? [])]
+      .map((child) => text(child))
+      .filter((part) => part !== '')
+      .join(' ');
 
-  it('shows the newest evaluation: its verdict and why, the commits it tested and each criterion with its result', async () => {
+  it('shows the newest evaluation with collapsed criteria by default, expand/collapse all, and filter chips', async () => {
     evaluations = [
       {
         ...ENDED,
@@ -107,21 +110,41 @@ describe('EvaluationCard', () => {
     ];
     const root = await render();
     expect(text(root.querySelector('h2'))).toBe('Acceptance evaluation');
-    expect(text(root.querySelector('ah-panel-head .ah-tag'))).toBe('Failed');
+    expect(text(root.querySelector('.evaluations__head .ah-badge'))).toBe(
+      'Failed'
+    );
     expect(text(root.querySelector('.evaluation__why'))).toBe(
-      'In slot-1: AC-2 failed: the filter was saved without a name. · 1 passed, 1 failed, 1 not testable'
+      'In slot-1: AC-2 failed: the filter was saved without a name.'
     );
-    expect(text(root.querySelector('.evaluation__facts'))).toContain(
-      'example-api 3f2a9c1, example-web 9c1d0e7'
-    );
-    const criteria = [
-      ...root.querySelectorAll('.evaluation__criteria > li'),
-    ].map((li) => parts(li.querySelector('.evaluation__criterion')));
-    expect(criteria).toEqual([
-      'AC-1 Passed A signed-in person sees their saved filters on the orders page.',
-      'AC-2 Failed Saving a filter with an empty name shows a message under the name field.',
-      'AC-3 Not testable The filters can be exported as a CSV file.',
+    expect(text(root.querySelector('.eval-tally'))).toContain('1 passed');
+    expect(text(root.querySelector('.eval-tally'))).toContain('1 failed');
+    expect(text(root.querySelector('.eval-tally'))).toContain('1 not testable');
+    expect(
+      [...root.querySelectorAll('.eval-commit')].map((el) => text(el))
+    ).toEqual(['example-api 3f2a9c1', 'example-web 9c1d0e7']);
+
+    // All criteria start collapsed on compact rows.
+    const heads = [
+      ...root.querySelectorAll<HTMLButtonElement>('.ac-item__head'),
+    ];
+    expect(heads).toHaveLength(3);
+    expect(
+      heads.every((h) => h.getAttribute('aria-expanded') === 'false')
+    ).toBe(true);
+    expect(root.querySelector('.ac-item__body')).toBeNull();
+    expect(heads.map((h) => parts(h))).toEqual([
+      'AC-1 A signed-in person sees their saved filters on the orders page. Passed',
+      'AC-2 Saving a filter with an empty name shows a message under the name field. Failed',
+      'AC-3 The filters can be exported as a CSV file. Not testable',
     ]);
+
+    // Expanding all criteria reveals explanations and steps.
+    const expandAll = [
+      ...root.querySelectorAll<HTMLButtonElement>('.eval-section__head button'),
+    ].find((b) => text(b) === 'Expand all')!;
+    expandAll.click();
+    fixture.detectChanges();
+    expect(text(expandAll)).toBe('Collapse all');
     expect(text(root)).toContain(
       'No message was shown and a filter without a name appeared in the list.'
     );
@@ -129,9 +152,18 @@ describe('EvaluationCard', () => {
     expect(steps).toHaveLength(2);
     expect(text(steps[1]?.querySelector('summary'))).toBe('Steps (2) for AC-2');
     expect(text(steps[1])).toContain('Saw: A third filter with no name');
+
+    // Filter chip narrows visible criteria.
+    const failedChip = [
+      ...root.querySelectorAll<HTMLButtonElement>('.eval-chip'),
+    ].find((c) => text(c) === 'Failed (1)')!;
+    failedChip.click();
+    fixture.detectChanges();
+    expect(root.querySelectorAll('.ac-item')).toHaveLength(1);
+    expect(text(root.querySelector('.ac-item__id'))).toBe('AC-2');
   });
 
-  it("shows the browser's reports and reads the evidence under the story", async () => {
+  it('collapses evidence by default with a compact summary and reads evidence only once expanded', async () => {
     const root = await render();
     expect(text(root)).toContain('TypeError: name is undefined');
     expect(text(root)).toContain(
@@ -144,51 +176,80 @@ describe('EvaluationCard', () => {
       'admin · GET https://slot-1.example.com/api/filters · 200',
       'no-roles · DELETE https://slot-1.example.com/api/filters/7 · no answer · without a token',
     ]);
+    const evBtn = root.querySelector<HTMLButtonElement>(
+      '.evidence-disclosure__head'
+    )!;
+    expect(evBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(text(evBtn)).toContain('1 screenshot');
+    expect(api.callsOf('getEvaluationEvidence')).toHaveLength(0);
+
+    evBtn.click();
+    for (let i = 0; i < 4; i++) {
+      await settle();
+      await fixture.whenStable();
+    }
+    expect(evBtn.getAttribute('aria-expanded')).toBe('true');
     expect(
       api.callsOf('getEvaluationEvidence').map((c) => c.args)
     ).toContainEqual(['PROJ-123', ENDED.evidence[0]!.id]);
   });
 
+  it('collapses the whole card to a compact header bar with an inline tally', async () => {
+    evaluations = [ENDED];
+    const root = await render();
+    const toggle = root.querySelector<HTMLButtonElement>(
+      '.evaluations__toggle'
+    )!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(root.querySelector('ah-evaluation-details')).not.toBeNull();
+
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(root.querySelector('ah-evaluation-details')).toBeNull();
+    expect(text(root.querySelector('.evaluations__tally-pill'))).toBe(
+      '1 passed, 1 failed, 1 not testable'
+    );
+  });
+
   it('says an evaluation in progress is under way, with no results yet', async () => {
     evaluations = [QUEUED, ENDED];
     const root = await render();
-    expect(text(root.querySelector('ah-panel-head .ah-tag'))).toBe(
+    expect(text(root.querySelector('.evaluations__head .ah-badge'))).toBe(
       'Evaluating…'
     );
     expect(text(root.querySelector('[role="status"]'))).toContain(
       'Ahoy is trying each acceptance criterion in slot-1.'
     );
-    expect(root.querySelectorAll('.evaluation__criteria .ah-tag')).toHaveLength(
-      0
-    );
+    expect(
+      root.querySelectorAll('.evaluation__criteria .ah-badge')
+    ).toHaveLength(0);
     expect(text(root)).not.toContain('No screenshot or recording');
   });
 
   it('says an evaluation stopped with the lease is inconclusive, and that it kept nothing', async () => {
     evaluations = [INCONCLUSIVE];
     const root = await render();
-    expect(text(root.querySelector('ah-panel-head .ah-tag'))).toBe(
+    expect(text(root.querySelector('.evaluations__head .ah-badge'))).toBe(
       'Inconclusive'
     );
     expect(text(root.querySelector('.evaluation__why'))).toBe(
       'In slot-2: The lease on slot-2 ended: it was released.'
     );
-    expect(parts(root.querySelector('.evaluation__criterion'))).toMatch(
-      /^AC-1 No result /
-    );
+    expect(text(root.querySelector('.ac-item__head'))).toContain('No result');
     expect(text(root)).toContain(
       'No screenshot or recording is kept for this evaluation.'
     );
   });
 
-  it('lists the earlier evaluations and shows one in full, reading its evidence, only once it is opened', async () => {
+  it('lists the earlier evaluations and shows one in full, reading its evidence only when opened and expanded', async () => {
     evaluations = [QUEUED, ENDED];
     const root = await render();
     const earlier = [
       ...root.querySelectorAll('[aria-label="Earlier evaluations"] > li'),
     ];
     expect(earlier).toHaveLength(1);
-    expect(text(earlier[0]!.querySelector('summary'))).toMatch(
+    expect(parts(earlier[0]!.querySelector('summary'))).toMatch(
       /^Failed In slot-1 · .+ · asked by Alex Example$/
     );
     expect(earlier[0]!.querySelector('ah-evaluation-details')).toBeNull();
@@ -202,6 +263,15 @@ describe('EvaluationCard', () => {
       await fixture.whenStable();
     }
     expect(earlier[0]!.querySelector('ah-evaluation-details')).not.toBeNull();
+    expect(api.callsOf('getEvaluationEvidence')).toHaveLength(0);
+
+    earlier[0]!
+      .querySelector<HTMLButtonElement>('.evidence-disclosure__head')!
+      .click();
+    for (let i = 0; i < 4; i++) {
+      await settle();
+      await fixture.whenStable();
+    }
     expect(
       api.callsOf('getEvaluationEvidence').map((c) => c.args)
     ).toContainEqual(['PROJ-123', ENDED.evidence[0]!.id]);
@@ -211,5 +281,28 @@ describe('EvaluationCard', () => {
     evaluations = [];
     const root = await render();
     expect(root.querySelector('h2')).toBeNull();
+  });
+
+  it('resets local criteria filter state when a newer evaluation run replaces the latest one', async () => {
+    evaluations = [ENDED];
+    const root = await render();
+    const pills = [...root.querySelectorAll<HTMLButtonElement>('.eval-chip')];
+    const failedPill = pills.find((p) => text(p).startsWith('Failed'));
+    expect(failedPill).toBeDefined();
+    failedPill!.click();
+    fixture.detectChanges();
+    expect(failedPill!.getAttribute('aria-pressed')).toBe('true');
+
+    const nextRun: StoryEvaluation = { ...ENDED, runId: 'eval-run-next' };
+    evaluations = [nextRun, ENDED];
+    await TestBed.inject(AcceptanceEvaluations).load();
+    for (let i = 0; i < 4; i++) {
+      await settle();
+      await fixture.whenStable();
+    }
+    const allPill = [
+      ...root.querySelectorAll<HTMLButtonElement>('.eval-chip'),
+    ].find((p) => text(p).startsWith('All'));
+    expect(allPill?.getAttribute('aria-pressed')).toBe('true');
   });
 });

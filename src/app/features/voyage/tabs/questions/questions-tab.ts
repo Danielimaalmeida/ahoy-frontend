@@ -147,107 +147,115 @@ export class RoundContext {
         >
       </ah-panel>
     } @else {
-      <div class="questions">
-        <div class="questions__main">
-          @if (rounds().length === 0) {
-            <ah-panel>
-              <ah-empty-state heading="No new questions" icon="compass"
-                >The intake was refreshed, and the crew hasn't asked anything
-                since. If it does, the questions show up here.</ah-empty-state
-              >
-            </ah-panel>
-          }
-          @for (view of rounds(); track view.round.round; let first = $first) {
-            @if (first) {
-              <section
-                class="questions__round"
-                [attr.aria-labelledby]="'round-' + view.round.round"
-              >
-                <div class="questions__head">
+      <div class="questions-wrap">
+        @if (rounds()[0]; as activeRound) {
+          <div class="questions__head questions__head--top">
+            <ng-container
+              [ngTemplateOutlet]="head"
+              [ngTemplateOutletContext]="{ $implicit: activeRound }"
+            />
+          </div>
+        }
+        <div class="questions">
+          <div class="questions__main">
+            @if (rounds().length === 0) {
+              <ah-panel>
+                <ah-empty-state heading="No new questions" icon="compass"
+                  >The intake was refreshed, and the crew hasn't asked anything
+                  since. If it does, the questions show up here.</ah-empty-state
+                >
+              </ah-panel>
+            }
+            @for (
+              view of rounds();
+              track view.round.round;
+              let first = $first
+            ) {
+              @if (first) {
+                <section
+                  class="questions__round"
+                  [attr.aria-labelledby]="'round-' + view.round.round"
+                >
                   <ng-container
-                    [ngTemplateOutlet]="head"
+                    [ngTemplateOutlet]="body"
                     [ngTemplateOutletContext]="{ $implicit: view }"
                   />
-                </div>
-                <ng-container
-                  [ngTemplateOutlet]="body"
-                  [ngTemplateOutletContext]="{ $implicit: view }"
-                />
-              </section>
-            } @else {
-              <details class="questions__round questions__round--folded">
+                </section>
+              } @else {
+                <details class="questions__round questions__round--folded">
+                  <summary class="questions__head">
+                    <ng-container
+                      [ngTemplateOutlet]="head"
+                      [ngTemplateOutletContext]="{ $implicit: view }"
+                    />
+                  </summary>
+                  <ng-container
+                    [ngTemplateOutlet]="body"
+                    [ngTemplateOutletContext]="{ $implicit: view }"
+                  />
+                </details>
+              }
+            }
+            @if (history().length > 0) {
+              <details
+                class="questions__round questions__round--folded questions__history"
+              >
                 <summary class="questions__head">
-                  <ng-container
-                    [ngTemplateOutlet]="head"
-                    [ngTemplateOutletContext]="{ $implicit: view }"
-                  />
+                  <h2 class="questions__title" id="questions-history">
+                    Before the intake refresh
+                  </h2>
+                  <span class="ah-muted"
+                    >{{ history().length }}
+                    {{ history().length === 1 ? 'question' : 'questions' }} kept
+                    as history, not answerable</span
+                  >
                 </summary>
                 <ng-container
                   [ngTemplateOutlet]="body"
-                  [ngTemplateOutletContext]="{ $implicit: view }"
+                  [ngTemplateOutletContext]="{ $implicit: historyView() }"
                 />
               </details>
             }
-          }
-          @if (history().length > 0) {
-            <details
-              class="questions__round questions__round--folded questions__history"
-            >
-              <summary class="questions__head">
-                <h2 class="questions__title" id="questions-history">
-                  Before the intake refresh
-                </h2>
-                <span class="ah-muted"
-                  >{{ history().length }}
-                  {{ history().length === 1 ? 'question' : 'questions' }} kept
-                  as history, not answerable</span
-                >
-              </summary>
-              <ng-container
-                [ngTemplateOutlet]="body"
-                [ngTemplateOutletContext]="{ $implicit: historyView() }"
-              />
-            </details>
-          }
-        </div>
-        <aside class="questions__side" aria-label="What happens next">
-          <ah-panel>
-            <ah-panel-head heading="What happens next" />
-            <ah-panel-body>
-              <div class="questions__next">
-                @if (waiting()) {
-                  <span
-                    >When every question in this round is answered, the voyage
-                    is queued and {{ nextCrew() }}'s next run reads all the
-                    answers.</span
-                  >
-                  @if (nextModel(); as model) {
-                    <span class="ah-hint"
-                      >That run spends from the remaining {{ remaining() }} AIU,
-                      billed to {{ owner() }}, on
-                      <span class="ah-mono">{{ model }}</span
-                      >.</span
+          </div>
+          <aside class="questions__side" aria-label="What happens next">
+            <ah-panel>
+              <ah-panel-head heading="What happens next" />
+              <ah-panel-body>
+                <div class="questions__next">
+                  @if (waiting()) {
+                    <span
+                      >When every question in this round is answered, the voyage
+                      is queued and {{ nextCrew() }}'s next run reads all the
+                      answers.</span
+                    >
+                    @if (nextModel(); as model) {
+                      <span class="ah-hint"
+                        >That run spends from the remaining
+                        {{ remaining() }} AIU, billed to {{ owner() }}, on
+                        <span class="ah-mono">{{ model }}</span
+                        >.</span
+                      >
+                    }
+                  } @else if (open()) {
+                    <span
+                      >This voyage isn't waiting for answers right now, so
+                      nothing here is sent.</span
+                    >
+                  } @else {
+                    <span
+                      >Every question is answered. Nothing on this voyage is
+                      waiting for an answer.</span
                     >
                   }
-                } @else if (open()) {
-                  <span
-                    >This voyage isn't waiting for answers right now, so nothing
-                    here is sent.</span
+                  <span class="ah-hint"
+                    >Anyone on the crew may answer. There's no chat with the
+                    agent: the answer is the whole message.</span
                   >
-                } @else {
-                  <span
-                    >Every question is answered. Nothing on this voyage is
-                    waiting for an answer.</span
-                  >
-                }
-                <span class="ah-hint"
-                  >Anyone on the crew may answer. There's no chat with the
-                  agent: the answer is the whole message.</span
-                >
-              </div>
-            </ah-panel-body>
-          </ah-panel>
-        </aside>
+                </div>
+              </ah-panel-body>
+            </ah-panel>
+          </aside>
+        </div>
       </div>
     }
 

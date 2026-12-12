@@ -384,10 +384,16 @@ describe('VoyageShell on the mock backend', () => {
       expect(h.querySelector('.ah-step--live')?.textContent).toContain(
         'Planning'
       );
-      const runsTab = [...page.root.querySelectorAll('ah-section-tabs a')].find(
-        (a) => text(a).startsWith('Runs')
+      const inspectBtn = page.root.querySelector<HTMLButtonElement>(
+        'ah-voyage-nav .vnav__dropdown > button'
       );
-      expect(runsTab?.querySelector('.tabs__live')).not.toBeNull();
+      expect(inspectBtn?.querySelector('.vnav__live')).not.toBeNull();
+      click(inspectBtn);
+      page.harness.fixture.detectChanges();
+      const runsTab = [
+        ...page.root.querySelectorAll('ah-voyage-nav .vnav__menu a'),
+      ].find((a) => text(a).startsWith('Runs'));
+      expect(runsTab?.querySelector('.vnav__live')).not.toBeNull();
       expect(TestBed.inject(Title).getTitle()).toMatch(
         /^● Running · PROJ-140 · Plan · Ahoy$/
       );
@@ -614,21 +620,52 @@ describe('VoyageShell on the mock backend', () => {
       }
     });
 
-    it('shows the eight section tabs with the counts and the Plan tab (lane 4B) in the outlet', async () => {
+    it('shows the tiered section navigation, Inspect menu, Health Rail and Plan tab in the outlet', async () => {
       const page = await open('/voyages/PROJ-123/plan');
-      const tabs = [
-        ...page.root.querySelectorAll("nav[aria-label='Voyage sections'] a"),
+      const primary = [
+        ...page.root.querySelectorAll(
+          "nav[aria-label='Voyage sections'] .vnav__primary .vnav__item"
+        ),
+      ].map((el) => text(el));
+      expect(primary).toEqual(['Plan', 'Work packages 2', 'Verification']);
+      // PROJ-123 is in plan_review with no evaluations/PR comments yet, so Verification is disabled.
+      expect(
+        page.root
+          .querySelector(
+            "nav[aria-label='Voyage sections'] [aria-disabled='true']"
+          )
+          ?.textContent?.trim()
+      ).toBe('Verification');
+      // Answered questions sit quietly in the secondary nav instead of alerting in primary.
+      expect(
+        text(
+          page.root.querySelector(
+            "nav[aria-label='Voyage sections'] .vnav__secondary a"
+          )
+        )
+      ).toBe('Questions 2');
+      const inspectTrigger = page.root.querySelector<HTMLButtonElement>(
+        'ah-voyage-nav .vnav__dropdown > button'
+      );
+      expect(inspectTrigger?.getAttribute('aria-haspopup')).toBeNull();
+      click(inspectTrigger);
+      page.harness.fixture.detectChanges();
+      const inspectItems = [
+        ...page.root.querySelectorAll('ah-voyage-nav .vnav__menu a'),
       ].map((a) => text(a));
-      expect(tabs).toEqual([
-        'Plan',
-        'Questions 2',
-        'Work packages 2',
+      expect(inspectItems).toEqual([
         'Runs 4',
         'Gates 5',
-        'Artifacts',
         'Activity',
+        'Artifacts',
         'Models',
       ]);
+      // Escape closes the Inspect disclosure and returns focus to its trigger.
+      const focusSpy = vi.spyOn(inspectTrigger!, 'focus');
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      page.harness.fixture.detectChanges();
+      expect(page.root.querySelector('ah-voyage-nav .vnav__menu')).toBeNull();
+      expect(focusSpy).toHaveBeenCalledTimes(1);
       expect(
         page.root.querySelector(
           "nav[aria-label='Voyage sections'] a[aria-current='page']"
@@ -637,9 +674,34 @@ describe('VoyageShell on the mock backend', () => {
       expect(
         page.root.querySelector('router-outlet + ah-plan-tab')
       ).not.toBeNull();
+      // PROJ-123 is in plan_review, where PlanTab renders its own decision rail; the shell Health Rail stays hidden.
+      expect(page.root.querySelector('ah-voyage-health-rail')).toBeNull();
       expect(
         text(page.root.querySelector("nav[aria-label='Breadcrumb']"))
       ).toBe('Voyages / PROJ-123');
+    });
+
+    it('shows the Health Rail on Plan once past plan review, and hides it on tabs with their own sidebar', async () => {
+      const page = await open('/voyages/PROJ-097/plan');
+      expect(page.root.querySelector('ah-voyage-health-rail')).not.toBeNull();
+
+      const nav = page.root.querySelector(
+        "nav[aria-label='Voyage sections']"
+      ) as HTMLElement;
+      const link = (hrefEnd: string) =>
+        nav.querySelector(`a[href$='${hrefEnd}']`) as HTMLAnchorElement;
+
+      link('/questions').click();
+      await flush(page);
+      expect(page.root.querySelector('ah-voyage-health-rail')).toBeNull();
+
+      link('/verification').click();
+      await flush(page);
+      expect(page.root.querySelector('ah-voyage-health-rail')).toBeNull();
+
+      link('/plan').click();
+      await flush(page);
+      expect(page.root.querySelector('ah-voyage-health-rail')).not.toBeNull();
     });
 
     it("shows This voyage doesn't exist for a 404, with a way back to Voyages", async () => {
@@ -1775,7 +1837,7 @@ describe('VoyageShell on the mock backend', () => {
     }
 
     it('is offered on a done voyage and a halted one, and absent on one under way', async () => {
-      const page = await open('/voyages/PROJ-097/models');
+      const page = await open('/voyages/PROJ-097/lessons');
       expect(
         page.requests.filter((r) => r.path.endsWith('/knowledge-reviews'))
       ).toHaveLength(1);
@@ -1784,10 +1846,10 @@ describe('VoyageShell on the mock backend', () => {
       );
       expect(buttonNamed(knowledgePanel(page), 'Ask for lessons')).toBeTruthy();
       TestBed.resetTestingModule();
-      const halted = await open('/voyages/PROJ-118/models');
+      const halted = await open('/voyages/PROJ-118/lessons');
       expect(text(knowledgePanel(halted))).toContain('What this halt taught');
       TestBed.resetTestingModule();
-      const running = await open('/voyages/PROJ-140/models');
+      const running = await open('/voyages/PROJ-140/lessons');
       expect(
         running.requests.some((r) => r.path.endsWith('/knowledge-reviews'))
       ).toBe(false);
@@ -1798,7 +1860,7 @@ describe('VoyageShell on the mock backend', () => {
 
     it('asks with the spend confirmation, follows it to the end and shows the proposed lessons, rules and patch', async () => {
       const mock = testServer();
-      const page = await open('/voyages/PROJ-097/models', { mock });
+      const page = await open('/voyages/PROJ-097/lessons', { mock });
       click(buttonNamed(knowledgePanel(page), 'Ask for lessons'));
       await flush(page);
       const d = dialog();
@@ -1838,7 +1900,7 @@ describe('VoyageShell on the mock backend', () => {
     });
 
     it('asks a halted voyage for its lessons only, and cancels one in progress with a required reason', async () => {
-      const page = await open('/voyages/PROJ-118/models');
+      const page = await open('/voyages/PROJ-118/lessons');
       click(buttonNamed(knowledgePanel(page), 'Ask for lessons'));
       await flush(page);
       expect(text(dialog().querySelector('.ah-dialog__title'))).toBe(

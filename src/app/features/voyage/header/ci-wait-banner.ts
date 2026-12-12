@@ -48,7 +48,7 @@ function groupChecks(names: readonly string[]): readonly WaitingCheckGroup[] {
   imports: [Icon, Panel, DateTimePipe, RelativePipe],
   styles: `
     :host {
-      display: block;
+      display: contents;
     }
 
     .ci-wait__header,

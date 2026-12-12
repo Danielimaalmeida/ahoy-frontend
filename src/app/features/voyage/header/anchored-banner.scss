@@ -1,5 +1,9 @@
 // The Anchored callout of the Halted wireframe. The bundle has no class for it: built on the error tokens, so both
 // themes follow.
+:host {
+  display: contents;
+}
+
 .anchored {
   display: flex;
   flex-wrap: wrap;

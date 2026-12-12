@@ -54,7 +54,11 @@ import { PlanReader, planAnchor } from './plan-reader';
   providers: [PlanDecision, PlanDocument],
   styleUrl: './plan-tab.scss',
   template: `
-    <div class="plan" [class.plan--outline]="outline().structured">
+    <div
+      class="plan"
+      [class.plan--outline]="outline().structured"
+      [class.plan--aligned-side]="alignedSide()"
+    >
       @if (outline().structured) {
         <ah-plan-nav class="plan__nav" [items]="navItems()" />
       }
@@ -192,66 +196,68 @@ import { PlanReader, planAnchor } from './plan-reader';
         <ah-plan-panel-section />
       </article>
 
-      <aside class="plan__side" aria-label="Decision and criteria">
-        @if (decidesHere()) {
-          <ah-decision-conflict />
-          <ah-decision-panel [checks]="outline().checks" />
-        }
-        <ah-plan-fit />
+      @if (plan.status() !== 'loading') {
+        <aside class="plan__side" aria-label="Decision and criteria">
+          @if (decidesHere()) {
+            <ah-decision-conflict />
+            <ah-decision-panel [checks]="outline().checks" />
+          }
+          <ah-plan-fit />
 
-        @if (!outline().structured) {
-          <ah-panel>
-            <ah-panel-head
-              heading="Acceptance criteria"
-              [subtitle]="'' + criteria().length"
-            />
-            <ah-panel-body>
-              <div class="plan__acs">
-                @for (c of criteria(); track c.id) {
-                  <div class="plan__ac">
-                    <b class="ah-mono">{{ c.id }}</b>
-                    <span>{{ c.text }}</span>
-                  </div>
-                } @empty {
-                  <p class="ah-muted">
-                    The plan has no acceptance criteria yet.
-                  </p>
-                }
-              </div>
-            </ah-panel-body>
-          </ah-panel>
-
-          @if (earlier(); as e) {
+          @if (!outline().structured) {
             <ah-panel>
-              <ah-panel-head heading="Earlier round" />
+              <ah-panel-head
+                heading="Acceptance criteria"
+                [subtitle]="'' + criteria().length"
+              />
               <ah-panel-body>
-                @if (e.record; as r) {
-                  <div class="plan__quote">
-                    <span
-                      ><b>Sent back</b> by {{ r.actor }} ·
-                      <span [title]="r.createdAt">{{
-                        r.createdAt | ahRelative
-                      }}</span></span
-                    >
-                    @if (r.message) {
-                      <span>“{{ r.message }}”</span>
-                    }
-                  </div>
-                }
-                @if (e.answered > 0) {
-                  <a
-                    class="plan__more"
-                    [routerLink]="['/voyages', key(), 'questions']"
-                    >{{ e.answered }}
-                    {{ e.answered === 1 ? 'question' : 'questions' }} answered
-                    before this plan</a
-                  >
-                }
+                <div class="plan__acs">
+                  @for (c of criteria(); track c.id) {
+                    <div class="plan__ac">
+                      <b class="ah-mono">{{ c.id }}</b>
+                      <span>{{ c.text }}</span>
+                    </div>
+                  } @empty {
+                    <p class="ah-muted">
+                      The plan has no acceptance criteria yet.
+                    </p>
+                  }
+                </div>
               </ah-panel-body>
             </ah-panel>
+
+            @if (earlier(); as e) {
+              <ah-panel>
+                <ah-panel-head heading="Earlier round" />
+                <ah-panel-body>
+                  @if (e.record; as r) {
+                    <div class="plan__quote">
+                      <span
+                        ><b>Sent back</b> by {{ r.actor }} ·
+                        <span [title]="r.createdAt">{{
+                          r.createdAt | ahRelative
+                        }}</span></span
+                      >
+                      @if (r.message) {
+                        <span>“{{ r.message }}”</span>
+                      }
+                    </div>
+                  }
+                  @if (e.answered > 0) {
+                    <a
+                      class="plan__more"
+                      [routerLink]="['/voyages', key(), 'questions']"
+                      >{{ e.answered }}
+                      {{ e.answered === 1 ? 'question' : 'questions' }} answered
+                      before this plan</a
+                    >
+                  }
+                </ah-panel-body>
+              </ah-panel>
+            }
           }
-        }
-      </aside>
+        </aside>
+      }
     </div>
   `,
 })
@@ -262,6 +268,16 @@ export class PlanTab {
   protected readonly plan = inject(PlanDocument);
   protected readonly key = computed(() => this.context.key() ?? '');
   protected readonly artifact = this.plan.artifact;
+  /** Aligns side cards under the plan column when the shell shows the Voyage Health Rail beside it. */
+  protected readonly alignedSide = computed(() => {
+    const phase = this.context.story()?.phase;
+    return (
+      phase !== undefined &&
+      phase !== 'intake' &&
+      phase !== 'planning' &&
+      phase !== 'plan_review'
+    );
+  });
   protected readonly criteria = computed(() =>
     criteriaOf(this.context.state()?.criteria ?? [], this.plan.text())
   );

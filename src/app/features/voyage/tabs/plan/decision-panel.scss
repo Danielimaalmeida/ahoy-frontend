@@ -1,3 +1,120 @@
+// Compact action bar + progressive disclosure drawer at the delivery gate (`wide`).
+.decision-bar {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  transition: border-color 0.15s ease;
+}
+
+.decision-bar--reject {
+  border-color: var(--danger-line);
+}
+
+.decision-bar__main {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-4);
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-4);
+}
+
+.decision-bar__lead {
+  display: flex;
+  flex: 1 1 280px;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.decision-bar__title-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.decision-bar__title {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+.decision-bar__hint {
+  font-size: 12.5px;
+  margin: 0;
+}
+
+.decision-bar__actions {
+  align-items: center;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.decision-bar__reject-btn {
+  color: var(--danger-text);
+}
+
+.decision-bar__banner {
+  padding: 0 var(--space-4) var(--space-3);
+}
+
+.decision-bar__drawer {
+  background: var(--surface-raised);
+  border-top: 1px solid var(--line-soft);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3\.5) var(--space-4);
+}
+
+.decision-bar__drawer--reject {
+  background: var(--error-bg);
+  border-top-color: var(--error-line);
+}
+
+.decision-bar__consequence {
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.decision-bar__consequence--reject {
+  color: var(--error-fg);
+}
+
+.decision-bar__footer {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
+
+@media (max-width: 640px) {
+  .decision-bar__actions {
+    width: 100%;
+  }
+
+  .decision-bar__approve {
+    flex: 1 1 auto;
+  }
+
+  .decision-bar__footer {
+    justify-content: stretch;
+
+    .decision__submit {
+      flex: 1 1 auto;
+    }
+  }
+}
+
 // "Your decision" and its conflict panel (wireframe `PlanReview`): the quote box holds the model line and the cost.
 .decision__quote {
   display: flex;

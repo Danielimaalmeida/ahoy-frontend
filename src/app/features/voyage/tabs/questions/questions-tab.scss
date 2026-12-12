@@ -1,31 +1,51 @@
-// Layout of the Questions wireframe: the rounds on the left, "What happens next" on the right (below at 390 px).
-.questions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-  align-items: flex-start;
-}
-
-.questions__main {
-  flex: 999 1 620px;
-  min-width: 0;
+// Layout of the Questions wireframe: active round header full-width above the 2-column split so Q1 aligns with
+// "What happens next" on the right, harmonized to the voyage shell's 14px gap and 290px right rail.
+.questions-wrap {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  min-width: 0;
+}
+
+.questions {
+  align-items: flex-start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3\.5);
+}
+
+.questions__main {
+  display: flex;
+  flex: 999 1 620px;
+  flex-direction: column;
+  gap: var(--space-3\.5);
+  min-width: 0;
 }
 
 .questions__side {
-  flex: 1 1 300px;
-  min-width: 0;
   display: flex;
+  flex: 1 1 290px;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-3\.5);
+  min-width: 0;
+}
+
+@media (min-width: 1020px) {
+  .questions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 290px;
+  }
+
+  .questions__side {
+    position: sticky;
+    top: var(--space-4);
+  }
 }
 
 .questions__round {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-3\.5);
 }
 
 .questions__round--folded {
@@ -39,10 +59,14 @@
 }
 
 .questions__head {
+  align-items: center;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: var(--space-3);
+}
+
+.questions__head--top {
+  padding: 2px 2px 0;
 }
 
 summary.questions__head {

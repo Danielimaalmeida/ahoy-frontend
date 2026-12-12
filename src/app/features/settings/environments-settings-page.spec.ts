@@ -502,6 +502,53 @@ describe('the Environments section of Team settings', () => {
     expect(buttonNamed(dialog(), 'Save').disabled).toBe(false);
   });
 
+  it('requires every retained account password when saved passwords are unreadable, even on the same login origin', async () => {
+    await answer(withTest({ passwordReadable: false }));
+    buttonNamed(root, 'Edit TEST').click();
+    await settle();
+    const accountPassword = field(dialog(), 'Account 2 password');
+    expect(accountPassword.getAttribute('aria-required')).toBe('true');
+    const hintIds = accountPassword
+      .getAttribute('aria-describedby')!
+      .split(' ');
+    expect(
+      hintIds.map((id) => text(document.getElementById(id))).join(' ')
+    ).toContain(
+      'The saved password no longer opens with this server’s key: type it again.'
+    );
+    expect(text(dialog())).not.toContain(
+      'Leave empty to keep the saved password.'
+    );
+    type(field(dialog(), 'Password'), 'not a real password');
+    await settle();
+    expect(buttonNamed(dialog(), 'Save').disabled).toBe(true);
+    type(accountPassword, 'not a real password either');
+    await settle();
+    expect(buttonNamed(dialog(), 'Save').disabled).toBe(false);
+    buttonNamed(dialog(), 'Save').click();
+    await settle();
+    const put = http.expectOne({
+      method: 'PUT',
+      url: `${BASE}/settings/environments/${TEST.id}`,
+    });
+    expect(put.request.body.signIn.password).toBe('not a real password');
+    expect(put.request.body.signIn.accounts).toEqual([
+      {
+        id: ADMIN_ID,
+        name: 'admin',
+        description: 'An admin of every project',
+        username: 'ahoy-admin',
+        password: 'not a real password either',
+      },
+    ]);
+    expect(requestViolations('updateEnvironment', put.request.body)).toEqual(
+      []
+    );
+    put.flush(updateEnvironment);
+    await settle();
+    await answer();
+  });
+
   it('asks for the password again when the login page moves to another origin', async () => {
     await answer();
     buttonNamed(root, 'Edit TEST').click();
@@ -669,6 +716,8 @@ describe('the Environments section of Team settings', () => {
 
   it('starts a Test sign-in, says Testing… and reads again until its outcome is there', async () => {
     await answer();
+    const accountStatus = row('TEST')!.querySelector('dd[role="status"]');
+    expect(text(accountStatus)).toBe('admin: Signed in');
     buttonNamed(root, 'Test sign-in of TEST').click();
     await settle();
     expect(text(buttonNamed(root, 'Test sign-in of TEST'))).toBe('Starting…');
@@ -686,6 +735,8 @@ describe('the Environments section of Team settings', () => {
     );
     expect(text(row('TEST'))).toContain('Testing…');
     expect(text(row('TEST'))).not.toContain('Signed in');
+    expect(row('TEST')!.querySelector('dd[role="status"]')).toBe(accountStatus);
+    expect(text(accountStatus)).toBe('admin: Testing…');
     expect(buttonNamed(root, 'Test sign-in of TEST').disabled).toBe(true);
     expect(buttonNamed(root, 'Test sign-in of Demo').disabled).toBe(false);
     expect(clock.delays).toEqual([TEST_FOLLOW_MS]);
@@ -697,6 +748,19 @@ describe('the Environments section of Team settings', () => {
     await clock.advance(TEST_FOLLOW_MS);
     await answer(
       withTest({
+        signIn: {
+          ...TEST.signIn,
+          accounts: TEST.signIn.accounts!.map((account) => ({
+            ...account,
+            lastTest: {
+              result: 'refused',
+              detail: 'The page still shows the login form.',
+              at: '2026-11-15T14:02:00.000Z',
+              by: 'alex',
+              byName: 'Alex Example',
+            },
+          })),
+        },
         lastTest: {
           result: 'refused',
           detail: 'The page still shows the login form.',
@@ -708,6 +772,10 @@ describe('the Environments section of Team settings', () => {
     );
     expect(text(row('TEST'))).toContain('Sign-in refused');
     expect(text(row('TEST'))).toContain('The page still shows the login form.');
+    expect(row('TEST')!.querySelector('dd[role="status"]')).toBe(accountStatus);
+    expect(text(accountStatus)).toBe(
+      'admin: Sign-in refused. The page still shows the login form.'
+    );
     expect(buttonNamed(root, 'Test sign-in of TEST').disabled).toBe(false);
     expect(clock.pending).toBe(0);
   });

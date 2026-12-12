@@ -490,8 +490,8 @@ import {
                         @if (testedLine(e); as line) {
                           <dd class="ah-cell-sub">{{ line }}</dd>
                         }
-                        @for (line of accountTests(e); track line) {
-                          <dd class="ah-cell-sub">{{ line }}</dd>
+                        @for (line of accountTests(e); track $index) {
+                          <dd class="ah-cell-sub" role="status">{{ line }}</dd>
                         }
                       </div>
                       <div class="fact">

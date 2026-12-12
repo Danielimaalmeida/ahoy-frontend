@@ -769,7 +769,7 @@ export class EnvironmentDialog {
   protected readonly passwordHint = computed(() => {
     if (this.savedSignIn === null) return KEPT_ENCRYPTED;
     if (this.environment?.passwordReadable === false)
-      return 'The saved password no longer opens with this server’s key: type it again.';
+      return PASSWORD_UNREADABLE;
     return this.passwordNeeded() ? LOGIN_MOVED : KEEP_SAVED;
   });
   /**
@@ -863,9 +863,13 @@ export class EnvironmentDialog {
     return this.accountProblems()[index]?.[field] ?? '';
   }
 
-  /** Whether an account's password must be typed: a new one (no id), or the login page moving to another origin. */
+  /** Whether an account's password must be typed: new, unreadable, or moving to another login origin. */
   private passwordNeededFor(id: string | null): boolean {
-    return id === null || this.loginMoved();
+    return (
+      id === null ||
+      this.environment?.passwordReadable === false ||
+      this.loginMoved()
+    );
   }
 
   protected accountPasswordNeeded(index: number): boolean {
@@ -874,6 +878,8 @@ export class EnvironmentDialog {
 
   protected accountPasswordHint(index: number): string {
     if (this.accountIdAt(index) === null) return KEPT_ENCRYPTED;
+    if (this.environment?.passwordReadable === false)
+      return PASSWORD_UNREADABLE;
     return this.loginMoved() ? LOGIN_MOVED : KEEP_SAVED;
   }
 
@@ -1055,6 +1061,8 @@ const KEPT_ENCRYPTED = 'Kept encrypted; never shown again, not even in part.';
 const LOGIN_MOVED =
   'The login page moves to another origin, so the password is needed again.';
 const KEEP_SAVED = 'Leave empty to keep the saved password.';
+const PASSWORD_UNREADABLE =
+  'The saved password no longer opens with this server’s key: type it again.';
 const TYPE_PASSWORD = 'Type the account’s password.';
 
 /** The controls of one named account: its id when the environment has it, which keeps its saved password. */

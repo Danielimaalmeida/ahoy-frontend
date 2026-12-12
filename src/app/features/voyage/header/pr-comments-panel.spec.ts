@@ -12,6 +12,7 @@ import {
   responseViolations,
 } from '@testing/fixtures/contract';
 import { VoyageContext } from '../context/voyage-context';
+import { PrComments } from './pr-comments';
 import { PrCommentsPanel } from './pr-comments-panel';
 
 const NOTE = 'Sam is right about the PDF export.';
@@ -103,6 +104,7 @@ describe('PrCommentsPanel', () => {
         ...provideFakes({ api, clock: new FakeClock(), net }),
         provideRouter([]),
         VoyageContext,
+        PrComments,
       ],
     });
   });
@@ -235,15 +237,17 @@ describe('PrCommentsPanel', () => {
     expect(responseViolations('getStoryPrComments', comments)).toEqual([]);
     const root = await renderOpen();
     expect(buttons(root)).not.toContain('Assess comments');
-    const rows = [...root.querySelectorAll('tbody tr')].map((r) => text(r));
+    const threads = [...root.querySelectorAll('.comments__thread')];
+    const rows = threads.map((r) => text(r));
     expect(rows).toHaveLength(3);
-    expect(rows[0]).toContain('sam (person) · web #42 · Conversation');
+    expect(rows[0]).toContain('sam person · web #42 Conversation');
     expect(rows[0]).toContain('Declined');
     expect(rows[0]).toContain('Reply waiting to be posted');
-    expect(rows[1]).toContain(
-      'Copilot) · web #42 · src/app/billing/invoice-row.ts:18'
-    );
-    expect(rows[1]).toContain('Accepted (medium)');
+    expect(rows[1]).toContain('Copilot · web #42 invoice-row.ts:18');
+    expect(
+      threads[1]?.querySelector('.comments__file')?.getAttribute('title')
+    ).toBe('src/app/billing/invoice-row.ts:18');
+    expect(rows[1]).toContain('Accepted · medium');
     expect(rows[1]).toContain('Waits for the fix to be reviewed');
     expect(rows[2]).toContain('Reply not posted yet: GitHub refused it');
     expect(rows[2]).toContain('HTTP 403 on the reply');
@@ -321,7 +325,7 @@ describe('PrCommentsPanel', () => {
     expect(api.callsOf('getStoryPrComments').length).toBe(reads + 1);
   });
 
-  it('starts closed as one line: how many wait and were ruled, Assess comments, and no table', async () => {
+  it('starts closed as one line: how many wait and were ruled, Assess comments, and no threads', async () => {
     comments = { ...comments, rulings: [aRuling(), aRuling({ id: '2' })] };
     const root = await render();
     expect(toggle(root).getAttribute('aria-expanded')).toBe('false');
@@ -329,14 +333,14 @@ describe('PrCommentsPanel', () => {
       [...root.querySelectorAll('.comments__pill')].map((p) => text(p))
     ).toEqual(['2 waiting', '2 ruled']);
     expect(buttons(root)).toContain('Assess comments');
-    expect(root.querySelector('table')).toBeNull();
+    expect(root.querySelector('.comments__thread')).toBeNull();
     toggle(root).click();
     await flush();
     expect(toggle(root).getAttribute('aria-expanded')).toBe('true');
-    expect(root.querySelectorAll('tbody tr')).toHaveLength(2);
+    expect(root.querySelectorAll('.comments__thread')).toHaveLength(2);
     toggle(root).click();
     await flush();
-    expect(root.querySelector('table')).toBeNull();
+    expect(root.querySelector('.comments__thread')).toBeNull();
   });
 
   it('lists the newest four rulings first, and the rest on Show the other N', async () => {

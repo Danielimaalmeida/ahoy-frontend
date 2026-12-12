@@ -270,9 +270,12 @@ describe('QuestionsTab on the mock backend', () => {
         'Round 1 · Cartographer asks',
       ]);
       expect(
-        page.root.querySelector('section.questions__round .questions__title')
+        page.root.querySelector('.questions__head--top .questions__title')
           ?.textContent
       ).toContain('Round 2');
+      expect(
+        page.root.querySelector('section.questions__round')
+      ).not.toBeNull();
       const folded = page.root.querySelector<HTMLDetailsElement>(
         'details.questions__round--folded'
       );

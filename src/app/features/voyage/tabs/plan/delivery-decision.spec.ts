@@ -115,14 +115,12 @@ describe('DeliveryDecision', () => {
   const text = (root: Element | null): string =>
     (root?.textContent ?? '').replace(/\s+/g, ' ').trim();
 
-  function card(root: Element, title: string): HTMLInputElement {
-    const label = [...root.querySelectorAll('label.ah-choice')].find((l) =>
-      text(l).startsWith(title)
+  function buttonNamed(root: Element, label: string): HTMLButtonElement {
+    const found = [...root.querySelectorAll('button')].find(
+      (b) => text(b) === label
     );
-    const input = label?.querySelector('input');
-    if (input === null || input === undefined)
-      throw new Error(`No card ${title}`);
-    return input;
+    if (found === undefined) throw new Error(`No button ${label}`);
+    return found;
   }
 
   function submit(root: Element): HTMLButtonElement {
@@ -131,10 +129,10 @@ describe('DeliveryDecision', () => {
     return found;
   }
 
-  it('asks to accept the delivery in its own words, with the pull requests to review', async () => {
+  it('asks to accept the delivery in a compact bar with the pull requests to review', async () => {
     setUp({});
     const root = await render();
-    expect(text(root.querySelector('.ah-panel__title'))).toBe(
+    expect(text(root.querySelector('.decision-bar__title'))).toBe(
       'Accept the delivery?'
     );
     expect(text(root)).toContain('delivery_accepted');
@@ -144,42 +142,60 @@ describe('DeliveryDecision', () => {
     expect(root.querySelector('.decision__prs a')?.getAttribute('href')).toBe(
       'https://github.example.com/acme/billing-api/pull/7'
     );
-    const cards = [...root.querySelectorAll('label.ah-choice')].map((l) =>
-      text(l)
-    );
-    expect(cards[0]).toBe(
-      'ApproveThe voyage is done. Its pull requests stay open for you to merge.'
-    );
-    expect(cards[1]).toContain(
-      'Implementer reworks the pull requests, then the Lookout reviews them again.'
-    );
-    expect(cards.join(' ')).not.toContain('plan');
+    // Drawer is closed by default so the bar stays compact.
+    expect(root.querySelector('.decision-bar__drawer')).toBeNull();
     expect(text(root)).not.toContain('arrives in a later phase');
   });
 
-  it('names each button after the delivery: Accept delivery, Send back to Implementer, Reject delivery', async () => {
+  it('reveals the inline drawer for Send back and Reject with delivery-specific wording', async () => {
     setUp({});
     const root = await render();
-    expect(text(submit(root))).toBe('Choose a decision');
-    const labels: string[] = [];
-    for (const title of ['Approve', 'Send back', 'Reject']) {
-      card(root, title).click();
-      await flush();
-      labels.push(text(submit(root)));
-    }
-    expect(labels).toEqual([
-      'Accept delivery',
-      'Send back to Implementer',
-      'Reject delivery',
-    ]);
+    expect(text(root.querySelector('.decision-bar__approve'))).toBe(
+      'Accept delivery'
+    );
+
+    buttonNamed(root, 'Send back').click();
+    await flush();
+    expect(text(root.querySelector('.decision-bar__consequence'))).toContain(
+      'Implementer reworks the pull requests, then the Lookout reviews them again.'
+    );
+    expect(text(submit(root))).toBe('Send back to Implementer');
+    expect(text(root)).not.toContain('plan');
+
+    buttonNamed(root, 'Reject').click();
+    await flush();
+    expect(text(root.querySelector('.decision-bar__consequence'))).toContain(
+      "The voyage becomes blocked. This can't be undone here."
+    );
+    expect(text(submit(root))).toBe('Reject delivery');
+
+    buttonNamed(root, 'Cancel').click();
+    await flush();
+    expect(root.querySelector('.decision-bar__drawer')).toBeNull();
   });
 
-  it('accepts the delivery at its gate with the version seen', async () => {
+  it('closes the inline drawer on Escape and restores focus to the opening button', async () => {
     setUp({});
     const root = await render();
-    card(root, 'Approve').click();
+    const sendBackBtn = buttonNamed(root, 'Send back');
+    sendBackBtn.click();
     await flush();
-    submit(root).click();
+    const drawer = root.querySelector<HTMLElement>('.decision-bar__drawer')!;
+    expect(drawer).not.toBeNull();
+
+    const focusSpy = vi.spyOn(sendBackBtn, 'focus');
+    drawer.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+    );
+    await flush();
+    expect(root.querySelector('.decision-bar__drawer')).toBeNull();
+    expect(focusSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('accepts the delivery in one click with the version seen', async () => {
+    setUp({});
+    const root = await render();
+    buttonNamed(root, 'Accept delivery').click();
     await flush();
     expect(api.callsOf('decideHumanGate').map((c) => c.args)).toEqual([
       [

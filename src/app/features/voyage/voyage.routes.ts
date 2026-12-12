@@ -32,6 +32,18 @@ export const VOYAGE_ROUTES: Routes = [
           ),
       },
       {
+        path: 'verification',
+        loadChildren: () =>
+          import('./tabs/verification/verification.routes').then(
+            (m) => m.VERIFICATION_ROUTES
+          ),
+      },
+      {
+        path: 'lessons',
+        loadChildren: () =>
+          import('./tabs/lessons/lessons.routes').then((m) => m.LESSONS_ROUTES),
+      },
+      {
         path: 'runs',
         loadChildren: () =>
           import('./tabs/runs/runs.routes').then((m) => m.RUNS_ROUTES),

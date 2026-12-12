@@ -154,3 +154,34 @@
     display: block;
   }
 }
+
+// When the shell shows the Voyage Health Rail beside the plan, never create a third middle column:
+// - Structured plans place the TOC in column 1 and stack the plan + post-approval cards in column 2.
+// - Unstructured / fast-path plans stack the plan + Acceptance criteria cleanly in a single column beside the rail.
+@media (min-width: 1180px) {
+  .plan--aligned-side:not(.plan--outline) {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .plan--aligned-side:not(.plan--outline) .plan__main,
+  .plan--aligned-side:not(.plan--outline) .plan__side {
+    flex: none;
+  }
+
+  .plan--aligned-side.plan--outline {
+    align-items: start;
+    display: grid;
+    grid-template-columns: 190px minmax(0, 1fr);
+  }
+
+  .plan--aligned-side.plan--outline .plan__nav {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+
+  .plan--aligned-side.plan--outline .plan__main,
+  .plan--aligned-side.plan--outline .plan__side {
+    grid-column: 2;
+  }
+}

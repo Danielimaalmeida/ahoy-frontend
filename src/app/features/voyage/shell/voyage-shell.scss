@@ -23,3 +23,34 @@
   display: block;
   margin-top: var(--space-2);
 }
+
+.voyage__workspace {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3\.5);
+  min-width: 0;
+}
+
+.voyage__main {
+  min-width: 0;
+}
+
+.voyage__rail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3\.5);
+  min-width: 0;
+}
+
+@media (min-width: 1180px) {
+  .voyage__workspace--with-rail {
+    align-items: start;
+    display: grid;
+    grid-template-columns: minmax(820px, 1fr) 290px;
+  }
+
+  .voyage__rail {
+    position: sticky;
+    top: var(--space-4);
+  }
+}

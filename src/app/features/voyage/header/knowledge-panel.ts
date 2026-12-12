@@ -56,7 +56,6 @@ export function knowledgeStateLabel(
     RelativePipe,
     WorkerStartupNotice,
   ],
-  providers: [KnowledgeReviews],
   styleUrl: './knowledge-panel.scss',
   template: `
     @if (key(); as key) {

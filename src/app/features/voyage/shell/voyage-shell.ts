@@ -20,26 +20,21 @@ import { Banner } from '@ui/banner/banner';
 import { Button } from '@ui/button/button';
 import { EmptyState } from '@ui/empty-state/empty-state';
 import { Panel } from '@ui/panel/panel';
-import { SectionTabs, type SectionTab } from '@ui/section-tabs/section-tabs';
 import { Skeleton } from '@ui/skeleton/skeleton';
-import {
-  VOYAGE_TABS,
-  VOYAGE_TAB_LABELS,
-  type VoyageTab,
-} from '../context/default-tab';
 import { VoyageContext } from '../context/voyage-context';
 import { AnchoredBanner } from '../header/anchored-banner';
 import { CiWaitBanner } from '../header/ci-wait-banner';
-import { KnowledgePanel } from '../header/knowledge-panel';
-import { PrCommentsPanel } from '../header/pr-comments-panel';
+import { KnowledgeReviews } from '../header/knowledge-reviews';
+import { PrComments } from '../header/pr-comments';
 import { UnderWayStrip } from '../header/under-way-strip';
 import { VoyageHeader } from '../header/voyage-header';
 import { BranchReleases } from '../context/branch-releases';
 import { SlotDeploys } from '../context/slot-deploys';
 import { LeaseCard } from '../header/lease-card';
-import { EvaluationCard } from '../header/evaluation-card';
 import { AcceptanceEvaluations } from '../context/acceptance-evaluations';
 import { DeliveryDecision } from '../tabs/plan/delivery-decision';
+import { VoyageHealthRail } from './voyage-health-rail';
+import { VoyageNav } from './voyage-nav';
 
 /** What {@link runningTitle} puts before the page's title. */
 const RUNNING_PREFIX = /^● Running · [^·]+?(?: · |$)/;
@@ -72,26 +67,26 @@ export function runningTitle(title: string, runningKey: string | null): string {
     AnchoredBanner,
     CiWaitBanner,
     DeliveryDecision,
-    EvaluationCard,
-    KnowledgePanel,
     LeaseCard,
-    PrCommentsPanel,
     Banner,
     Button,
     EmptyState,
     Panel,
     RouterLink,
     RouterOutlet,
-    SectionTabs,
     Skeleton,
     UnderWayStrip,
     VoyageHeader,
+    VoyageHealthRail,
+    VoyageNav,
   ],
   providers: [
     VoyageContext,
     BranchReleases,
     SlotDeploys,
     AcceptanceEvaluations,
+    PrComments,
+    KnowledgeReviews,
   ],
   styleUrl: './voyage-shell.scss',
   template: `
@@ -104,15 +99,24 @@ export function runningTitle(title: string, runningKey: string | null): string {
         @case ('ready') {
           <ah-voyage-header />
           <ah-lease-card />
-          <ah-evaluation-card />
           <ah-under-way-strip />
           <ah-ci-wait-banner />
           <ah-anchored-banner />
           <ah-delivery-decision />
-          <ah-knowledge-panel />
-          <ah-pr-comments-panel />
-          <ah-section-tabs label="Voyage sections" [items]="tabs()" />
-          <router-outlet />
+          <ah-voyage-nav [key]="key()" />
+          <div
+            class="voyage__workspace"
+            [class.voyage__workspace--with-rail]="showHealthRail()"
+          >
+            <div class="voyage__main">
+              <router-outlet />
+            </div>
+            @if (showHealthRail()) {
+              <aside class="voyage__rail" aria-label="Voyage overview">
+                <ah-voyage-health-rail [key]="key()" />
+              </aside>
+            }
+          </div>
         }
         @case ('notFound') {
           <ah-panel>
@@ -159,19 +163,32 @@ export class VoyageShell {
   readonly key = input.required<string>();
 
   protected readonly context = inject(VoyageContext);
+  private readonly router = inject(Router);
+  private readonly navigated = toSignal(
+    this.router.events.pipe(filter((event) => event instanceof NavigationEnd)),
+    { initialValue: null }
+  );
 
-  protected readonly tabs = computed((): readonly SectionTab[] => {
-    const key = this.key();
-    const counts: Partial<Record<VoyageTab, number | null>> =
-      this.context.counts();
-    const running = this.context.story()?.status === 'running';
-    return VOYAGE_TABS.map((tab) => ({
-      id: tab,
-      label: VOYAGE_TAB_LABELS[tab],
-      link: ['/voyages', key, tab],
-      ...(tab in counts ? { count: counts[tab] ?? null } : {}),
-      ...(tab === 'runs' && running ? { live: 'a run is on' } : {}),
-    }));
+  /**
+   * Show the slim Voyage Health Rail only on overview tabs (`plan`, `packages`) once the voyage has moved past
+   * early planning / plan review — avoiding double-sidebar collisions on tabs that have their own right rail
+   * (`questions`, `runs`, `artifacts`, `plan` before a structured plan exists) and redundancy on `verification`.
+   */
+  protected readonly showHealthRail = computed(() => {
+    this.navigated();
+    const story = this.context.story();
+    if (story === null) return false;
+    if (
+      story.phase === 'intake' ||
+      story.phase === 'planning' ||
+      story.phase === 'plan_review'
+    ) {
+      return false;
+    }
+    const cleanUrl = this.router.url.split(/[?#]/)[0] ?? '';
+    const segments = cleanUrl.split('/').filter(Boolean);
+    const tab = segments[2] ?? 'plan';
+    return tab === 'plan' || tab === 'packages';
   });
 
   protected readonly errorView = computed(() => {
@@ -185,13 +202,8 @@ export class VoyageShell {
     // The tab routes set their own titles on navigation, so this runs again after each one and only adds or takes away
     // its prefix.
     const title = inject(Title);
-    const router = inject(Router);
-    const navigated = toSignal(
-      router.events.pipe(filter((event) => event instanceof NavigationEnd)),
-      { initialValue: null }
-    );
     effect(() => {
-      navigated();
+      this.navigated();
       const story = this.context.story();
       title.setTitle(
         runningTitle(
