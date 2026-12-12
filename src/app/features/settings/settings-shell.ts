@@ -272,6 +272,11 @@ export class SettingsShell {
           state: () => this.summary.environments(),
         },
         {
+          path: 'test-files',
+          label: 'Test files',
+          state: () => this.summary.testFiles(),
+        },
+        {
           path: 'defects',
           label: 'Defects',
           state: () => this.summary.defects(),

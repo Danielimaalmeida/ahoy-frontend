@@ -1,0 +1,12 @@
+{
+  "name": "orders-invalid-dates.csv",
+  "description": "12 orders, 3 with impossible dates.",
+  "mediaType": "text/csv",
+  "sizeBytes": 2048,
+  "createdBy": "sam",
+  "createdByName": null,
+  "createdAt": "2026-12-02T09:41:00.000Z",
+  "updatedBy": "sam",
+  "updatedByName": null,
+  "updatedAt": "2026-12-02T09:41:00.000Z"
+}

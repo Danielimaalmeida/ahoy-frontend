@@ -14,6 +14,7 @@ import type {
   DefectSettingsPage,
   EnvironmentsPage,
   SonarSettings,
+  TestFilesPage,
   TeamsSettingsPage,
 } from '@core/api/types';
 import { jobsOnLabel } from '@domain/agent-settings';
@@ -21,6 +22,7 @@ import { prCommentsStateLabel } from '@domain/pr-comment-settings';
 import { defectsStateLabel } from '@domain/defect-settings';
 import { branchReleasesStateLabel } from '@domain/branch-releases';
 import { environmentsStateLabel } from '@domain/environments';
+import { testFilesStateLabel } from '@domain/test-files';
 
 /** One section in the settings' side navigation: its state in a word, and whether it is off. */
 export interface SectionState {
@@ -102,6 +104,11 @@ export function environmentsState(page: EnvironmentsPage): SectionState {
   return environmentsStateLabel(page.environments.length);
 }
 
+/** "3 files", "1 file" or "None". */
+export function testFilesState(page: TestFilesPage): SectionState {
+  return testFilesStateLabel(page.files.length);
+}
+
 /** "2 repositories", "None", or "Cannot start" where the deployment's reconciler cannot start workflows. */
 export function branchReleasesState(
   page: BranchReleaseSettingsPage
@@ -147,6 +154,7 @@ export type SettingsSectionKey =
   | 'pr_comments'
   | 'defects'
   | 'environments'
+  | 'test_files'
   | 'branch_releases'
   | 'meetings'
   | 'product'
@@ -183,6 +191,8 @@ export class SettingsSummary {
   readonly defects = signal<SectionState | null>(null);
   /** The environments' state, once read. */
   readonly environments = signal<SectionState | null>(null);
+  /** The test file library's state, once read. */
+  readonly testFiles = signal<SectionState | null>(null);
   /** The branch releases' state, once read. */
   readonly branchReleases = signal<SectionState | null>(null);
   /** The meeting names' state, once read. */
@@ -213,6 +223,7 @@ export class SettingsSummary {
       prComments,
       defects,
       environments,
+      testFiles,
       releases,
       meetings,
       product,
@@ -228,6 +239,7 @@ export class SettingsSummary {
       this.claimed.has('pr_comments') ? null : this.api.getPrCommentSettings(),
       this.claimed.has('defects') ? null : this.api.getDefectSettings(),
       this.claimed.has('environments') ? null : this.api.getEnvironments(),
+      this.claimed.has('test_files') ? null : this.api.getTestFiles(),
       this.claimed.has('branch_releases')
         ? null
         : this.api.getBranchReleaseSettings(),
@@ -248,6 +260,8 @@ export class SettingsSummary {
     if (defects?.ok && this.defects() === null) this.defectsRead(defects.value);
     if (environments?.ok && this.environments() === null)
       this.environmentsRead(environments.value);
+    if (testFiles?.ok && this.testFiles() === null)
+      this.testFilesRead(testFiles.value);
     if (releases?.ok && this.branchReleases() === null)
       this.branchReleasesRead(releases.value);
     if (meetings?.ok && this.meetings() === null)
@@ -314,6 +328,12 @@ export class SettingsSummary {
   environmentsRead(page: EnvironmentsPage): void {
     this.admin.set(page.canEdit);
     this.environments.set(environmentsState(page));
+  }
+
+  /** What the Test files section read; only an admin may change its limits. */
+  testFilesRead(page: TestFilesPage): void {
+    this.admin.set(page.canEditLimits);
+    this.testFiles.set(testFilesState(page));
   }
 
   /** What the Branch releases section read. */

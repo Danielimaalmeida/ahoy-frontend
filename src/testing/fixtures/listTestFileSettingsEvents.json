@@ -1,0 +1,30 @@
+{
+  "items": [
+    {
+      "id": 91,
+      "type": "test_file.replaced",
+      "actor": "alex",
+      "actorName": "Alex Example",
+      "subject": "test_files",
+      "payload": {
+        "name": "invoice-3-lines.pdf",
+        "sizeBytes": 86016,
+        "mediaType": "application/pdf"
+      },
+      "createdAt": "2026-12-10T14:02:00.000Z"
+    },
+    {
+      "id": 90,
+      "type": "test_file.added",
+      "actor": "sam",
+      "actorName": null,
+      "subject": "test_files",
+      "payload": {
+        "name": "customers-50.csv",
+        "sizeBytes": 6144,
+        "mediaType": "text/csv"
+      },
+      "createdAt": "2026-12-02T09:41:00.000Z"
+    }
+  ]
+}

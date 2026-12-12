@@ -46,6 +46,7 @@ export type FakeApiOps = Pick<
   | 'evaluateSlotLease'
   | 'getStoryEvaluations'
   | 'getEvaluationEvidence'
+  | 'getEvaluationFile'
   | 'getJiraSettings'
   | 'listDefects'
   | 'ignoreDefect'
@@ -320,6 +321,11 @@ export class FakeApi implements FakeApiOps {
     return (
       this.handlers.getEvaluationEvidence?.(key, evidence) ?? unreachable()
     );
+  };
+
+  getEvaluationFile: FakeApiOps['getEvaluationFile'] = (key, file) => {
+    this.calls.push({ op: 'getEvaluationFile', args: [key, file.id] });
+    return this.handlers.getEvaluationFile?.(key, file) ?? unreachable();
   };
 
   getJiraSettings: FakeApiOps['getJiraSettings'] = () => {

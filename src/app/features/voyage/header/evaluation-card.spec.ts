@@ -69,6 +69,9 @@ describe('EvaluationCard', () => {
       )
       .on('getEvaluationEvidence', () =>
         Promise.resolve(ok(new Blob(['png'], { type: 'image/png' })))
+      )
+      .on('getEvaluationFile', () =>
+        Promise.resolve(ok(new Blob(['[]'], { type: 'application/json' })))
       );
     TestBed.configureTestingModule({
       providers: [
@@ -192,6 +195,50 @@ describe('EvaluationCard', () => {
     expect(
       api.callsOf('getEvaluationEvidence').map((c) => c.args)
     ).toContainEqual(['PROJ-123', ENDED.evidence[0]!.id]);
+  });
+
+  it('lists the test files the evaluation uploaded, beside the criterion that used them, and downloads a kept copy', async () => {
+    const saved: string[] = [];
+    const create = URL.createObjectURL;
+    const revoke = URL.revokeObjectURL;
+    URL.createObjectURL = () => 'blob:file';
+    URL.revokeObjectURL = () => undefined;
+    const listener = (event: Event) => {
+      if (event.target instanceof HTMLAnchorElement) {
+        saved.push(event.target.download);
+        event.preventDefault();
+      }
+    };
+    document.addEventListener('click', listener, true);
+    try {
+      evaluations = [ENDED];
+      const root = await render();
+      const section = root.querySelector(
+        '[aria-label="Test files the evaluation in slot-1 uploaded"]'
+      );
+      expect(parts(section?.querySelector('li') ?? null)).toBe(
+        'saved-filters.json From the library · 64 B · kept with the evidence Download'
+      );
+      root.querySelector<HTMLButtonElement>('.ac-item__head')!.click();
+      fixture.detectChanges();
+      const used = root.querySelector('[aria-label="Files uploaded for AC-1"]');
+      expect(parts(used?.querySelector('li') ?? null)).toBe(
+        'saved-filters.json From the library · 64 B Download'
+      );
+      [...(used?.querySelectorAll('button') ?? [])][0]!.click();
+      for (let i = 0; i < 3; i++) {
+        await settle();
+        await fixture.whenStable();
+      }
+      expect(api.callsOf('getEvaluationFile').map((c) => c.args)).toEqual([
+        ['PROJ-123', ENDED.files[0]!.id],
+      ]);
+      expect(saved).toEqual(['saved-filters.json']);
+    } finally {
+      document.removeEventListener('click', listener, true);
+      URL.createObjectURL = create;
+      URL.revokeObjectURL = revoke;
+    }
   });
 
   it('collapses the whole card to a compact header bar with an inline tally', async () => {

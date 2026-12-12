@@ -1,7 +1,11 @@
+import { DOCUMENT } from '@angular/common';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { ApiClient } from '@core/api/api-client';
 import { evidenceRead } from '@core/api/evidence-read';
-import type { StoryEvaluation } from '@core/api/types';
+import { isNotFound } from '@core/api/api-error';
+import { saveBlob } from '@core/api/save-file';
+import { techLine } from '@core/commands/command-error';
+import type { EvaluationFile, StoryEvaluation } from '@core/api/types';
 import { evidenceView, type EvidenceReader } from '@domain/browser-runs';
 import {
   criteriaTally,
@@ -12,6 +16,7 @@ import {
   type EvaluationTone,
 } from '@domain/evaluations';
 import { shortCommit } from '@domain/slot-deploys';
+import { bytesLabel, testFileSourceLabel } from '@domain/test-files';
 import { Button } from '@ui/button/button';
 import { BrowserReports } from '@ui/evidence/browser-reports';
 import { EvidenceGallery } from '@ui/evidence/evidence-gallery';
@@ -46,7 +51,8 @@ export function resultBadgeClass(result: EvaluationTone | null): string {
  * One acceptance evaluation in full (`ahoy-hosted` design §4 "Acceptance evaluation"): why and how the criteria came
  * out, proportional tally bar, commits tested, when and what it spent; collapsible acceptance criteria rows (all
  * collapsed by default with Expand all / Collapse all and status filter chips); collapsible evidence disclosure
- * (collapsed by default with compact screenshot/recording counts); and browser reports. Everything the agent wrote is
+ * (collapsed by default with compact screenshot/recording counts); the test files it uploaded, each criterion's beside
+ * its steps, to download; and browser reports. Everything the agent wrote is
  * untrusted text and shows as text. 0 AIU.
  */
 @Component({
@@ -332,6 +338,31 @@ export function resultBadgeClass(result: EvaluationTone | null): string {
       display: block;
       color: var(--ink-muted);
     }
+    .eval-files {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      font-size: 12px;
+    }
+    .eval-file {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 8px;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .eval-file__name {
+      font-weight: 600;
+    }
+    .eval-file__error {
+      margin: 0;
+      color: var(--status-halted-fg);
+      font-size: 12px;
+    }
     .evidence-disclosure {
       border: 1px solid var(--line-soft);
       border-radius: var(--radius-md);
@@ -599,6 +630,41 @@ export function resultBadgeClass(result: EvaluationTone | null): string {
                       </ol>
                     </details>
                   }
+                  @if (o.files?.length) {
+                    <ul
+                      class="eval-files"
+                      [attr.aria-label]="'Files uploaded for ' + row.id"
+                    >
+                      @for (name of o.files; track name) {
+                        @let kept = keptFile(name);
+                        <li class="eval-file">
+                          <span class="eval-file__name ah-mono">{{
+                            name
+                          }}</span>
+                          @if (kept) {
+                            <span class="ah-hint"
+                              >{{ sourceLabel(kept.source) }} ·
+                              {{ size(kept.sizeBytes) }}</span
+                            >
+                            <button
+                              type="button"
+                              ahButton="ghost"
+                              size="sm"
+                              [attr.aria-label]="'Download ' + name"
+                              [disabled]="downloading()"
+                              (click)="download(kept)"
+                            >
+                              Download
+                            </button>
+                          } @else {
+                            <span class="ah-hint"
+                              >Its copy is no longer kept.</span
+                            >
+                          }
+                        </li>
+                      }
+                    </ul>
+                  }
                 }
               </div>
             }
@@ -654,6 +720,44 @@ export function resultBadgeClass(result: EvaluationTone | null): string {
       <span class="ah-hint"
         >No screenshot or recording is kept for this evaluation.</span
       >
+    }
+
+    @if (e.files.length > 0) {
+      <section
+        class="evaluation__section"
+        [attr.aria-label]="
+          'Test files the evaluation in ' + e.slotKey + ' uploaded'
+        "
+      >
+        <h3 class="evaluation__title">
+          Test files
+          <span class="eval-count-pill">{{ e.files.length }}</span>
+        </h3>
+        <ul class="eval-files">
+          @for (f of e.files; track f.id) {
+            <li class="eval-file">
+              <span class="eval-file__name ah-mono">{{ f.name }}</span>
+              <span class="ah-hint"
+                >{{ sourceLabel(f.source) }} · {{ size(f.sizeBytes) }} · kept
+                with the evidence</span
+              >
+              <button
+                type="button"
+                ahButton="ghost"
+                size="sm"
+                [attr.aria-label]="'Download ' + f.name"
+                [disabled]="downloading()"
+                (click)="download(f)"
+              >
+                Download
+              </button>
+            </li>
+          }
+        </ul>
+        @if (downloadError(); as why) {
+          <p class="eval-file__error" role="alert">{{ why }}</p>
+        }
+      </section>
     }
 
     <ah-browser-reports
@@ -789,6 +893,35 @@ export class EvaluationDetails {
 
   protected toggleEvidence(): void {
     this.evidenceExpanded.update((open) => !open);
+  }
+
+  protected readonly sourceLabel = testFileSourceLabel;
+  protected readonly size = bytesLabel;
+  private readonly document = inject(DOCUMENT);
+  protected readonly downloading = signal(false);
+  /** Why the last download failed, in words. */
+  protected readonly downloadError = signal<string | null>(null);
+
+  /** The kept copy of a file a criterion names, or undefined once it expired. */
+  protected keptFile(name: string): EvaluationFile | undefined {
+    return this.evaluation().files.find((f) => f.name === name);
+  }
+
+  /** Saves a copy of a file the evaluation uploaded, under its name. */
+  protected async download(file: EvaluationFile): Promise<void> {
+    this.downloading.set(true);
+    this.downloadError.set(null);
+    const result = await this.api.getEvaluationFile(this.storyKey(), file);
+    this.downloading.set(false);
+    if (result.ok) {
+      saveBlob(this.document, result.value, file.name);
+      return;
+    }
+    this.downloadError.set(
+      isNotFound(result.error)
+        ? `Ahoy no longer keeps ${file.name}.`
+        : `${file.name} could not be downloaded (${techLine(result.error)}).`
+    );
   }
 
   /** Reads a screenshot's or a recording's bytes under the story. */

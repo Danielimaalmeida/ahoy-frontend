@@ -16,11 +16,12 @@ import { SettingsPage } from './settings-page';
 import { SettingsShell } from './settings-shell';
 import { SetupPage } from './setup-page';
 import { TeamsSettingsPage } from './teams-settings-page';
+import { TestFilesSettingsPage } from './test-files-settings-page';
 
 /**
  * Team settings: Setup first (what is still needed before stories run), then SonarQube, Jira, Confluence, the crew's
  * Teams channel, Figma, the agents' jobs, the phases, pull request comments, the defect watch, the environments a defect
- * is reproduced in, branch releases, the names of a meeting's two sides, the Product page's defaults and who may use
+ * is reproduced in, the test files an evaluation uploads, branch releases, the names of a meeting's two sides, the Product page's defaults and who may use
  * Ahoy, kept in the database and changed by admins, one section per page; last, the person's own Copilot token.
  * Reading and changing them is 0 AIU.
  */
@@ -84,6 +85,11 @@ export const SETTINGS_ROUTES: Routes = [
         path: 'environments',
         title: 'Environments · Team settings · Ahoy',
         component: EnvironmentsSettingsPage,
+      },
+      {
+        path: 'test-files',
+        title: 'Test files · Team settings · Ahoy',
+        component: TestFilesSettingsPage,
       },
       {
         path: 'branch-releases',

@@ -21,8 +21,12 @@
       "id": "AC-2",
       "text": "Saving a filter with an empty name shows a message under the name field."
     },
-    { "id": "AC-3", "text": "The filters can be exported as a CSV file." }
+    {
+      "id": "AC-3",
+      "text": "The filters can be exported as a CSV file."
+    }
   ],
   "result": null,
-  "evidence": []
+  "evidence": [],
+  "files": []
 }

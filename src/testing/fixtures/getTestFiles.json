@@ -1,0 +1,53 @@
+{
+  "canEditLimits": true,
+  "limits": {
+    "fileBytes": 10485760,
+    "libraryBytes": 209715200,
+    "version": 0,
+    "updatedBy": null,
+    "updatedByName": null,
+    "updatedAt": null
+  },
+  "usedBytes": 92160,
+  "maxFiles": 200,
+  "types": [
+    "csv",
+    "json",
+    "xml",
+    "txt",
+    "pdf",
+    "png",
+    "jpg",
+    "jpeg",
+    "gif",
+    "webp",
+    "xlsx",
+    "zip"
+  ],
+  "files": [
+    {
+      "name": "invoice-3-lines.pdf",
+      "description": "A supplier invoice with 3 lines, VAT at 23% and a total of 1 234,50.",
+      "mediaType": "application/pdf",
+      "sizeBytes": 86016,
+      "createdBy": "alex",
+      "createdByName": "Alex Example",
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "updatedBy": "alex",
+      "updatedByName": "Alex Example",
+      "updatedAt": "2026-12-10T14:02:00.000Z"
+    },
+    {
+      "name": "customers-50.csv",
+      "description": "50 made-up customers, header row, comma-separated, UTF-8.",
+      "mediaType": "text/csv",
+      "sizeBytes": 6144,
+      "createdBy": "sam",
+      "createdByName": null,
+      "createdAt": "2026-12-02T09:41:00.000Z",
+      "updatedBy": "sam",
+      "updatedByName": null,
+      "updatedAt": "2026-12-02T09:41:00.000Z"
+    }
+  ]
+}
