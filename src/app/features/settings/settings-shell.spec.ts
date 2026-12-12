@@ -137,7 +137,7 @@ describe('the Team settings frame', () => {
 
   afterEach(() => http.verify());
 
-  it('opens on Setup, names each section with its state and marks the one on show', async () => {
+  it('opens on Setup, names each section with its state in its group and marks the one on show', async () => {
     // The app's one read of Setup, at start.
     void TestBed.inject(SetupStore).load();
     await harness.navigateByUrl('/settings');
@@ -149,21 +149,31 @@ describe('the Team settings frame', () => {
     const links = [...(nav?.querySelectorAll('a') ?? [])];
     expect(links.map((a) => text(a))).toEqual([
       'Setup 6 of 8',
-      'SonarQube 2 servers',
       'Jira On',
       'Confluence On',
-      'Teams On',
+      'SonarQube 2 servers',
       'Figma On',
+      'Teams On',
       'Agents 2 of 5 on',
       'Phases 1 changed',
       'Pull request comments Replies off',
-      'Defects Off',
-      'Environments 2 environments',
       'Branch releases 1 repository',
+      'Environments 2 environments',
+      'Defects Off',
+      'People 3 people',
       'Meetings Defaults',
       'Product None',
-      'People 3 people',
       'My Copilot token',
+    ]);
+    expect(
+      [...(nav?.querySelectorAll('.nav__group') ?? [])].map((g) => text(g))
+    ).toEqual([
+      'Start here',
+      'Connections',
+      'Delivery',
+      'Testing',
+      'Team',
+      'You',
     ]);
     expect(links[0]?.getAttribute('aria-current')).toBe('page');
     expect(links[0]?.querySelector('.nav__state--todo')).not.toBeNull();
@@ -171,12 +181,12 @@ describe('the Team settings frame', () => {
     expect(text(document.querySelector('h2'))).toBe('Setup');
     expect(text(root)).toContain('You can change these · admin');
 
-    links[2]?.click();
+    links[1]?.click();
     await settle();
     answerAll();
     await settle();
     expect(text(document.querySelector('h2'))).toBe('Jira');
-    expect(links[2]?.getAttribute('aria-current')).toBe('page');
+    expect(links[1]?.getAttribute('aria-current')).toBe('page');
     expect(links[0]?.getAttribute('aria-current')).toBeNull();
   });
 
