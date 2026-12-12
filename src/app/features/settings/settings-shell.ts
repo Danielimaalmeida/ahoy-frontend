@@ -12,6 +12,12 @@ interface Section {
   readonly state: () => SectionState | null;
 }
 
+/** A labelled group of sections in the side navigation, set apart from the one above it by a line. */
+interface SectionGroup {
+  readonly label: string;
+  readonly sections: readonly Section[];
+}
+
 /**
  * The frame of Team settings: the title, whether the person is an admin, and the sections in a side navigation with
  * each one's state ("2 servers", "On"). The section itself is the routed page. 0 AIU.
@@ -70,11 +76,19 @@ interface Section {
     }
     .nav__group {
       padding: 10px 10px 4px;
+      margin-top: 6px;
+      border-top: 1px solid var(--line);
+      padding-top: 14px;
       font-size: 11px;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.05em;
       color: var(--ink-muted);
+    }
+    .nav__group:first-child {
+      margin-top: 0;
+      border-top: 0;
+      padding-top: 10px;
     }
     .nav__item {
       display: flex;
@@ -149,20 +163,22 @@ interface Section {
             }}</span>
           }
         </a>
-        <span class="nav__group">Team</span>
-        @for (s of sections; track s.path) {
-          <a
-            class="nav__item"
-            [routerLink]="s.path"
-            routerLinkActive="nav__item--current"
-            ariaCurrentWhenActive="page"
-            >{{ s.label }}
-            @if (s.state(); as state) {
-              <span class="nav__state" [class.nav__state--off]="state.off">{{
-                state.label
-              }}</span>
-            }
-          </a>
+        @for (g of groups; track g.label) {
+          <span class="nav__group">{{ g.label }}</span>
+          @for (s of g.sections; track s.path) {
+            <a
+              class="nav__item"
+              [routerLink]="s.path"
+              routerLinkActive="nav__item--current"
+              ariaCurrentWhenActive="page"
+              >{{ s.label }}
+              @if (s.state(); as state) {
+                <span class="nav__state" [class.nav__state--off]="state.off">{{
+                  state.label
+                }}</span>
+              }
+            </a>
+          }
         }
         <span class="nav__group">You</span>
         <a
@@ -202,52 +218,85 @@ export class SettingsShell {
     if (step.state === 'attention') return { label: 'Check', todo: true };
     return null;
   });
-  protected readonly sections: readonly Section[] = [
-    { path: 'sonar', label: 'SonarQube', state: () => this.summary.sonar() },
-    { path: 'jira', label: 'Jira', state: () => this.summary.jira() },
+  /** The sections between Setup and My Copilot token, grouped by what they set up. */
+  protected readonly groups: readonly SectionGroup[] = [
     {
-      path: 'confluence',
-      label: 'Confluence',
-      state: () => this.summary.confluence(),
-    },
-    { path: 'teams', label: 'Teams', state: () => this.summary.teams() },
-    { path: 'figma', label: 'Figma', state: () => this.summary.figma() },
-    { path: 'agents', label: 'Agents', state: () => this.summary.agents() },
-    { path: 'phases', label: 'Phases', state: () => this.summary.phases() },
-    {
-      path: 'pr-comments',
-      label: 'Pull request comments',
-      state: () => this.summary.prComments(),
-    },
-    {
-      path: 'defects',
-      label: 'Defects',
-      state: () => this.summary.defects(),
+      label: 'Connections',
+      sections: [
+        { path: 'jira', label: 'Jira', state: () => this.summary.jira() },
+        {
+          path: 'confluence',
+          label: 'Confluence',
+          state: () => this.summary.confluence(),
+        },
+        {
+          path: 'sonar',
+          label: 'SonarQube',
+          state: () => this.summary.sonar(),
+        },
+        { path: 'figma', label: 'Figma', state: () => this.summary.figma() },
+        { path: 'teams', label: 'Teams', state: () => this.summary.teams() },
+      ],
     },
     {
-      path: 'environments',
-      label: 'Environments',
-      state: () => this.summary.environments(),
+      label: 'Delivery',
+      sections: [
+        {
+          path: 'agents',
+          label: 'Agents',
+          state: () => this.summary.agents(),
+        },
+        {
+          path: 'phases',
+          label: 'Phases',
+          state: () => this.summary.phases(),
+        },
+        {
+          path: 'pr-comments',
+          label: 'Pull request comments',
+          state: () => this.summary.prComments(),
+        },
+        {
+          path: 'branch-releases',
+          label: 'Branch releases',
+          state: () => this.summary.branchReleases(),
+        },
+      ],
     },
     {
-      path: 'branch-releases',
-      label: 'Branch releases',
-      state: () => this.summary.branchReleases(),
+      label: 'Testing',
+      sections: [
+        {
+          path: 'environments',
+          label: 'Environments',
+          state: () => this.summary.environments(),
+        },
+        {
+          path: 'defects',
+          label: 'Defects',
+          state: () => this.summary.defects(),
+        },
+      ],
     },
     {
-      path: 'meetings',
-      label: 'Meetings',
-      state: () => this.summary.meetings(),
-    },
-    {
-      path: 'product',
-      label: 'Product',
-      state: () => this.summary.product(),
-    },
-    {
-      path: 'people',
-      label: 'People',
-      state: () => this.summary.people(),
+      label: 'Team',
+      sections: [
+        {
+          path: 'people',
+          label: 'People',
+          state: () => this.summary.people(),
+        },
+        {
+          path: 'meetings',
+          label: 'Meetings',
+          state: () => this.summary.meetings(),
+        },
+        {
+          path: 'product',
+          label: 'Product',
+          state: () => this.summary.product(),
+        },
+      ],
     },
   ];
 
