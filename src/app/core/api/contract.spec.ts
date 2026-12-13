@@ -146,6 +146,7 @@ import listModels from '@testing/fixtures/listModels.json';
 import listGateRecords from '@testing/fixtures/listGateRecords.json';
 import listQuestions from '@testing/fixtures/listQuestions.json';
 import listRefinements from '@testing/fixtures/listRefinements.json';
+import getFlow from '@testing/fixtures/getFlow.json';
 import listStories from '@testing/fixtures/listStories.json';
 import listStoryEvents from '@testing/fixtures/listStoryEvents.json';
 import listStoryRuns from '@testing/fixtures/listStoryRuns.json';
@@ -243,6 +244,7 @@ const CLIENT_OPERATIONS: readonly (readonly [string, unknown])[] = [
   ['getMetrics', getMetrics],
   ['getMetricsTrends', getMetricsTrends],
   ['getHealth', getHealth],
+  ['getFlow', getFlow],
   ['listStories', listStories],
   ['startStory', startStory],
   ['getStory', getStory],
@@ -478,7 +480,7 @@ describe('the contract (openapi/ahoy-v1.yaml, through its JSON mirror)', () => {
     ];
     expect(members(inTheContract)).toEqual(members(expected));
     expect(CLIENT_OPERATIONS.length + NO_CONTENT_OPERATIONS.length + 7).toBe(
-      200
+      201
     );
   });
 

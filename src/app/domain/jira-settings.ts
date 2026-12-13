@@ -24,6 +24,37 @@ export const MAX_FIXED_FIELD_JSON_CHARS = 2000;
 export const MAX_SUMMARY_PREFIX_CHARS = 40;
 /** Most characters of the backlog query. */
 export const MAX_BACKLOG_JQL_CHARS = 4000;
+/** Most Jira statuses that mean "ready to start" (`ahoy-hosted` `MAX_READY_STATUSES`). */
+export const MAX_READY_STATUSES = 20;
+/** Most characters of one ready status (`ahoy-hosted` `MAX_STATUS_CHARS`). */
+export const MAX_READY_STATUS_CHARS = 100;
+
+/** The ready statuses typed one per line, or the first problem the API would answer for them. */
+export function readyStatusesFromLines(
+  text: string
+): { readonly statuses: string[] } | { readonly problem: string } {
+  const statuses: string[] = [];
+  const seen = new Set<string>();
+  for (const line of text.split('\n')) {
+    const name = line.trim();
+    if (name === '') continue;
+    if (hasControlCharacter(name))
+      return {
+        problem: 'A status cannot hold tabs or other control characters.',
+      };
+    if (name.length > MAX_READY_STATUS_CHARS)
+      return {
+        problem: `A status has at most ${MAX_READY_STATUS_CHARS} characters.`,
+      };
+    const key = name.toLowerCase();
+    if (seen.has(key)) return { problem: `${name} is listed twice.` };
+    seen.add(key);
+    statuses.push(name);
+  }
+  if (statuses.length > MAX_READY_STATUSES)
+    return { problem: `At most ${MAX_READY_STATUSES} statuses.` };
+  return { statuses };
+}
 
 /** Whether Ahoy writes the field itself, so it cannot be fixed. */
 export function isReservedJiraField(id: string): boolean {
@@ -239,6 +270,16 @@ function jiraChangeWords(
           ? 'Removed the story summary prefix'
           : `Set the story summary prefix to “${String(to)}”`,
       ];
+    case 'readyStatuses': {
+      const names = Array.isArray(to)
+        ? to.filter((n): n is string => typeof n === 'string')
+        : [];
+      return [
+        names.length === 0
+          ? 'Cleared the ready to start statuses'
+          : `Set the ready to start statuses to ${listLabel(names)}`,
+      ];
+    }
     case 'storyFields': {
       const words: string[] = [];
       const added = fieldNames(change['added']);

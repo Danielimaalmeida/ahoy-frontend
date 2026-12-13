@@ -33,6 +33,8 @@ import {
 import { MAX_NAME_CHARS, TEST_FILE_NAME } from '@domain/test-files';
 import {
   ACCEPTANCE_VERDICTS,
+  FLOW_ACCEPTANCE_STATUSES,
+  FLOW_PULL_REQUEST_STATES,
   CRITERION_RESULTS,
   DEFECT_TRIAGES,
   ENVIRONMENT_TEST_RESULTS,
@@ -293,6 +295,11 @@ import {
   type ConversationSummary,
   type ConversationTurn,
   type ProposalFlag,
+  type FlowAcceptance,
+  type FlowBoard,
+  type FlowItem,
+  type FlowPackageCounts,
+  type FlowPullRequest,
 } from './types';
 
 const storyKey = patterned(
@@ -1936,6 +1943,7 @@ const jiraSettings = shape<JiraSettings>({
   ),
   storySummaryPrefix: boundedText('at most 40 characters', 0, 40),
   storyFields: arrayOf(jiraFixedField),
+  readyStatuses: arrayOf(boundedText('1 to 100 characters', 1, 100)),
   version: wholeNumber('a version', 1),
   updatedBy: actor,
   updatedByName: nullable(text),
@@ -3281,5 +3289,50 @@ export const isConversation = guard<Conversation>(
       ...conversationModelFields,
       team: conversationModel,
     }),
+  })
+);
+
+const flowPackageCounts = shape<FlowPackageCounts>({
+  total: count,
+  done: count,
+  awaitingCi: count,
+  inProgress: count,
+  stuck: count,
+});
+
+const flowPullRequest = shape<FlowPullRequest>({
+  repo: nonEmptyText,
+  number: wholeNumber('a pull request number', 1),
+  url: nullable(text),
+  state: oneOf(FLOW_PULL_REQUEST_STATES),
+});
+
+const flowAcceptance = shape<FlowAcceptance>({
+  runId,
+  slotKey: nonEmptyText,
+  status: oneOf(FLOW_ACCEPTANCE_STATUSES),
+  passed: count,
+  total: count,
+  createdAt: timestamp,
+});
+
+const flowItem = shape<FlowItem>({
+  story,
+  phaseSince: timestamp,
+  openQuestions: count,
+  workPackages: flowPackageCounts,
+  pullRequests: arrayOf(flowPullRequest),
+  slot: nullable(slotLease),
+  releases: arrayOf(branchRelease),
+  acceptance: nullable(flowAcceptance),
+});
+
+/** The In progress page, as `getFlow` answers it. */
+export const isFlowBoard = guard<FlowBoard>(
+  'FlowBoard',
+  shape<FlowBoard>({
+    doneDays: wholeNumber('a number of days from 0 to 90', 0, 90),
+    truncated: flag,
+    items: arrayOf(flowItem),
   })
 );

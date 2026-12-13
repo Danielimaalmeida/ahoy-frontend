@@ -28,6 +28,7 @@ function settingsWith(baseUrl: string): JiraSettingsPage {
       currentSprint: null,
       storySummaryPrefix: '',
       storyFields: [],
+      readyStatuses: [],
       version: 1,
       updatedBy: 'admin@example.com',
       updatedByName: null,

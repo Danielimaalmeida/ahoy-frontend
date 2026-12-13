@@ -39,6 +39,7 @@ import {
 } from './jira-connection-dialog';
 import { JiraFieldDialog, type JiraFieldData } from './jira-field-dialog';
 import { JiraPrefixDialog, type JiraPrefixData } from './jira-prefix-dialog';
+import { JiraReadyDialog, type JiraReadyData } from './jira-ready-dialog';
 import { JiraSettingsStore } from './jira-settings-store';
 import { settingsErrorView } from './settings-errors';
 
@@ -542,6 +543,38 @@ type PreviewState =
 
             <ah-panel>
               <ah-panel-head
+                heading="Ready to start"
+                subtitle="The In progress page lists backlog stories in these Jira statuses in its first column."
+              >
+                @if (store.canEdit()) {
+                  <button
+                    ahButton="ghost"
+                    size="sm"
+                    type="button"
+                    ahPanelActions
+                    (click)="ready(jira)"
+                  >
+                    Edit statuses
+                  </button>
+                }
+              </ah-panel-head>
+              <dl class="dl">
+                <dt>Statuses</dt>
+                <dd>
+                  @if (jira.readyStatuses.length > 0) {
+                    <span>{{ jira.readyStatuses.join(', ') }}</span>
+                  } @else {
+                    <span class="ah-hint"
+                      >None: the In progress page has no stories ready to
+                      start.</span
+                    >
+                  }
+                </dd>
+              </dl>
+            </ah-panel>
+
+            <ah-panel>
+              <ah-panel-head
                 heading="Stories from meetings"
                 subtitle="Every story Ahoy creates from a meeting starts with this prefix and carries these fields."
               >
@@ -905,6 +938,14 @@ export class JiraSettingsPage {
   /** Opens the board dialog. */
   protected board(jira: JiraSettings): void {
     this.dialogs.open<boolean, JiraBoardData>(JiraBoardDialog, {
+      data: { store: this.store, jira },
+      width: '480px',
+    });
+  }
+
+  /** Opens the ready to start statuses dialog. */
+  protected ready(jira: JiraSettings): void {
+    this.dialogs.open<boolean, JiraReadyData>(JiraReadyDialog, {
       data: { store: this.store, jira },
       width: '480px',
     });

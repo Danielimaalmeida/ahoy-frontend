@@ -256,10 +256,10 @@ describe('App shell', () => {
   });
 
   describe('top bar', () => {
-    it('counts the voyages that wait on a person on Needs you: Needs answers, Needs decision and Halted', async () => {
+    it('counts the voyages that wait on a person on In progress: Needs answers, Needs decision and Halted', async () => {
       const { root } = await shell();
       expect(text(root.querySelector('.ah-nav__item[aria-current=page]'))).toBe(
-        'Needs you 4'
+        'In progress 4'
       );
       expect(text(root.querySelector('.ah-count'))).toBe('4');
     });
@@ -428,7 +428,7 @@ describe('App shell', () => {
   describe('titles', () => {
     it('names the page in the document title', async () => {
       const { go } = await shell('/');
-      expect(document.title).toBe('Needs you · Ahoy');
+      expect(document.title).toBe('In progress · Ahoy');
       await go('/voyages?status=halted');
       expect(document.title).toBe('Voyages · Ahoy');
     });

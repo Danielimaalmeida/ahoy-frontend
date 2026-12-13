@@ -48,6 +48,8 @@ export type FakeApiOps = Pick<
   | 'getEvaluationEvidence'
   | 'getEvaluationFile'
   | 'getJiraSettings'
+  | 'listJiraBacklog'
+  | 'getFlow'
   | 'listDefects'
   | 'ignoreDefect'
   | 'unignoreDefect'
@@ -331,6 +333,16 @@ export class FakeApi implements FakeApiOps {
   getJiraSettings: FakeApiOps['getJiraSettings'] = () => {
     this.calls.push({ op: 'getJiraSettings', args: [] });
     return this.handlers.getJiraSettings?.() ?? unreachable();
+  };
+
+  listJiraBacklog: FakeApiOps['listJiraBacklog'] = () => {
+    this.calls.push({ op: 'listJiraBacklog', args: [] });
+    return this.handlers.listJiraBacklog?.() ?? unreachable();
+  };
+
+  getFlow: FakeApiOps['getFlow'] = (doneDays) => {
+    this.calls.push({ op: 'getFlow', args: [doneDays] });
+    return this.handlers.getFlow?.(doneDays) ?? unreachable();
   };
 
   listDefects: FakeApiOps['listDefects'] = () => {
