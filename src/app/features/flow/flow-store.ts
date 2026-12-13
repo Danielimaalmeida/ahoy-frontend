@@ -11,8 +11,8 @@ import { ApiClient } from '@core/api/api-client';
 import type { FlowBoard, JiraBacklog, JiraBacklogIssue } from '@core/api/types';
 import { CLOCK, type Timer } from '@core/realtime/clock';
 import { isReadyStatus } from '@domain/flow';
-import { StoreResource } from './resource';
-import { StoriesStore } from './stories-store';
+import { StoreResource } from '@core/stores/resource';
+import { StoriesStore } from '@core/stores/stories-store';
 
 /** How long the page waits after a voyage changes before it reads `/flow` again, so a burst of events reads it once. */
 export const FLOW_REFRESH_DELAY_MS = 1500;

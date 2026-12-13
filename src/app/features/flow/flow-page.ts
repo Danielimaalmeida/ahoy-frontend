@@ -3,7 +3,6 @@ import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import type { FlowItem } from '@core/api/types';
 import { CLOCK } from '@core/realtime/clock';
-import { FlowStore } from '@core/stores/flow-store';
 import { JiraLinks } from '@core/stores/jira-links';
 import { formatAiu } from '@domain/aiu';
 import {
@@ -14,19 +13,24 @@ import {
   flowTurn,
   medianMs,
   pullRequestWords,
+  readinessWords,
   releaseWords,
   slotWords,
   type FlowColumn,
   type TurnWords,
 } from '@domain/flow';
 import { ownerLabel } from '@domain/identifiers';
-import { phaseLabel, phasePosition } from '@domain/phases';
+import { readinessSummary } from '@domain/harness-fit';
+import { PHASES, phaseIndex, phaseLabel } from '@domain/phases';
+import { clockTime } from '@domain/slot-deploys';
+import type { BacklogReadiness } from '@domain/types';
 import { Banner } from '@ui/banner/banner';
 import { Button } from '@ui/button/button';
 import { RelativePipe } from '@ui/pipes/relative.pipe';
 import { Skeleton } from '@ui/skeleton/skeleton';
 import { StatusBadge } from '@ui/status-badge/status-badge';
 import { Key } from '@ui/table/table';
+import { FlowStore } from './flow-store';
 
 /** One card of the board: the item and what the card says about it. */
 interface Card {
@@ -130,7 +134,7 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
       display: flex;
       align-items: baseline;
       gap: var(--space-1\\.5);
-      padding: 2px 4px 0;
+      padding: 0 var(--space-1);
       margin: 0;
       font-size: 13px;
       font-weight: 700;
@@ -143,13 +147,13 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
     .col__sub {
       font-size: 11px;
       color: var(--ink-muted);
-      padding: 0 4px;
-      margin-top: -6px;
+      padding: 0 var(--space-1);
+      margin-top: calc(-1 * var(--space-1\\.5));
     }
     .col__empty {
       font-size: 12px;
       color: var(--ink-muted);
-      padding: var(--space-2) 4px;
+      padding: var(--space-2) var(--space-1);
     }
     .cards {
       list-style: none;
@@ -163,10 +167,10 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
       background: var(--surface);
       border: 1px solid var(--line);
       border-radius: var(--radius-md);
-      padding: 10px;
+      padding: var(--space-2\\.5);
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: var(--space-1\\.5);
       min-width: 0;
       overflow-wrap: anywhere;
     }
@@ -183,10 +187,10 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 6px;
+      gap: var(--space-1\\.5);
     }
     .card__top ah-status-badge,
-    .card__top .ah-tag {
+    .card__top .ah-badge {
       margin-left: auto;
     }
     .card__title {
@@ -229,7 +233,7 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: 3px;
+      gap: var(--space-1);
       font-size: 11.5px;
       color: var(--ink-soft);
     }
@@ -237,37 +241,11 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 6px;
+      gap: var(--space-1\\.5);
     }
     .lines a {
       font-family: var(--font-mono);
       color: var(--accent-text);
-    }
-    .tag {
-      display: inline-flex;
-      align-items: center;
-      height: 18px;
-      padding: 0 7px;
-      border-radius: var(--radius-pill);
-      font-weight: 600;
-      font-size: 10.5px;
-      white-space: nowrap;
-    }
-    .tag--done {
-      background: var(--status-done-bg);
-      color: var(--status-done-fg);
-    }
-    .tag--running {
-      background: var(--status-running-bg);
-      color: var(--status-running-fg);
-    }
-    .tag--halted {
-      background: var(--status-halted-bg);
-      color: var(--status-halted-fg);
-    }
-    .tag--neutral {
-      border: 1px dashed var(--line-strong);
-      color: var(--ink-muted);
     }
     .card__foot {
       display: flex;
@@ -275,7 +253,7 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
       align-items: center;
       gap: var(--space-2);
       border-top: 1px solid var(--line-soft);
-      padding-top: 6px;
+      padding-top: var(--space-1\\.5);
       font-size: 11.5px;
       color: var(--ink-muted);
     }
@@ -300,7 +278,7 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
           <ul class="flow__stats" aria-label="Summary">
             @if (waitingOnYou() > 0) {
               <li class="you">
-                <b>{{ waitingOnYou() }}</b> wait on a person
+                <b>{{ waitingOnYou() }}</b> wait on you
               </li>
             }
             <li>
@@ -388,6 +366,14 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
                       <span ahKey>{{ issue.key }}</span>
                       <span class="ah-tag">{{ issue.status }}</span>
                     </div>
+                    <span
+                      class="ah-badge ah-badge--{{
+                        readinessWords(issue.readiness.verdict).badge
+                      }}"
+                      [attr.title]="readinessText(issue.readiness)"
+                      >Harness:
+                      {{ readinessWords(issue.readiness.verdict).label }}</span
+                    >
                     <span class="card__title">{{ issue.summary }}</span>
                     <div class="card__foot">
                       @if (jiraUrl(issue.key); as url) {
@@ -407,7 +393,7 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
                         class="since"
                         routerLink="/voyages/new"
                         [queryParams]="{ key: issue.key, title: issue.summary }"
-                        [attr.aria-label]="'Start a voyage for ' + issue.key"
+                        [attr.aria-label]="'Start voyage for ' + issue.key"
                         >Start voyage</a
                       >
                     </div>
@@ -564,7 +550,7 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
               } @else {
                 <span class="ah-mono">{{ pr.repo }} #{{ pr.number }}</span>
               }
-              <span class="tag tag--{{ prWords(pr.state).tone }}">{{
+              <span class="ah-badge ah-badge--{{ prWords(pr.state).badge }}">{{
                 prWords(pr.state).label
               }}</span>
             </li>
@@ -578,9 +564,10 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
                 [attr.aria-label]="'Open ' + slot.slotKey + ' (new tab)'"
                 >{{ slot.slotKey }} ↗</a
               >
-              <span class="tag tag--{{ slotWords(slot.state).tone }}">{{
-                slotWords(slot.state).label
-              }}</span>
+              <span
+                class="ah-badge ah-badge--{{ slotWords(slot.state).badge }}"
+                >{{ slotWords(slot.state).label }}</span
+              >
               @if (slot.endsAt) {
                 <span>until {{ until(slot.endsAt) }}</span>
               }
@@ -589,9 +576,12 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
           @for (release of item.releases; track release.id) {
             <li>
               <span class="ah-mono">TEST</span>
-              <span class="tag tag--{{ releaseWords(release.status).tone }}">{{
-                releaseWords(release.status).label
-              }}</span>
+              <span
+                class="ah-badge ah-badge--{{
+                  releaseWords(release.status).badge
+                }}"
+                >{{ releaseWords(release.status).label }}</span
+              >
               <span>{{ release.repo }} #{{ release.prNumber }}</span>
             </li>
           }
@@ -610,6 +600,7 @@ export class FlowPage {
   protected readonly prWords = pullRequestWords;
   protected readonly slotWords = slotWords;
   protected readonly releaseWords = releaseWords;
+  protected readonly readinessWords = readinessWords;
 
   private readonly items = computed(
     () => this.store.board.value()?.items ?? []
@@ -639,7 +630,7 @@ export class FlowPage {
     for (const column of VOYAGE_COLUMNS)
       byColumn[column].sort(
         (a, b) =>
-          Number(b.turn.turn === 'you') - Number(a.turn.turn === 'you') ||
+          Number(needsPerson(b.turn)) - Number(needsPerson(a.turn)) ||
           a.item.phaseSince.localeCompare(b.item.phaseSince)
       );
     return byColumn;
@@ -649,7 +640,7 @@ export class FlowPage {
   protected readonly delivered = computed(() =>
     this.items()
       .filter((i) => flowColumn(i.story) === 'done')
-      .sort((a, b) => b.story.updatedAt.localeCompare(a.story.updatedAt))
+      .sort((a, b) => b.phaseSince.localeCompare(a.phaseSince))
   );
 
   protected readonly inAhoy = computed(
@@ -658,16 +649,16 @@ export class FlowPage {
 
   protected readonly waitingOnYou = computed(
     () =>
-      VOYAGE_COLUMNS.flatMap((c) => this.cards()[c]).filter(
-        (c) => c.turn.turn === 'you'
+      VOYAGE_COLUMNS.flatMap((c) => this.cards()[c]).filter((c) =>
+        needsPerson(c.turn)
       ).length
   );
 
-  /** The median time from start to delivery of the voyages delivered lately, or null for none. */
+  /** The median time from start (the voyage's creation) to delivery (its move to done), or null for none. */
   protected readonly cycleTime = computed(() => {
     const median = medianMs(
       this.delivered().map(
-        (i) => Date.parse(i.story.updatedAt) - Date.parse(i.story.createdAt)
+        (i) => Date.parse(i.phaseSince) - Date.parse(i.story.createdAt)
       )
     );
     return median === null ? null : cycleTimeLabel(median);
@@ -716,20 +707,26 @@ export class FlowPage {
   protected until(at: string): string {
     const date = new Date(at);
     if (Number.isNaN(date.getTime())) return '—';
-    const time = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
     return date.toDateString() === this.clock.now().toDateString()
-      ? time
-      : `${date.toLocaleDateString()} ${time}`;
+      ? clockTime(date)
+      : `${date.toLocaleDateString()} ${clockTime(date)}`;
   }
+
+  protected readinessText(readiness: BacklogReadiness): string {
+    return readinessSummary(readiness);
+  }
+}
+
+/** Whether a person must act: answer, decide, or resume or unblock a stopped voyage. */
+function needsPerson(turn: TurnWords): boolean {
+  return turn.turn === 'you' || turn.turn === 'halted';
 }
 
 /** "Implementation · 5 of 8", or the phase alone when it has no position. */
 function stepOf(phase: string): string {
-  const position = phasePosition(phase);
+  const index = phaseIndex(phase);
   const words = phaseLabel(phase);
-  return position === null
-    ? words
-    : `${words} · ${position.replace('Phase ', '')}`;
+  return index === null ? words : `${words} · ${index} of ${PHASES.length}`;
 }
 
 /** The card's button: what a person does on a voyage waiting on them; the others open it from the title. */

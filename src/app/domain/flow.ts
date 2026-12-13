@@ -1,9 +1,12 @@
 /**
  * The In progress page in words (`ahoy-hosted` design §5 "In progress"): which column a story goes in, whose turn it is,
- * what is happening inside its phase, and how its pull requests and environments stand. Pure: time comes in as `now`.
+ * what is happening inside its phase, and how its pull requests and environments stand. Pure: no clock, no I/O.
  */
 import { explainHalt } from './halt';
-import type { StoryStatus } from './types';
+import { readinessPresentation } from './harness-fit';
+import type { PHASES } from './phases';
+import { leaseStateLabel, type LeaseState } from './slot-deploys';
+import type { BacklogReadiness, StoryStatus } from './types';
 
 /** The board's columns, left to right. */
 export const FLOW_COLUMNS = [
@@ -26,7 +29,8 @@ export const FLOW_COLUMN_WORDS: Readonly<
   done: { heading: 'Done', sub: 'Delivered lately' },
 };
 
-const COLUMN_OF_PHASE: Readonly<Record<string, FlowColumn>> = {
+/** The column of each phase; `blocked` is in Build, since only the rework and CI fix ceilings stop a story there. */
+const COLUMN_OF_PHASE = {
   intake: 'plan',
   planning: 'plan',
   plan_review: 'plan',
@@ -35,7 +39,16 @@ const COLUMN_OF_PHASE: Readonly<Record<string, FlowColumn>> = {
   pr_review: 'build',
   delivery_gate: 'deliver',
   done: 'done',
-};
+  blocked: 'build',
+} as const satisfies Record<(typeof PHASES)[number] | 'blocked', FlowColumn>;
+
+/** Whether a story is blocked at a ceiling: `terminal` at `blocked`, until a person unblocks it. */
+export function isBlocked(story: {
+  readonly phase: string;
+  readonly status: StoryStatus;
+}): boolean {
+  return story.status === 'terminal' && story.phase === 'blocked';
+}
 
 /** The column of a voyage: its phase's, `done` once delivered; a phase the page does not know goes in Plan. */
 export function flowColumn(story: {
@@ -43,7 +56,8 @@ export function flowColumn(story: {
   readonly status: StoryStatus;
 }): FlowColumn {
   if (story.status === 'terminal' && story.phase === 'done') return 'done';
-  return COLUMN_OF_PHASE[story.phase] ?? 'plan';
+  const known: Readonly<Record<string, FlowColumn>> = COLUMN_OF_PHASE;
+  return known[story.phase] ?? 'plan';
 }
 
 /** What the page reads of one voyage (`FlowItem`), so that a test can build one by hand. */
@@ -88,6 +102,8 @@ const busySlot = (facts: FlowFacts): boolean =>
 /** Whose turn it is on a voyage, and in which words. */
 export function flowTurn(facts: FlowFacts): TurnWords {
   const { story } = facts;
+  if (isBlocked(story))
+    return { turn: 'halted', label: 'Blocked: a person must unblock it' };
   if (story.status === 'terminal' || story.status === 'cancelled')
     return { turn: 'done', label: 'Delivered' };
   if (story.status === 'halted') return { turn: 'halted', label: 'Halted' };
@@ -124,12 +140,13 @@ export function plural(n: number, word: string): string {
 /** What is happening inside the phase, in one line; null when there is nothing to add to the turn. */
 export function flowNow(facts: FlowFacts): string | null {
   const { story, workPackages: wp } = facts;
+  if (isBlocked(story)) return 'Stopped at the rework or CI fix ceiling';
   if (story.status === 'halted')
     return story.haltReason ? explainHalt(story.haltReason).short : null;
   if (story.status === 'awaiting_input')
     return facts.openQuestions > 0
-      ? `The crew asked ${plural(facts.openQuestions, 'question')}`
-      : 'The crew is waiting for answers';
+      ? `${plural(facts.openQuestions, 'question')} waiting for an answer`
+      : 'Waiting for answers';
   const acceptance = facts.acceptance;
   if (story.phase === 'delivery_gate' && acceptance) {
     if (acceptance.status === 'queued' || acceptance.status === 'running')
@@ -154,50 +171,65 @@ const ACCEPTANCE_WORDS: Readonly<Record<string, string>> = {
   inconclusive: 'inconclusive',
 };
 
-/** How a pull request looks on a card: its words and its tone. */
+/** A badge on a card: its words and its `ah-badge` modifier, so that a state is never shown by colour alone. */
 export interface Tagged {
   readonly label: string;
-  readonly tone: 'done' | 'running' | 'neutral' | 'halted';
+  readonly badge: 'done' | 'running' | 'halted' | 'queued' | 'input';
 }
+
+/** A pull request's state as the gates last saw it (`FlowItem.pullRequests[].state`). */
+export type PullRequestState = 'open' | 'merged' | 'closed' | 'unknown';
+
+const PULL_REQUEST_WORDS: Readonly<Record<PullRequestState, Tagged>> = {
+  open: { label: 'Open', badge: 'running' },
+  merged: { label: 'Merged', badge: 'done' },
+  closed: { label: 'Closed', badge: 'halted' },
+  unknown: { label: 'Not checked yet', badge: 'queued' },
+};
 
 /** A pull request's state in words: `unknown` is one no gate has read yet. */
-export function pullRequestWords(state: string): Tagged {
-  switch (state) {
-    case 'open':
-      return { label: 'Open', tone: 'running' };
-    case 'merged':
-      return { label: 'Merged', tone: 'done' };
-    case 'closed':
-      return { label: 'Closed', tone: 'halted' };
-    default:
-      return { label: 'Not checked yet', tone: 'neutral' };
-  }
+export function pullRequestWords(state: PullRequestState): Tagged {
+  return PULL_REQUEST_WORDS[state];
 }
 
-/** A slot lease's state in words; only the states that hold a slot reach the page. */
-export function slotWords(state: string): Tagged {
-  switch (state) {
-    case 'ready':
-      return { label: 'Ready', tone: 'done' };
-    case 'queued':
-      return { label: 'Queued', tone: 'neutral' };
-    case 'deploying':
-      return { label: 'Deploying', tone: 'running' };
-    default:
-      return { label: 'Ended', tone: 'neutral' };
-  }
+const SLOT_BADGES: Readonly<Record<LeaseState, Tagged['badge']>> = {
+  queued: 'queued',
+  deploying: 'running',
+  ready: 'done',
+  failed: 'halted',
+  released: 'queued',
+};
+
+/** A slot lease's state in words, as the voyage page says it. */
+export function slotWords(state: LeaseState): Tagged {
+  return { label: leaseStateLabel(state), badge: SLOT_BADGES[state] };
 }
 
-/** A release to TEST in words: Ahoy knows it sent the workflow, not whether the deploy finished. */
-export function releaseWords(status: string): Tagged {
-  switch (status) {
-    case 'dispatched':
-      return { label: 'Sent to TEST', tone: 'done' };
-    case 'queued':
-      return { label: 'Queued for TEST', tone: 'neutral' };
-    default:
-      return { label: 'Release failed', tone: 'halted' };
-  }
+/** How a release to TEST stands (`BranchRelease.status`). */
+export type ReleaseStatus = 'queued' | 'dispatched' | 'failed';
+
+const RELEASE_WORDS: Readonly<Record<ReleaseStatus, Tagged>> = {
+  // Ahoy knows it sent the workflow, not whether the deploy finished.
+  dispatched: { label: 'Sent to TEST', badge: 'done' },
+  queued: { label: 'Queued for TEST', badge: 'queued' },
+  failed: { label: 'Release failed', badge: 'halted' },
+};
+
+/** A release to TEST in words. */
+export function releaseWords(status: ReleaseStatus): Tagged {
+  return RELEASE_WORDS[status];
+}
+
+const READINESS_BADGES = {
+  good: 'done',
+  warn: 'input',
+  bad: 'halted',
+} as const satisfies Record<string, Tagged['badge']>;
+
+/** A Jira item's readiness for the harness as a badge ("Check fit"). */
+export function readinessWords(verdict: BacklogReadiness['verdict']): Tagged {
+  const { label, tone } = readinessPresentation(verdict);
+  return { label, badge: READINESS_BADGES[tone] };
 }
 
 /** Whether a Jira status is one of the ready ones, case aside. */

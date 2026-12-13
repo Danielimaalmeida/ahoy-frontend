@@ -732,7 +732,9 @@ describe('Voyages', () => {
         'The crew sails',
         'You decide',
       ]);
-      expect(steps[2]?.querySelector('a')?.getAttribute('href')).toBe('/');
+      expect(steps[2]?.querySelector('a')?.getAttribute('href')).toBe(
+        '/needs-you'
+      );
     });
 
     it('says contact was lost, that nothing was lost, and tries again on request', async () => {

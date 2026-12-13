@@ -294,7 +294,10 @@ function describeFailure(error: ApiError): Failure {
               </li>
               <li>
                 <strong>You decide</strong>
-                <span>Questions land in <a routerLink="/">Needs you</a>.</span>
+                <span
+                  >Questions land in
+                  <a routerLink="/needs-you">Needs you</a>.</span
+                >
               </li>
             </ol>
           </ah-empty-state>

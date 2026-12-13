@@ -7,6 +7,7 @@ import {
   isReadyStatus,
   medianMs,
   pullRequestWords,
+  readinessWords,
   releaseWords,
   slotWords,
   type FlowFacts,
@@ -38,6 +39,16 @@ describe('the column of a voyage', () => {
       'deliver'
     );
     expect(flowColumn({ phase: 'done', status: 'terminal' })).toBe('done');
+  });
+
+  it('puts a voyage blocked at a ceiling in Build, waiting on a person, never in Done', () => {
+    expect(flowColumn({ phase: 'blocked', status: 'terminal' })).toBe('build');
+    const blocked = facts('blocked', 'terminal');
+    expect(flowTurn(blocked)).toEqual({
+      turn: 'halted',
+      label: 'Blocked: a person must unblock it',
+    });
+    expect(flowNow(blocked)).toBe('Stopped at the rework or CI fix ceiling');
   });
 
   it('puts a phase the page does not know in Plan', () => {
@@ -131,7 +142,7 @@ describe('pull requests, slots and releases in words', () => {
   it('says open, merged, closed, and not checked yet for a state no gate read', () => {
     expect(pullRequestWords('open')).toEqual({
       label: 'Open',
-      tone: 'running',
+      badge: 'running',
     });
     expect(pullRequestWords('merged').label).toBe('Merged');
     expect(pullRequestWords('closed').label).toBe('Closed');
@@ -140,6 +151,14 @@ describe('pull requests, slots and releases in words', () => {
     expect(slotWords('deploying').label).toBe('Deploying');
     expect(releaseWords('dispatched').label).toBe('Sent to TEST');
     expect(releaseWords('failed').label).toBe('Release failed');
+    expect(slotWords('released')).toEqual({
+      label: 'Released',
+      badge: 'queued',
+    });
+    expect(readinessWords('attention')).toEqual({
+      label: 'Check fit',
+      badge: 'input',
+    });
   });
 });
 

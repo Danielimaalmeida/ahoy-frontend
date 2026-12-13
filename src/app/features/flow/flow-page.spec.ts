@@ -10,7 +10,7 @@ import { FakeApi } from '@core/realtime/testing/fake-api';
 import { FakeClock, settle } from '@core/realtime/testing/fake-clock';
 import { FakeFetch } from '@core/realtime/testing/fake-fetch';
 import { provideFakes } from '@core/realtime/testing/providers';
-import { FLOW_REFRESH_DELAY_MS } from '@core/stores/flow-store';
+import { FLOW_REFRESH_DELAY_MS } from './flow-store';
 import { StoriesStore } from '@core/stores/stories-store';
 import getFlow from '@testing/fixtures/getFlow.json';
 import getJiraSettings from '@testing/fixtures/getJiraSettings.json';
@@ -142,10 +142,40 @@ describe('In progress', () => {
   it('counts in the header who waits on a person, what is in Ahoy and what is ready to start', async () => {
     const { root } = await render();
     const summary = text(root.querySelector('[aria-label="Summary"]'));
-    expect(summary).toContain('2 wait on a person');
+    expect(summary).toContain('2 wait on you');
     expect(summary).toContain('3 in Ahoy');
     expect(summary).toContain('1 ready to start');
     expect(summary).toContain('1 delivered in 14 days');
+  });
+
+  it('shows a voyage blocked at a ceiling in Build as waiting on you, not as delivered', async () => {
+    const blocked = {
+      ...BOARD.items[1]!,
+      story: {
+        ...BOARD.items[1]!.story,
+        key: 'PROJ-226',
+        phase: 'blocked',
+        status: 'terminal' as const,
+      },
+    };
+    const { root } = await render((a) =>
+      a.on('getFlow', () =>
+        Promise.resolve(ok({ ...BOARD, items: [...BOARD.items, blocked] }))
+      )
+    );
+    expect(keys(column(root, 'Build'))).toEqual(['PROJ-226', 'PROJ-224']);
+    expect(text(column(root, 'Build'))).toContain(
+      'Blocked: a person must unblock it'
+    );
+    expect(keys(column(root, 'Done'))).toEqual(['PROJ-205']);
+    expect(text(root.querySelector('[aria-label="Summary"]'))).toContain(
+      '3 wait on you'
+    );
+  });
+
+  it('says how ready each Jira item is for the harness', async () => {
+    const { root } = await render();
+    expect(text(column(root, 'Ready to start'))).toContain('Harness: Ready');
   });
 
   it('asks for the ready statuses in Team settings when none is set, without reading the backlog', async () => {

@@ -23,6 +23,8 @@ import contract from '@testing/fixtures/openapi.json';
 import getRunPlanPanel from '@testing/fixtures/getRunPlanPanel.json';
 import getStoryModels from '@testing/fixtures/getStoryModels.json';
 import { isModelPlan, isPlanPanel } from './guards';
+import type * as Flow from '@domain/flow';
+import type { LeaseState } from '@domain/slot-deploys';
 import * as Api from './types';
 
 /**
@@ -61,6 +63,12 @@ describe('@domain/types is the contract', () => {
     expectTypeOf<Domain.FitReason>().toEqualTypeOf<Api.FitReason>();
     expectTypeOf<Domain.BacklogReadiness>().toEqualTypeOf<Api.BacklogReadiness>();
     expectTypeOf<Domain.PlanFit>().toEqualTypeOf<Api.PlanFit>();
+  });
+
+  it('has the In progress page states of the contract', () => {
+    expectTypeOf<Flow.PullRequestState>().toEqualTypeOf<Api.FlowPullRequestState>();
+    expectTypeOf<Flow.ReleaseStatus>().toEqualTypeOf<Api.BranchReleaseStatus>();
+    expectTypeOf<LeaseState>().toEqualTypeOf<Api.SlotLeaseState>();
   });
 
   it('takes a phase as the contract does: any string', () => {
