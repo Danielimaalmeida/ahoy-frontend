@@ -209,7 +209,7 @@ describe('App shell', () => {
       Array.from(root.children).map((child) => child.tagName.toLowerCase())
     ).toEqual(['button', 'ah-top-bar', 'main', 'ah-toast-host']);
     expect(root.querySelectorAll('main')).toHaveLength(1);
-    expect(root.querySelector('main ah-all-hands')).not.toBeNull();
+    expect(root.querySelector('main ah-flow-page')).not.toBeNull();
   });
 
   it('moves focus past the top bar to the page with "Skip to content", the first Tab stop', async () => {

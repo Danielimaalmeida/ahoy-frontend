@@ -295,8 +295,7 @@ function describeFailure(error: ApiError): Failure {
               <li>
                 <strong>You decide</strong>
                 <span
-                  >Questions land in
-                  <a routerLink="/needs-you">Needs you</a>.</span
+                  >Questions land in <a routerLink="/">In progress</a>.</span
                 >
               </li>
             </ol>

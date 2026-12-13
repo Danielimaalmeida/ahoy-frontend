@@ -15,11 +15,6 @@ export const routes: Routes = [
       import('@features/flow/flow.routes').then((m) => m.FLOW_ROUTES),
   },
   {
-    path: 'needs-you',
-    loadChildren: () =>
-      import('@features/harbour/harbour.routes').then((m) => m.HARBOUR_ROUTES),
-  },
-  {
     path: 'voyages/new',
     loadChildren: () =>
       import('@features/set-sail/set-sail.routes').then(

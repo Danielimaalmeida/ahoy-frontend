@@ -550,9 +550,11 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
               } @else {
                 <span class="ah-mono">{{ pr.repo }} #{{ pr.number }}</span>
               }
-              <span class="ah-badge ah-badge--{{ prWords(pr.state).badge }}">{{
-                prWords(pr.state).label
-              }}</span>
+              @if (prWords(pr.state); as words) {
+                <span class="ah-badge ah-badge--{{ words.badge }}">{{
+                  words.label
+                }}</span>
+              }
             </li>
           }
           @if (item.slot; as slot) {

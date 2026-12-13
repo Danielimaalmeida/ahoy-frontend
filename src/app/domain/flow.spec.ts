@@ -139,14 +139,14 @@ describe('what is happening inside the phase', () => {
 });
 
 describe('pull requests, slots and releases in words', () => {
-  it('says open, merged, closed, and not checked yet for a state no gate read', () => {
+  it('says open, merged or closed, and nothing for a state no gate read', () => {
     expect(pullRequestWords('open')).toEqual({
       label: 'Open',
       badge: 'running',
     });
-    expect(pullRequestWords('merged').label).toBe('Merged');
-    expect(pullRequestWords('closed').label).toBe('Closed');
-    expect(pullRequestWords('unknown').label).toBe('Not checked yet');
+    expect(pullRequestWords('merged')?.label).toBe('Merged');
+    expect(pullRequestWords('closed')?.label).toBe('Closed');
+    expect(pullRequestWords('unknown')).toBeNull();
     expect(slotWords('ready').label).toBe('Ready');
     expect(slotWords('deploying').label).toBe('Deploying');
     expect(releaseWords('dispatched').label).toBe('Sent to TEST');

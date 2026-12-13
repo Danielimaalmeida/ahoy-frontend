@@ -180,15 +180,16 @@ export interface Tagged {
 /** A pull request's state as the gates last saw it (`FlowItem.pullRequests[].state`). */
 export type PullRequestState = 'open' | 'merged' | 'closed' | 'unknown';
 
-const PULL_REQUEST_WORDS: Readonly<Record<PullRequestState, Tagged>> = {
+const PULL_REQUEST_WORDS: Readonly<Record<PullRequestState, Tagged | null>> = {
   open: { label: 'Open', badge: 'running' },
   merged: { label: 'Merged', badge: 'done' },
   closed: { label: 'Closed', badge: 'halted' },
-  unknown: { label: 'Not checked yet', badge: 'queued' },
+  // No gate has read it yet: the card shows the pull request without a state.
+  unknown: null,
 };
 
-/** A pull request's state in words: `unknown` is one no gate has read yet. */
-export function pullRequestWords(state: PullRequestState): Tagged {
+/** A pull request's state in words, or null for `unknown`, which the card does not show. */
+export function pullRequestWords(state: PullRequestState): Tagged | null {
   return PULL_REQUEST_WORDS[state];
 }
 
