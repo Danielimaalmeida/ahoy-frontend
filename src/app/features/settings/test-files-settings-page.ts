@@ -1,10 +1,17 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  inject,
+  Injector,
+  signal,
+} from '@angular/core';
 import type { ApiError } from '@core/api/api-error';
 import { saveBlob } from '@core/api/save-file';
 import type { TestFile } from '@core/api/types';
 import { absoluteDayTime } from '@domain/time';
-import { bytesLabel, fileKind, libraryPercent } from '@domain/test-files';
+import { bytesLabel, libraryPercent } from '@domain/test-files';
 import { Banner } from '@ui/banner/banner';
 import { Button } from '@ui/button/button';
 import { DialogService } from '@ui/dialog/dialog';
@@ -13,6 +20,7 @@ import { Panel, PanelBody, PanelHead } from '@ui/panel/panel';
 import { Skeleton } from '@ui/skeleton/skeleton';
 import { Table } from '@ui/table/table';
 import { ToastService } from '@ui/toast/toast';
+import { FileKind } from './file-kind';
 import { SECTION_STYLES } from './section-styles';
 import { settingsErrorView } from './settings-errors';
 import { SettingsHistory } from './settings-history';
@@ -35,6 +43,7 @@ import { TestFilesStore } from './test-files-store';
     Banner,
     Button,
     EmptyState,
+    FileKind,
     Panel,
     PanelBody,
     PanelHead,
@@ -54,32 +63,11 @@ import { TestFilesStore } from './test-files-store';
         flex-direction: column;
         gap: 6px;
       }
-      .usage__bar {
-        height: 6px;
-        border-radius: var(--radius-pill);
-        background: var(--surface-sunken);
-        overflow: hidden;
-      }
-      .usage__fill {
-        height: 100%;
-        background: var(--accent);
-      }
       .file {
         display: flex;
         gap: 10px;
         align-items: flex-start;
         min-width: 0;
-      }
-      .file__kind {
-        flex: 0 0 auto;
-        min-width: 40px;
-        padding: 2px 6px;
-        border-radius: var(--radius-xs);
-        background: var(--surface-sunken);
-        color: var(--ink-soft);
-        font-size: 11px;
-        font-weight: 700;
-        text-align: center;
       }
       .file__text {
         display: flex;
@@ -161,7 +149,8 @@ import { TestFilesStore } from './test-files-store';
                 size="sm"
                 type="button"
                 ahPanelActions
-                [disabled]="page.files.length >= page.maxFiles"
+                id="test-file-add"
+                [disabled]="full()"
                 (click)="open(null)"
               >
                 Add test file
@@ -169,12 +158,30 @@ import { TestFilesStore } from './test-files-store';
             </ah-panel-head>
             <ah-panel-body>
               <div class="usage">
-                <div class="usage__bar" aria-hidden="true">
-                  <div class="usage__fill" [style.width.%]="percent()"></div>
+                <div
+                  class="ah-meter"
+                  role="meter"
+                  aria-label="Library size used"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  [attr.aria-valuenow]="percent()"
+                  [attr.aria-valuetext]="
+                    size(page.usedBytes) +
+                    ' of ' +
+                    size(page.limits.libraryBytes)
+                  "
+                >
+                  <i class="ah-meter__fill" [style.width.%]="percent()"></i>
                 </div>
                 <span class="ah-hint"
                   >{{ percent() }}% of the library's size is used.</span
                 >
+                @if (full()) {
+                  <span class="ah-hint"
+                    >The library holds its {{ page.maxFiles }} files: remove
+                    one, or replace one from its row.</span
+                  >
+                }
               </div>
             </ah-panel-body>
             @if (page.files.length === 0) {
@@ -201,9 +208,7 @@ import { TestFilesStore } from './test-files-store';
                       <tr>
                         <th scope="row">
                           <span class="file">
-                            <span class="file__kind" aria-hidden="true">{{
-                              kind(f.name)
-                            }}</span>
+                            <ah-file-kind [name]="f.name" />
                             <span class="file__text">
                               <span class="ah-mono">{{ f.name }}</span>
                               @if (f.description) {
@@ -220,7 +225,7 @@ import { TestFilesStore } from './test-files-store';
                         <td>
                           {{ f.updatedByName ?? f.updatedBy }}
                           <span class="ah-cell-sub">{{
-                            moment(f.updatedAt)
+                            changedAt(f.updatedAt)
                           }}</span>
                         </td>
                         <td>
@@ -230,7 +235,8 @@ import { TestFilesStore } from './test-files-store';
                                 ahButton="danger-outline"
                                 size="sm"
                                 type="button"
-                                [disabled]="busy()"
+                                [id]="'test-file-confirm-' + f.name"
+                                [attr.aria-disabled]="busy() ? 'true' : null"
                                 (click)="remove(f)"
                               >
                                 Remove {{ f.name }}
@@ -239,8 +245,8 @@ import { TestFilesStore } from './test-files-store';
                                 ahButton="ghost"
                                 size="sm"
                                 type="button"
-                                [disabled]="busy()"
-                                (click)="removing.set(null)"
+                                [attr.aria-disabled]="busy() ? 'true' : null"
+                                (click)="keep(f)"
                               >
                                 Keep
                               </button>
@@ -251,7 +257,7 @@ import { TestFilesStore } from './test-files-store';
                                 ahButton="ghost"
                                 size="sm"
                                 type="button"
-                                [disabled]="busy()"
+                                [attr.aria-disabled]="busy() ? 'true' : null"
                                 [attr.aria-label]="'Download ' + f.name"
                                 (click)="download(f)"
                               >
@@ -261,7 +267,7 @@ import { TestFilesStore } from './test-files-store';
                                 ahButton="ghost"
                                 size="sm"
                                 type="button"
-                                [disabled]="busy()"
+                                [attr.aria-disabled]="busy() ? 'true' : null"
                                 [attr.aria-label]="'Replace ' + f.name"
                                 (click)="open(f)"
                               >
@@ -271,9 +277,10 @@ import { TestFilesStore } from './test-files-store';
                                 ahButton="ghost"
                                 size="sm"
                                 type="button"
-                                [disabled]="busy()"
+                                [attr.aria-disabled]="busy() ? 'true' : null"
                                 [attr.aria-label]="'Remove ' + f.name"
-                                (click)="removing.set(f.name)"
+                                [id]="'test-file-remove-' + f.name"
+                                (click)="askRemove(f)"
                               >
                                 Remove
                               </button>
@@ -349,7 +356,7 @@ export class TestFilesSettingsPage {
   private readonly actionError = signal<ApiError | null>(null);
 
   protected readonly size = bytesLabel;
-  protected readonly kind = fileKind;
+  private readonly injector = inject(Injector);
 
   protected readonly failure = computed(() => {
     const error = this.store.loadError();
@@ -365,6 +372,11 @@ export class TestFilesSettingsPage {
       ? 0
       : libraryPercent(page.usedBytes, page.limits.libraryBytes);
   });
+  /** Whether the library holds the most files it may; Add is then not available, Replace still is. */
+  protected readonly full = computed(() => {
+    const page = this.store.page();
+    return page !== null && page.files.length >= page.maxFiles;
+  });
   protected readonly types = computed(() =>
     (this.store.page()?.types ?? []).map((t) => t.toUpperCase()).join(', ')
   );
@@ -374,14 +386,14 @@ export class TestFilesSettingsPage {
   }
 
   /** The day and time of a change. */
-  protected moment(at: string): string {
+  protected changedAt(at: string): string {
     return absoluteDayTime(at, this.now);
   }
 
   /** Opens the file dialog: a new file, or one to replace. */
   protected open(replacing: TestFile | null): void {
     const page = this.store.page();
-    if (page === null) return;
+    if (page === null || this.busy()) return;
     this.actionError.set(null);
     this.dialogs.open<boolean, TestFileData>(TestFileDialog, {
       data: { store: this.store, page, replacing },
@@ -399,8 +411,30 @@ export class TestFilesSettingsPage {
     });
   }
 
-  /** Removes a file, after the second click. */
+  /** Asks for the second click, which then has the focus. */
+  protected askRemove(file: TestFile): void {
+    if (this.busy()) return;
+    this.removing.set(file.name);
+    this.focusAfterRender(`test-file-confirm-${file.name}`);
+  }
+
+  /** Keeps the file; the focus goes back to its Remove. */
+  protected keep(file: TestFile): void {
+    if (this.busy()) return;
+    this.removing.set(null);
+    this.focusAfterRender(`test-file-remove-${file.name}`);
+  }
+
+  /** Moves the focus to an element once the view shows it, so it is never lost with the button that had it. */
+  private focusAfterRender(id: string): void {
+    afterNextRender(() => this.document.getElementById(id)?.focus(), {
+      injector: this.injector,
+    });
+  }
+
+  /** Removes a file, after the second click; the focus goes to Add test file. */
   protected async remove(file: TestFile): Promise<void> {
+    if (this.busy()) return;
     this.busy.set(true);
     this.actionError.set(null);
     const result = await this.store.remove(file.name);
@@ -411,10 +445,12 @@ export class TestFilesSettingsPage {
     }
     this.removing.set(null);
     this.toasts.show(`${file.name} removed.`);
+    this.focusAfterRender('test-file-add');
   }
 
   /** Saves a copy of the file under its name. */
   protected async download(file: TestFile): Promise<void> {
+    if (this.busy()) return;
     this.busy.set(true);
     this.actionError.set(null);
     const result = await this.store.download(file);

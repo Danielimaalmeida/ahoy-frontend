@@ -11,6 +11,7 @@ import {
   nameProblem,
   suggestedName,
   testFilesStateLabel,
+  typeProblem,
 } from './test-files';
 
 const TYPES = ['csv', 'json', 'pdf'];
@@ -60,6 +61,14 @@ describe('test files in words', () => {
       'The file has 11 B; the library takes up to 10 B per file.'
     );
     expect(fileProblem(10, 10)).toBeNull();
+  });
+
+  it('refuses a picked file of another type than the name it goes under, JPEG and JPG alike', () => {
+    expect(typeProblem('Rows.CSV', 'rows.csv')).toBeNull();
+    expect(typeProblem('photo.jpeg', 'logo.jpg')).toBeNull();
+    expect(typeProblem('scan.pdf', 'rows.csv')).toBe(
+      'rows.csv is a .csv file: pick a .csv file, or add yours under a name of its own type.'
+    );
   });
 
   it('reads a limit typed in whole MiB, and shows one in whole MiB', () => {

@@ -7716,6 +7716,7 @@ export interface components {
       readonly source: 'library' | 'agent';
       readonly mediaType: string;
       readonly sizeBytes: number;
+      readonly sha256: string;
       /** Format: date-time */
       readonly expiresAt: string;
     };

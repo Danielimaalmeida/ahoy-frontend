@@ -1,6 +1,6 @@
 # Vendored copy of the Ahoy API contract. Do not edit it here: change ahoy-hosted, then run `npm run api:sync`.
 # Source: github.com/Danielimaalmeida/ahoy-hosted (openapi/ahoy-v1.yaml)
-# Commit: e243459514a6dbe4398c17ae589be944ed6595cc
+# Commit: 42906e1f65116faa67ee3e2144570da1a817bef0
 openapi: 3.1.0
 info:
   title: Ahoy control plane API
@@ -4899,7 +4899,7 @@ paths:
         - name: description
           in: query
           required: true
-          schema: { type: string, maxLength: 500 }
+          schema: { type: string, minLength: 1, maxLength: 500 }
         - name: fictional
           in: query
           required: true
@@ -12159,13 +12159,14 @@ components:
     EvaluationFile:
       type: object
       additionalProperties: false
-      required: [id, name, source, mediaType, sizeBytes, expiresAt]
+      required: [id, name, source, mediaType, sizeBytes, sha256, expiresAt]
       properties:
         id: { type: string, format: uuid }
         name: { $ref: '#/components/schemas/TestFileName' }
         source: { type: string, enum: [library, agent] }
         mediaType: { type: string }
         sizeBytes: { type: integer, minimum: 1 }
+        sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
         expiresAt: { type: string, format: date-time }
     Acceptance:
       type: object

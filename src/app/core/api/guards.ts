@@ -30,6 +30,7 @@ import {
   wholeNumber,
   type Check,
 } from './guard-kit';
+import { MAX_NAME_CHARS, TEST_FILE_NAME } from '@domain/test-files';
 import {
   ACCEPTANCE_VERDICTS,
   CRITERION_RESULTS,
@@ -2639,8 +2640,8 @@ export const isEnvironmentsPage = guard<EnvironmentsPage>(
 /** A test file's name (`TestFileName`): letters, digits, `.`, `_` and `-`, starting with a letter or digit. */
 const testFileName = patterned(
   'a test file name',
-  /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/,
-  100
+  TEST_FILE_NAME,
+  MAX_NAME_CHARS
 );
 
 const testFileLimitsShape = shape<TestFileLimits>({
@@ -2739,6 +2740,7 @@ const evaluationFile = shape<EvaluationFile>({
   source: oneOf(TEST_FILE_SOURCES),
   mediaType: nonEmptyText,
   sizeBytes: positive,
+  sha256,
   expiresAt: timestamp,
 });
 

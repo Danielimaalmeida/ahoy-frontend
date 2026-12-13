@@ -8507,6 +8507,7 @@
             "required": true,
             "schema": {
               "type": "string",
+              "minLength": 1,
               "maxLength": 500
             }
           },
@@ -20567,6 +20568,7 @@
           "source",
           "mediaType",
           "sizeBytes",
+          "sha256",
           "expiresAt"
         ],
         "properties": {
@@ -20587,6 +20589,10 @@
           "sizeBytes": {
             "type": "integer",
             "minimum": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
           },
           "expiresAt": {
             "type": "string",

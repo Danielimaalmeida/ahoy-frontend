@@ -106,6 +106,9 @@ describe('the Test files section of Team settings', () => {
     expect(rows[1]).toContain('6 KiB');
     expect(rows[1]).toContain('sam');
     expect(text(root)).toContain('2 of 200 files · 90 KiB of 200 MiB');
+    const meter = root.querySelector('[role="meter"]');
+    expect(meter?.getAttribute('aria-label')).toBe('Library size used');
+    expect(meter?.getAttribute('aria-valuetext')).toBe('90 KiB of 200 MiB');
     const limit = (term: string) =>
       text(
         [...root.querySelectorAll('dt')].find((d) => text(d) === term)
@@ -197,6 +200,34 @@ describe('the Test files section of Team settings', () => {
     expect(buttonNamed(dialog(), 'Add file').disabled).toBe(true);
   });
 
+  it('says what is still missing while Add file cannot send', async () => {
+    await answer();
+    buttonNamed(root, 'Add test file').click();
+    await settle();
+    expect(text(dialog())).toContain(
+      'To send it, choose a file, say what it holds and confirm its data is fictional or anonymised.'
+    );
+    pick(new File(['id\n1\n'], 'rows.csv'));
+    type(field<HTMLTextAreaElement>(dialog(), 'Description'), 'Two rows.');
+    await settle();
+    expect(text(dialog())).toContain(
+      'To send it, confirm its data is fictional or anonymised.'
+    );
+  });
+
+  it('refuses a file of another type than the name it replaces, before sending', async () => {
+    await answer();
+    buttonNamed(root, 'Replace customers-50.csv').click();
+    await settle();
+    pick(new File(['%PDF-1.7'], 'customers.pdf'));
+    dialog().querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+    await settle();
+    expect(text(dialog())).toContain(
+      'customers-50.csv is a .csv file: pick a .csv file'
+    );
+    expect(buttonNamed(dialog(), 'Replace file').disabled).toBe(true);
+  });
+
   it('says that adding under a name the library has replaces it', async () => {
     await answer();
     buttonNamed(root, 'Add test file').click();
@@ -204,9 +235,12 @@ describe('the Test files section of Team settings', () => {
     pick(new File(['id\n1\n'], 'Customers-50.CSV'));
     await settle();
     expect(text(dialog())).toContain(
-      'The library has customers-50.csv: adding replaces it.'
+      'The library has customers-50.csv: adding replaces it, and it takes the name Customers-50.CSV.'
     );
     expect(buttonsNamed(dialog(), 'Replace file')).toHaveLength(1);
+    expect(field<HTMLTextAreaElement>(dialog(), 'Description').value).toBe(
+      '50 made-up customers, header row, comma-separated, UTF-8.'
+    );
   });
 
   it('replaces a file under its own name and keeps its description to edit', async () => {
@@ -238,6 +272,16 @@ describe('the Test files section of Team settings', () => {
 
   it('removes a file after a second click, and shows why when Ahoy refuses', async () => {
     await answer();
+    buttonNamed(root, 'Remove customers-50.csv').click();
+    await settle();
+    expect(document.activeElement).toBe(
+      buttonNamed(root, 'Remove customers-50.csv')
+    );
+    buttonNamed(root, 'Keep').click();
+    await settle();
+    expect(document.activeElement?.getAttribute('aria-label')).toBe(
+      'Remove customers-50.csv'
+    );
     buttonNamed(root, 'Remove customers-50.csv').click();
     await settle();
     buttonNamed(root, 'Remove customers-50.csv').click();
@@ -287,5 +331,31 @@ describe('the Test files section of Team settings', () => {
     await settle();
     await answer();
     expect(toasts()).toContain('Test file limits saved.');
+  });
+
+  it('keeps a limit that is not whole MiB when its field is left as it was', async () => {
+    await answer({
+      ...getTestFiles,
+      limits: { ...getTestFiles.limits, fileBytes: 1_500_000 },
+    });
+    buttonNamed(root, 'Edit limits').click();
+    await settle();
+    expect(field(dialog(), 'Size per file').value).toBe('1');
+    type(field(dialog(), 'Size of the library'), '300');
+    await settle();
+    buttonNamed(dialog(), 'Save').click();
+    await settle();
+    const put = http.expectOne({
+      method: 'PUT',
+      url: `${BASE}/settings/test-file-limits`,
+    });
+    expect(put.request.body).toEqual({
+      fileBytes: 1_500_000,
+      libraryBytes: 300 * 1024 * 1024,
+      version: 0,
+    });
+    put.flush(updateTestFileLimits);
+    await settle();
+    await answer();
   });
 });

@@ -17,8 +17,8 @@ export const MAX_DESCRIPTION_CHARS = 500;
 /** The longest name the API keeps. */
 export const MAX_NAME_CHARS = 100;
 
-/** A name the library takes, before its extension is checked: letters, digits, `.`, `_` and `-`. */
-const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+/** A name the library takes, before its extension is checked: letters, digits, `.`, `_` and `-` (`TestFileName`). */
+export const TEST_FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 
 /** "84 KiB", "4.5 MiB", "200 MiB" or "12 B": whole numbers below 10, one decimal above, never a rounding up to a lie. */
 export function bytesLabel(bytes: number): string {
@@ -71,7 +71,7 @@ export function nameProblem(
   types: readonly string[]
 ): string | null {
   if (name === '') return 'Give the file a name.';
-  if (!NAME.test(name) || name.includes('..'))
+  if (!TEST_FILE_NAME.test(name) || name.includes('..'))
     return 'Use letters, digits, ".", "_" and "-" only, starting with a letter or digit, up to 100 characters.';
   const dot = name.lastIndexOf('.');
   const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
@@ -89,6 +89,21 @@ export function fileProblem(
   if (sizeBytes > limitBytes)
     return `The file has ${bytesLabel(sizeBytes)}; the library takes up to ${bytesLabel(limitBytes)} per file.`;
   return null;
+}
+
+/** The extension a name ends in, lower case, with `jpeg` read as `jpg`; '' without one. */
+function extensionOf(name: string): string {
+  const dot = name.lastIndexOf('.');
+  const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+  return ext === 'jpeg' ? 'jpg' : ext;
+}
+
+/** Why a picked file cannot go under a name of another type, or null: the API checks the bytes against the name. */
+export function typeProblem(fileName: string, name: string): string | null {
+  const wanted = extensionOf(name);
+  return extensionOf(fileName) === wanted
+    ? null
+    : `${name} is a .${wanted} file: pick a .${wanted} file, or add yours under a name of its own type.`;
 }
 
 /** A size typed in whole MiB, from `min` to `max`, as bytes; or why it is refused. No float ever holds the amount. */
@@ -132,7 +147,10 @@ export function describeTestFileEvent(
     case 'test_file_settings.updated': {
       const file = p['fileBytes'];
       const library = p['libraryBytes'];
-      return typeof file === 'number' && typeof library === 'number'
+      return typeof file === 'number' &&
+        Number.isSafeInteger(file) &&
+        typeof library === 'number' &&
+        Number.isSafeInteger(library)
         ? `Set the limits: ${bytesLabel(file)} per file, ${bytesLabel(library)} for the library`
         : 'Changed the limits';
     }

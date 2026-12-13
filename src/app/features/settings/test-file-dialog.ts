@@ -1,22 +1,23 @@
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import type { TestFile } from '@core/api/types';
 import {
   bytesLabel,
-  fileKind,
   fileProblem,
   MAX_DESCRIPTION_CHARS,
   MAX_NAME_CHARS,
   nameProblem,
   suggestedName,
+  typeProblem,
 } from '@domain/test-files';
 import { Button } from '@ui/button/button';
 import { DialogShell } from '@ui/dialog/dialog';
 import { Field, FieldControl } from '@ui/field/field';
 import { ToastService } from '@ui/toast/toast';
 import { DialogSend } from './dialog-send';
+import { FileKind } from './file-kind';
 import type { TestFilesStore, TestFilesView } from './test-files-store';
 
 /** What the dialog is opened with: the page's store and page, and the file to replace when it replaces one. */
@@ -33,7 +34,14 @@ export interface TestFileData {
  */
 @Component({
   selector: 'ah-test-file-dialog',
-  imports: [Button, DialogShell, Field, FieldControl, ReactiveFormsModule],
+  imports: [
+    Button,
+    DialogShell,
+    Field,
+    FieldControl,
+    FileKind,
+    ReactiveFormsModule,
+  ],
   styles: `
     form {
       display: flex;
@@ -58,20 +66,9 @@ export interface TestFileData {
       flex: 1 1 auto;
       overflow-wrap: anywhere;
     }
-    .kind {
-      flex: 0 0 auto;
-      min-width: 40px;
-      padding: 2px 6px;
-      border-radius: var(--radius-xs);
-      background: var(--surface-sunken);
-      color: var(--ink-soft);
-      font-size: 11px;
-      font-weight: 700;
-      text-align: center;
-    }
     .problem {
       margin: 0;
-      color: var(--status-halted-fg);
+      color: var(--danger-text);
       font-size: 12.5px;
     }
     .confirm {
@@ -111,7 +108,7 @@ export interface TestFileData {
           />
           @if (file(); as f) {
             <div class="picked">
-              <span class="kind" aria-hidden="true">{{ kindOf(f.name) }}</span>
+              <ah-file-kind [name]="f.name" />
               <span class="picked__text">
                 <span class="ah-mono">{{ f.name }}</span>
                 <span class="ah-hint">{{ sizeOf(f.size) }}</span>
@@ -134,7 +131,7 @@ export interface TestFileData {
             {{ typesLine() }} Up to {{ sizeOf(data.page.limits.fileBytes) }}.
           </p>
           @if (fileProblem(); as problem) {
-            <p class="problem" role="alert">{{ problem }}</p>
+            <p class="problem" role="status">{{ problem }}</p>
           }
         </div>
 
@@ -154,16 +151,18 @@ export interface TestFileData {
               formControlName="name"
             />
           </ah-field>
-          @if (existing(); as e) {
-            <p class="ah-hint" role="status">
-              The library has {{ e.name }}: adding replaces it.
-            </p>
-          }
+          <p class="ah-hint" role="status">
+            @if (existing(); as e) {
+              The library has {{ e.name }}: adding replaces it{{
+                e.name === name() ? '' : ', and it takes the name ' + name()
+              }}.
+            }
+          </p>
         }
 
         <ah-field
           label="Description"
-          hint="What it holds and what it is good for testing. The agent chooses a file by this text, so say what makes it different."
+          hint="Required. What it holds and what it is good for testing. The agent chooses a file by this text, so say what makes it different."
           [errorText]="descriptionError() ?? ''"
         >
           <textarea
@@ -181,6 +180,9 @@ export interface TestFileData {
             person or company. Ahoy keeps it and shows it to agents and people.
           </span>
         </label>
+        @if (missing(); as what) {
+          <p class="ah-hint">{{ what }}</p>
+        }
         <p class="ah-hint">
           Agents see the name and description of every file. They get a file
           only when they choose it, and each evaluation keeps a copy of the
@@ -196,7 +198,6 @@ export class TestFileDialog {
   protected readonly send = new DialogSend(this.ref, inject(ToastService));
   protected readonly maxName = MAX_NAME_CHARS;
   protected readonly maxDescription = MAX_DESCRIPTION_CHARS;
-  protected readonly kindOf = fileKind;
   protected readonly sizeOf = bytesLabel;
 
   /** The file picked, if any. */
@@ -227,14 +228,19 @@ export class TestFileDialog {
       : `${types.slice(0, -1).join(', ')} or ${last}.`;
   });
 
+  private readonly name = computed(() => (this.value().name ?? '').trim());
+
   protected readonly fileProblem = computed(() => {
     const f = this.file();
-    return f === null
+    if (f === null) return null;
+    const size = fileProblem(f.size, this.data.page.limits.fileBytes);
+    if (size !== null) return size;
+    const target = this.data.replacing?.name ?? this.name();
+    return target === '' || this.nameError() !== null
       ? null
-      : fileProblem(f.size, this.data.page.limits.fileBytes);
+      : typeProblem(f.name, target);
   });
 
-  private readonly name = computed(() => (this.value().name ?? '').trim());
   protected readonly nameError = computed(() => {
     if (this.data.replacing !== null || this.file() === null) return null;
     return nameProblem(this.name(), this.data.page.types);
@@ -247,20 +253,46 @@ export class TestFileDialog {
       this.data.page.files.find((f) => f.name.toLowerCase() === name) ?? null
     );
   });
+  private readonly description = computed(() =>
+    (this.value().description ?? '').trim()
+  );
   protected readonly descriptionError = computed(() =>
-    (this.value().description ?? '').trim().length > MAX_DESCRIPTION_CHARS
+    this.description().length > MAX_DESCRIPTION_CHARS
       ? `At most ${MAX_DESCRIPTION_CHARS} characters.`
       : null
   );
 
+  /** What is still missing before the file can be sent, in words, so a greyed-out button has a reason beside it. */
+  protected readonly missing = computed(() => {
+    const steps = [
+      ...(this.file() === null ? ['choose a file'] : []),
+      ...(this.description() === '' ? ['say what it holds'] : []),
+      ...(this.value().fictional === true
+        ? []
+        : ['confirm its data is fictional or anonymised']),
+    ];
+    if (steps.length === 0) return null;
+    const last = steps.pop();
+    return `To send it, ${steps.length ? steps.join(', ') + ' and ' : ''}${last}.`;
+  });
+
   protected readonly invalid = computed(
     () =>
-      this.file() === null ||
+      this.missing() !== null ||
       this.fileProblem() !== null ||
       this.nameError() !== null ||
-      this.descriptionError() !== null ||
-      this.value().fictional !== true
+      this.descriptionError() !== null
   );
+
+  constructor() {
+    // Adding under a name the library has replaces that file: start from its description, as Replace does.
+    effect(() => {
+      const existing = this.existing();
+      const description = this.form.controls.description;
+      if (this.data.replacing === null && description.pristine)
+        description.setValue(existing?.description ?? '');
+    });
+  }
 
   /** Takes the picked file and, when adding, names it after it unless a name was typed. */
   protected pick(event: Event): void {
@@ -284,7 +316,7 @@ export class TestFileDialog {
       () =>
         this.data.store.put(
           name,
-          this.form.controls.description.value.trim(),
+          this.description(),
           this.form.controls.fictional.value,
           file
         ),

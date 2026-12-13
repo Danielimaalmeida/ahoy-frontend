@@ -214,16 +214,20 @@ describe('EvaluationCard', () => {
       evaluations = [ENDED];
       const root = await render();
       const section = root.querySelector(
-        '[aria-label="Test files the evaluation in slot-1 uploaded"]'
+        '[aria-label="Test files the evaluation in slot-1 used"]'
       );
-      expect(parts(section?.querySelector('li') ?? null)).toBe(
-        'saved-filters.json From the library · 64 B · kept with the evidence Download'
+      const row = section?.querySelector('ah-evaluation-file') ?? null;
+      expect(parts(row)).toBe(
+        `saved-filters.json From the library · application/json · 64 B · SHA-256 a3f1c2d4e5b6…SHA-256 ${ENDED.files[0]!.sha256} Download`
+      );
+      expect(text(row?.querySelector('.ah-sr') ?? null)).toBe(
+        `SHA-256 ${ENDED.files[0]!.sha256}`
       );
       root.querySelector<HTMLButtonElement>('.ac-item__head')!.click();
       fixture.detectChanges();
       const used = root.querySelector('[aria-label="Files uploaded for AC-1"]');
-      expect(parts(used?.querySelector('li') ?? null)).toBe(
-        'saved-filters.json From the library · 64 B Download'
+      expect(parts(used?.querySelector('ah-evaluation-file') ?? null)).toBe(
+        `saved-filters.json From the library · application/json · 64 B · SHA-256 a3f1c2d4e5b6…SHA-256 ${ENDED.files[0]!.sha256} Download`
       );
       [...(used?.querySelectorAll('button') ?? [])][0]!.click();
       for (let i = 0; i < 3; i++) {

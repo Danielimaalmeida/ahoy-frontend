@@ -15,6 +15,11 @@ import { ToastService } from '@ui/toast/toast';
 import { DialogSend } from './dialog-send';
 import type { TestFilesStore } from './test-files-store';
 
+/** Why a size is refused, or null. */
+function problemOf(read: ReturnType<typeof mibOf>): string | null {
+  return 'problem' in read ? read.problem : null;
+}
+
 /** What the limits dialog is opened with: the page's store and the limits as read. */
 export interface TestFileLimitsData {
   readonly store: TestFilesStore;
@@ -102,25 +107,36 @@ export class TestFileLimitsDialog {
     initialValue: this.form.getRawValue(),
   });
 
+  /** A field's size: its limit as read while its text is unchanged (it may not be whole MiB), else what was typed. */
+  private sizeOf(
+    typed: string | undefined,
+    read: number,
+    min: number,
+    max: number
+  ): ReturnType<typeof mibOf> {
+    const text = (typed ?? '').trim();
+    return text === mibText(read) ? { bytes: read } : mibOf(text, min, max);
+  }
+
   private readonly file = computed(() =>
-    mibOf(this.value().file ?? '', 1, MAX_FILE_MIB)
+    this.sizeOf(this.value().file, this.data.limits.fileBytes, 1, MAX_FILE_MIB)
   );
   private readonly library = computed(() => {
-    const file = this.file();
-    return mibOf(
-      this.value().library ?? '',
-      'bytes' in file ? Math.ceil(file.bytes / (1024 * 1024)) : 1,
+    const library = this.sizeOf(
+      this.value().library,
+      this.data.limits.libraryBytes,
+      1,
       MAX_LIBRARY_MIB
     );
+    const file = this.file();
+    return 'bytes' in library && 'bytes' in file && library.bytes < file.bytes
+      ? { problem: 'At least the size per file.' }
+      : library;
   });
-  protected readonly fileError = computed(() => {
-    const read = this.file();
-    return 'problem' in read ? read.problem : null;
-  });
-  protected readonly libraryError = computed(() => {
-    const read = this.library();
-    return 'problem' in read ? read.problem : null;
-  });
+
+  protected readonly fileError = computed(() => problemOf(this.file()));
+  protected readonly libraryError = computed(() => problemOf(this.library()));
+
   protected readonly invalid = computed(
     () => this.fileError() !== null || this.libraryError() !== null
   );
