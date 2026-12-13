@@ -59,6 +59,9 @@ import unignoreDefect from '@testing/fixtures/unignoreDefect.json';
 import startDefect from '@testing/fixtures/startDefect.json';
 import reproduceDefect from '@testing/fixtures/reproduceDefect.json';
 import getEnvironments from '@testing/fixtures/getEnvironments.json';
+import getTestFiles from '@testing/fixtures/getTestFiles.json';
+import putTestFile from '@testing/fixtures/putTestFile.json';
+import updateTestFileLimits from '@testing/fixtures/updateTestFileLimits.json';
 import addEnvironment from '@testing/fixtures/addEnvironment.json';
 import updateEnvironment from '@testing/fixtures/updateEnvironment.json';
 import testEnvironment from '@testing/fixtures/testEnvironment.json';
@@ -393,6 +396,9 @@ const CLIENT_OPERATIONS: readonly (readonly [string, unknown])[] = [
   ['startDefect', startDefect],
   ['reproduceDefect', reproduceDefect],
   ['getEnvironments', getEnvironments],
+  ['getTestFiles', getTestFiles],
+  ['putTestFile', putTestFile],
+  ['updateTestFileLimits', updateTestFileLimits],
   ['addEnvironment', addEnvironment],
   ['updateEnvironment', updateEnvironment],
   ['testEnvironment', testEnvironment],
@@ -427,6 +433,7 @@ const NO_CONTENT_OPERATIONS: readonly string[] = [
   'deleteTeamsSettings',
   'deleteBranchReleaseRepository',
   'deleteEnvironment',
+  'deleteTestFile',
   'deleteConversation',
 ];
 
@@ -464,12 +471,14 @@ describe('the contract (openapi/ahoy-v1.yaml, through its JSON mirror)', () => {
       'getMeetingNoteImage',
       'getDefectEvidence',
       'getEvaluationEvidence',
+      'getTestFile',
+      'getEvaluationFile',
       ...NOT_IN_THE_CLIENT_YET,
       ...NEVER_IN_THE_CLIENT,
     ];
     expect(members(inTheContract)).toEqual(members(expected));
-    expect(CLIENT_OPERATIONS.length + NO_CONTENT_OPERATIONS.length + 5).toBe(
-      194
+    expect(CLIENT_OPERATIONS.length + NO_CONTENT_OPERATIONS.length + 7).toBe(
+      200
     );
   });
 
@@ -529,6 +538,20 @@ describe('each fixture is a valid successful answer of its operation', () => {
       members(EVIDENCE_MEDIA_TYPES)
     );
     expect(members(op.successStatuses)).toEqual(['200', '304']);
+  });
+
+  it('getTestFile and getEvaluationFile: the contract answers the file in its own type, or 304 with an ETag', () => {
+    for (const id of ['getTestFile', 'getEvaluationFile']) {
+      const op = operationNamed(id);
+      expect(op.successMediaTypes).toEqual(['*/*']);
+      expect(members(op.successStatuses)).toEqual(['200', '304']);
+    }
+  });
+
+  it('putTestFile: the contract takes the raw bytes as application/octet-stream and answers 201 or 200', () => {
+    const op = operationNamed('putTestFile');
+    expect(op.requestMediaTypes).toEqual(['application/octet-stream']);
+    expect(members(op.successStatuses)).toEqual(['200', '201']);
   });
 
   it('addMeetingNoteImage: the contract takes the raw bytes in one of the four formats, not JSON', () => {

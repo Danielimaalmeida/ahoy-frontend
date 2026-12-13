@@ -69,6 +69,9 @@ import {
   isStoryDeploys,
   isDefect,
   isEnvironment,
+  isTestFile,
+  isTestFileLimits,
+  isTestFilesPage,
   isEnvironmentsPage,
   isDefectList,
   isDefectSettingsPage,
@@ -193,6 +196,11 @@ import type {
   EnvironmentChange,
   EnvironmentRequest,
   EnvironmentsPage,
+  EvaluationFile,
+  TestFile,
+  TestFileLimits,
+  TestFileLimitsRequest,
+  TestFilesPage,
   DefectList,
   DefectSettingsChange,
   DefectSettingsPage,
@@ -325,6 +333,9 @@ export const IMAGE_TIMEOUT_MS = 120_000;
 
 /** How long reading a reproduction's screenshot or recording may take: a recording is up to 24 MiB. */
 export const EVIDENCE_TIMEOUT_MS = 300_000;
+
+/** How long a test file upload or download may take: up to 50 MiB over a slow line. */
+export const TEST_FILE_TIMEOUT_MS = 600_000;
 
 /** A kept screenshot or recording, as far as reading its bytes needs it: its id and the format it must come as. */
 export type EvidenceFileRef = Pick<EvidenceFile, 'id' | 'mediaType'>;
@@ -1021,6 +1032,22 @@ export class ApiClient {
       'getEvaluationEvidence',
       `/stories/${segment(key)}/evaluation-evidence/${segment(evidence.id)}`,
       evidence.mediaType
+    );
+  }
+
+  /**
+   * The bytes of a copy of a test file one of the story's evaluations uploaded, to save as a download. Anything but the
+   * type the evaluation listed for it is an invalid response; one Ahoy no longer keeps is `not_found`.
+   */
+  getEvaluationFile(
+    key: string,
+    file: Pick<EvaluationFile, 'id' | 'mediaType'>
+  ): Promise<ApiResult<Blob>> {
+    return this.evidence(
+      'getEvaluationFile',
+      `/stories/${segment(key)}/evaluation-files/${segment(file.id)}`,
+      file.mediaType,
+      TEST_FILE_TIMEOUT_MS
     );
   }
 
@@ -2611,18 +2638,19 @@ export class ApiClient {
     );
   }
 
-  /** The bytes of one kept screenshot or recording at `path`, which must come as `mediaType`. */
+  /** The bytes of one kept file at `path` (a screenshot, a recording, a test file), which must come as `mediaType`. */
   private async evidence(
     op: string,
     path: string,
-    mediaType: string
+    mediaType: string,
+    timeout = EVIDENCE_TIMEOUT_MS
   ): Promise<ApiResult<Blob>> {
     try {
       const response = await firstValueFrom(
         this.http.get(this.url(path), {
           observe: 'response',
           responseType: 'blob',
-          timeout: EVIDENCE_TIMEOUT_MS,
+          timeout,
         })
       );
       const [type = ''] = (response.headers.get('Content-Type') ?? '').split(
@@ -2681,6 +2709,77 @@ export class ApiClient {
     return this.delete(
       'deleteEnvironment',
       `/settings/environments/${segment(environmentId)}`
+    );
+  }
+
+  /** The team's test file library: its files, what it takes and its limits. Anyone allowed into Ahoy. 0 AIU. */
+  getTestFiles(): Promise<ApiResult<TestFilesPage>> {
+    return this.get('getTestFiles', '/settings/test-files', isTestFilesPage);
+  }
+
+  /** The bytes of a file of the library, to save as a download; anything but the type the page listed is refused. */
+  getTestFile(
+    file: Pick<TestFile, 'name' | 'mediaType'>
+  ): Promise<ApiResult<Blob>> {
+    return this.evidence(
+      'getTestFile',
+      `/settings/test-files/${segment(file.name)}`,
+      file.mediaType,
+      TEST_FILE_TIMEOUT_MS
+    );
+  }
+
+  /**
+   * Adds a file to the library, or replaces the one of the same name (case ignored); the body is the file itself.
+   * `fictional` is the person's word that it holds only fictional or anonymised data, without which it is refused. The
+   * answer is the file: 201 when added, 200 when it replaced one.
+   */
+  putTestFile(
+    name: string,
+    description: string,
+    fictional: boolean,
+    file: Blob
+  ): Promise<ApiResult<TestFile>> {
+    const params = new HttpParams()
+      .set('description', description)
+      .set('fictional', fictional ? 'true' : 'false');
+    return this.send(
+      'putTestFile',
+      isTestFile,
+      this.http.put<unknown>(
+        this.url(`/settings/test-files/${segment(name)}`),
+        file,
+        {
+          observe: 'response',
+          params,
+          timeout: TEST_FILE_TIMEOUT_MS,
+          headers: new HttpHeaders({
+            'Content-Type': 'application/octet-stream',
+          }),
+        }
+      )
+    );
+  }
+
+  /** Removes a file from the library; evaluations keep their own copies. The answer (204) has no body. */
+  deleteTestFile(name: string): Promise<ApiResult<null>> {
+    return this.delete(
+      'deleteTestFile',
+      `/settings/test-files/${segment(name)}`
+    );
+  }
+
+  /** Sets the library's size limits (admins only), with the version read (0 for the defaults). */
+  updateTestFileLimits(
+    body: TestFileLimitsRequest
+  ): Promise<ApiResult<TestFileLimits>> {
+    return this.send(
+      'updateTestFileLimits',
+      isTestFileLimits,
+      this.http.put<unknown>(this.url('/settings/test-file-limits'), body, {
+        observe: 'response',
+        timeout: REQUEST_TIMEOUT_MS,
+      })
     );
   }
 

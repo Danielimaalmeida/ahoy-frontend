@@ -1289,6 +1289,30 @@ export interface paths {
     readonly patch?: never;
     readonly trace?: never;
   };
+  readonly '/stories/{key}/evaluation-files/{fileId}': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly key: components['parameters']['StoryKey'];
+        readonly fileId: string;
+      };
+      readonly cookie?: never;
+    };
+    /**
+     * Download a copy of a test file one of the story's evaluations uploaded.
+     * @description Anyone allowed into Ahoy. Served as an attachment under its name, as `getTestFile` serves a library file. `404`
+     *     for a story without that file, and once it expired and was removed. 0 AIU.
+     */
+    readonly get: operations['getEvaluationFile'];
+    readonly put?: never;
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
   readonly '/stories/{key}/branch-releases/all': {
     readonly parameters: {
       readonly query?: never;
@@ -3909,6 +3933,87 @@ export interface paths {
      *     `AHOY_SECRETS_KEY` is not set. Design §5 "Defect reproduction".
      */
     readonly post: operations['testEnvironment'];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/settings/test-files': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    /**
+     * The team's test file library, which every environment and slot uses, with its limits.
+     * @description Design §4 "Acceptance evaluation", slice 2. Anyone allowed into Ahoy reads it, and adds, replaces or removes a
+     *     file; only an admin changes the limits (`canEditLimits`). An evaluation's agent sees each file's name and
+     *     description, and uploads the ones it chooses into a page. 0 AIU.
+     */
+    readonly get: operations['getTestFiles'];
+    readonly put?: never;
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/settings/test-files/{name}': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly name: components['schemas']['TestFileName'];
+      };
+      readonly cookie?: never;
+    };
+    /**
+     * Download a file of the library.
+     * @description Served as an attachment under its name, with its media type, `X-Content-Type-Options: nosniff`, a `sandbox`
+     *     content security policy and the quoted sha256 as ETag. `404` for a name the library does not hold. 0 AIU.
+     */
+    readonly get: operations['getTestFile'];
+    /**
+     * Add a file to the library, or replace the one of the same name. Anyone allowed into Ahoy.
+     * @description The body is the file itself. Its name says its type, which its bytes must hold (a PDF starts with `%PDF-`, a
+     *     CSV, JSON, XML or TXT is UTF-8 text); `400` otherwise. `fictional=true` is the person's word that it holds only
+     *     fictional or anonymised data, without which it is refused (`400`). At most the limits' size per file (`400`),
+     *     and the library at most its size and 200 files (`409 invalid_state`). A name the library holds, case ignored,
+     *     is replaced: no earlier version is kept, and evaluations that used it keep their own copy. Every change is in
+     *     `settings_events` (`test_file.added`, `test_file.replaced`). 0 AIU.
+     */
+    readonly put: operations['putTestFile'];
+    readonly post?: never;
+    /**
+     * Remove a file from the library. Anyone allowed into Ahoy.
+     * @description Evaluations that used it keep their own copy until their evidence expires. Recorded in `settings_events`
+     *     (`test_file.removed`). 0 AIU.
+     */
+    readonly delete: operations['deleteTestFile'];
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/settings/test-file-limits': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    /**
+     * Set the size per file and of the whole library. Admins only.
+     * @description Per file 1 byte to 50 MiB; the library from that to 1 GiB (`400`). They apply to the files added after; files
+     *     the library holds stay. `409 stale_version` when `version` is not the limits' (0 for the defaults). Recorded in
+     *     `settings_events` (`test_file_settings.updated`). 0 AIU.
+     */
+    readonly put: operations['updateTestFileLimits'];
+    readonly post?: never;
     readonly delete?: never;
     readonly options?: never;
     readonly head?: never;
@@ -7596,6 +7701,24 @@ export interface components {
        *     `/stories/{key}/evaluation-evidence/{id}`.
        */
       readonly evidence: readonly components['schemas']['ReproductionEvidence'][];
+      /**
+       * @description A copy of each test file the run uploaded, kept with its evidence for the same days, so a library file
+       *     replaced or removed since never changes it: from the library, or written by the agent. Read the bytes at
+       *     `/stories/{key}/evaluation-files/{id}`. Empty once they expired.
+       */
+      readonly files: readonly components['schemas']['EvaluationFile'][];
+    };
+    readonly EvaluationFile: {
+      /** Format: uuid */
+      readonly id: string;
+      readonly name: components['schemas']['TestFileName'];
+      /** @enum {string} */
+      readonly source: 'library' | 'agent';
+      readonly mediaType: string;
+      readonly sizeBytes: number;
+      readonly sha256: string;
+      /** Format: date-time */
+      readonly expiresAt: string;
     };
     readonly Acceptance: {
       /**
@@ -7613,6 +7736,8 @@ export interface components {
           readonly action: string;
           readonly saw: string;
         }[];
+        /** @description The test files it uploaded, by name: each is one of the result's `testFiles`. */
+        readonly files?: readonly components['schemas']['TestFileName'][];
       }[];
       readonly consoleErrors: readonly string[];
       readonly failedRequests: readonly {
@@ -7625,6 +7750,61 @@ export interface components {
        *     sent none. Each says the account whose browser's token it carried, never a header or a body.
        */
       readonly apiRequests?: readonly components['schemas']['ApiRequest'][];
+      /**
+       * @description The test files the run chose from the library (`choose_test_file`) or wrote (`write_test_file`), which the
+       *     harness adds; left out when there were none. The evaluation's `files` hold their bytes.
+       */
+      readonly testFiles?: readonly {
+        readonly name: components['schemas']['TestFileName'];
+        /** @enum {string} */
+        readonly source: 'library' | 'agent';
+        readonly mediaType: string;
+        readonly sizeBytes: number;
+        readonly sha256: string;
+      }[];
+    };
+    /**
+     * @description Letters, digits, `.`, `_` and `-`, starting with a letter or digit, ending in .csv, .json, .xml, .txt, .pdf,
+     *     .png, .jpg, .jpeg, .gif, .webp, .xlsx or .zip, which says its type. Unique in the library, case ignored.
+     */
+    readonly TestFileName: string;
+    readonly TestFile: {
+      readonly name: components['schemas']['TestFileName'];
+      /** @description What it holds: the agent chooses a file by it. */
+      readonly description: string;
+      /** @description From the extension, checked against the bytes. */
+      readonly mediaType: string;
+      readonly sizeBytes: number;
+      readonly createdBy: string;
+      readonly createdByName: string | null;
+      /** Format: date-time */
+      readonly createdAt: string;
+      readonly updatedBy: string;
+      readonly updatedByName: string | null;
+      /** Format: date-time */
+      readonly updatedAt: string;
+    };
+    readonly TestFileLimits: {
+      readonly fileBytes: number;
+      readonly libraryBytes: number;
+      /** @description 0 while they are the defaults (10 MiB and 200 MiB). */
+      readonly version: number;
+      readonly updatedBy: string | null;
+      readonly updatedByName: string | null;
+      /** Format: date-time */
+      readonly updatedAt: string | null;
+    };
+    readonly TestFilesPage: {
+      /** @description Whether the reader is an admin, who alone changes the limits. */
+      readonly canEditLimits: boolean;
+      readonly limits: components['schemas']['TestFileLimits'];
+      /** @description What the library's files take now. */
+      readonly usedBytes: number;
+      /** @description The most files the library holds. */
+      readonly maxFiles: number;
+      /** @description The extensions the library takes, a fixed list. */
+      readonly types: readonly string[];
+      readonly files: readonly components['schemas']['TestFile'][];
     };
     readonly DefectReproduction: {
       readonly runId: string;
@@ -9671,6 +9851,45 @@ export interface operations {
         };
       };
       /** @description The evidence has not changed since the given ETag. */
+      readonly 304: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content?: never;
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+    };
+  };
+  readonly getEvaluationFile: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: {
+        /** @description An ETag from an earlier response; a match answers 304 without a body. */
+        readonly 'If-None-Match'?: string;
+      };
+      readonly path: {
+        readonly key: components['parameters']['StoryKey'];
+        readonly fileId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description The file. */
+      readonly 200: {
+        headers: {
+          /** @description The quoted sha256 of the bytes. */
+          readonly ETag?: string;
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly '*/*': string;
+        };
+      };
+      /** @description The file has not changed since the given ETag. */
       readonly 304: {
         headers: {
           readonly [name: string]: unknown;
@@ -13527,6 +13746,164 @@ export interface operations {
       readonly 503: components['responses']['Problem'];
     };
   };
+  readonly getTestFiles: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description The library. */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['TestFilesPage'];
+        };
+      };
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+    };
+  };
+  readonly getTestFile: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: {
+        /** @description An ETag from an earlier response; a match answers 304 without a body. */
+        readonly 'If-None-Match'?: string;
+      };
+      readonly path: {
+        readonly name: components['schemas']['TestFileName'];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description The file. */
+      readonly 200: {
+        headers: {
+          /** @description The quoted sha256 of the bytes. */
+          readonly ETag?: string;
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly '*/*': string;
+        };
+      };
+      /** @description The file has not changed since the given ETag. */
+      readonly 304: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content?: never;
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+    };
+  };
+  readonly putTestFile: {
+    readonly parameters: {
+      readonly query: {
+        readonly description: string;
+        readonly fictional: 'true' | 'false';
+      };
+      readonly header?: never;
+      readonly path: {
+        readonly name: components['schemas']['TestFileName'];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly 'application/octet-stream': string;
+      };
+    };
+    readonly responses: {
+      /** @description The file replaced the one of the same name. */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['TestFile'];
+        };
+      };
+      /** @description The file was added. */
+      readonly 201: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['TestFile'];
+        };
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 409: components['responses']['Problem'];
+    };
+  };
+  readonly deleteTestFile: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly name: components['schemas']['TestFileName'];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description The file is gone from the library. */
+      readonly 204: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content?: never;
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+    };
+  };
+  readonly updateTestFileLimits: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly 'application/json': {
+          readonly fileBytes: number;
+          readonly libraryBytes: number;
+          readonly version: number;
+        };
+      };
+    };
+    readonly responses: {
+      /** @description The limits, changed. */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['TestFileLimits'];
+        };
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 409: components['responses']['Problem'];
+    };
+  };
   readonly getDefectSettings: {
     readonly parameters: {
       readonly query?: never;
@@ -13749,6 +14126,7 @@ export interface operations {
           | 'pr_comments'
           | 'defects'
           | 'environments'
+          | 'test_files'
           | 'branch_releases'
           | 'meetings'
           | 'product'

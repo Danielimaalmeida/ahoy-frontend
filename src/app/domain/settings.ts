@@ -16,6 +16,7 @@ import { describeProductEvent } from './product-settings';
 import { describePeopleEvent } from './people-settings';
 import { describeDefectEvent } from './defect-settings';
 import { describeEnvironmentEvent } from './environments';
+import { describeTestFileEvent } from './test-files';
 import { describeBranchReleaseEvent } from './branch-releases';
 import { describeTeamsEvent } from './teams-settings';
 
@@ -129,6 +130,7 @@ export function describeSettingsEvent(type: string, payload: unknown): string {
         describePrCommentEvent(type, payload) ??
         describeDefectEvent(type, payload) ??
         describeEnvironmentEvent(type, payload) ??
+        describeTestFileEvent(type, payload) ??
         describeBranchReleaseEvent(type, payload) ??
         describeMeetingEvent(type, payload) ??
         describeProductEvent(type, payload) ??

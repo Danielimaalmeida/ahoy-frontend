@@ -1454,6 +1454,26 @@ export const ACCEPTANCE_VERDICTS = listOf<AcceptanceVerdict>()([
   'inconclusive',
 ]);
 
+/** A file an evaluation chose from the library or wrote, as the harness lists it beside the results. */
+export type UsedTestFile = NonNullable<Acceptance['testFiles']>[number];
+
+/** A copy of a test file an evaluation uploaded, kept with its evidence until `expiresAt`. */
+export type EvaluationFile = Schemas['EvaluationFile'];
+/** Where a used file came from: the team's library, or written by the agent. */
+export type TestFileSource = EvaluationFile['source'];
+/** Every source, as the guards accept them. */
+export const TEST_FILE_SOURCES = listOf<TestFileSource>()(['library', 'agent']);
+
+/** Answer of `getTestFiles`: the team's library, what it takes, its limits and whether the reader may change them. */
+export type TestFilesPage = Schemas['TestFilesPage'];
+/** One file of the library: its name, what it holds, its type and size, and who changed it last. */
+export type TestFile = Schemas['TestFile'];
+/** The library's size limits, an admin's or the defaults (version 0). */
+export type TestFileLimits = Schemas['TestFileLimits'];
+/** Body of `updateTestFileLimits`: the size per file and of the library, with the version read. */
+export type TestFileLimitsRequest =
+  operations['updateTestFileLimits']['requestBody']['content']['application/json'];
+
 /** One criterion's result. */
 export type CriterionOutcome = Acceptance['criteria'][number];
 /** A criterion's result. */

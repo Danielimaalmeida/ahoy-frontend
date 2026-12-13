@@ -30,6 +30,7 @@ import {
   wholeNumber,
   type Check,
 } from './guard-kit';
+import { MAX_NAME_CHARS, TEST_FILE_NAME } from '@domain/test-files';
 import {
   ACCEPTANCE_VERDICTS,
   CRITERION_RESULTS,
@@ -155,6 +156,12 @@ import {
   type Acceptance,
   type ApiRequest,
   type CriterionOutcome,
+  type EvaluationFile,
+  TEST_FILE_SOURCES,
+  type TestFile,
+  type TestFileLimits,
+  type TestFilesPage,
+  type UsedTestFile,
   type StoryEvaluation,
   type StoryEvaluations,
   type SlotLeaseRepository,
@@ -2630,6 +2637,57 @@ export const isEnvironmentsPage = guard<EnvironmentsPage>(
   })
 );
 
+/** A test file's name (`TestFileName`): letters, digits, `.`, `_` and `-`, starting with a letter or digit. */
+const testFileName = patterned(
+  'a test file name',
+  TEST_FILE_NAME,
+  MAX_NAME_CHARS
+);
+
+const testFileLimitsShape = shape<TestFileLimits>({
+  fileBytes: positive,
+  libraryBytes: positive,
+  version: count,
+  updatedBy: nullable(actor),
+  updatedByName: nullable(text),
+  updatedAt: nullable(timestamp),
+});
+
+const testFileShape = shape<TestFile>({
+  name: testFileName,
+  description: text,
+  mediaType: nonEmptyText,
+  sizeBytes: positive,
+  createdBy: actor,
+  createdByName: nullable(text),
+  createdAt: timestamp,
+  updatedBy: actor,
+  updatedByName: nullable(text),
+  updatedAt: timestamp,
+});
+
+/** A file of the test file library, as adding or replacing one answers it. */
+export const isTestFile = guard<TestFile>('TestFile', testFileShape);
+
+/** The test file library's limits, as changing them answers them. */
+export const isTestFileLimits = guard<TestFileLimits>(
+  'TestFileLimits',
+  testFileLimitsShape
+);
+
+/** The Test files page, as `getTestFiles` answers it. */
+export const isTestFilesPage = guard<TestFilesPage>(
+  'TestFilesPage',
+  shape<TestFilesPage>({
+    canEditLimits: flag,
+    limits: testFileLimitsShape,
+    usedBytes: count,
+    maxFiles: positive,
+    types: arrayOf(nonEmptyText),
+    files: arrayOf(testFileShape),
+  })
+);
+
 /** A workflow's inputs: a map of text values by name. */
 const releaseInputs = recordOf(text);
 
@@ -2668,6 +2726,24 @@ const slotLease = shape<SlotLease>({
 /** A lease of a slot, as requesting, releasing or extending one answers it. */
 export const isSlotLease = guard<SlotLease>('SlotLease', slotLease);
 
+const usedTestFile = shape<UsedTestFile>({
+  name: testFileName,
+  source: oneOf(TEST_FILE_SOURCES),
+  mediaType: nonEmptyText,
+  sizeBytes: positive,
+  sha256,
+});
+
+const evaluationFile = shape<EvaluationFile>({
+  id: uuid,
+  name: testFileName,
+  source: oneOf(TEST_FILE_SOURCES),
+  mediaType: nonEmptyText,
+  sizeBytes: positive,
+  sha256,
+  expiresAt: timestamp,
+});
+
 const acceptanceResult = shape<Acceptance>({
   verdict: oneOf(ACCEPTANCE_VERDICTS),
   why: text,
@@ -2679,6 +2755,7 @@ const acceptanceResult = shape<Acceptance>({
       steps: arrayOf(
         shape<CriterionOutcome['steps'][number]>({ action: text, saw: text })
       ),
+      files: optional(arrayOf(testFileName)),
     })
   ),
   consoleErrors: arrayOf(text),
@@ -2690,6 +2767,7 @@ const acceptanceResult = shape<Acceptance>({
     })
   ),
   apiRequests: optional(arrayOf(apiRequest)),
+  testFiles: optional(arrayOf(usedTestFile)),
 });
 
 /** An acceptance evaluation: its results set exactly once the run ended ({@link resultOnlyOnceEnded}). */
@@ -2713,6 +2791,7 @@ const storyEvaluation: Check = (value, at) => {
     ),
     result: nullable(acceptanceResult),
     evidence: arrayOf(reproductionEvidence),
+    files: arrayOf(evaluationFile),
   })(value, at);
   return why ?? resultOnlyOnceEnded(value, at);
 };

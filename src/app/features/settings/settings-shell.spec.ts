@@ -13,6 +13,7 @@ import getBranchReleaseSettings from '@testing/fixtures/getBranchReleaseSettings
 import getConfluenceSettings from '@testing/fixtures/getConfluenceSettings.json';
 import getDefectSettings from '@testing/fixtures/getDefectSettings.json';
 import getEnvironments from '@testing/fixtures/getEnvironments.json';
+import getTestFiles from '@testing/fixtures/getTestFiles.json';
 import getFigmaSettings from '@testing/fixtures/getFigmaSettings.json';
 import getJiraSettings from '@testing/fixtures/getJiraSettings.json';
 import getMeetingSettings from '@testing/fixtures/getMeetingSettings.json';
@@ -106,6 +107,8 @@ describe('the Team settings frame', () => {
       r.flush(getDefectSettings);
     for (const r of http.match(`${BASE}/settings/environments`))
       r.flush(getEnvironments);
+    for (const r of http.match(`${BASE}/settings/test-files`))
+      r.flush(getTestFiles);
     for (const r of http.match(`${BASE}/settings/branch-releases`))
       r.flush(getBranchReleaseSettings);
     for (const r of http.match(`${BASE}/settings/meetings`))
@@ -159,6 +162,7 @@ describe('the Team settings frame', () => {
       'Pull request comments Replies off',
       'Branch releases 1 repository',
       'Environments 2 environments',
+      'Test files 2 files',
       'Defects Off',
       'People 3 people',
       'Meetings Defaults',
@@ -204,6 +208,7 @@ describe('the Team settings frame', () => {
       'pr-comments',
       'defects',
       'environments',
+      'test-files',
       'branch-releases',
       'meetings',
       'product',

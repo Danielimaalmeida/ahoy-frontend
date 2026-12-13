@@ -1,7 +1,15 @@
+import { DOCUMENT } from '@angular/common';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { ApiClient } from '@core/api/api-client';
 import { evidenceRead } from '@core/api/evidence-read';
-import type { StoryEvaluation } from '@core/api/types';
+import { isNotFound } from '@core/api/api-error';
+import { saveBlob } from '@core/api/save-file';
+import { techLine } from '@core/commands/command-error';
+import type {
+  EvaluationFile,
+  StoryEvaluation,
+  UsedTestFile,
+} from '@core/api/types';
 import { evidenceView, type EvidenceReader } from '@domain/browser-runs';
 import {
   criteriaTally,
@@ -18,6 +26,7 @@ import { EvidenceGallery } from '@ui/evidence/evidence-gallery';
 import { AiuPipe } from '@ui/pipes/aiu.pipe';
 import { CLOCK } from '@ui/pipes/clock';
 import { RelativePipe } from '@ui/pipes/relative.pipe';
+import { EvaluationFileItem, type UsedFileRow } from './evaluation-file';
 
 type CriterionFilter = 'all' | CriterionResultWord;
 
@@ -46,12 +55,20 @@ export function resultBadgeClass(result: EvaluationTone | null): string {
  * One acceptance evaluation in full (`ahoy-hosted` design §4 "Acceptance evaluation"): why and how the criteria came
  * out, proportional tally bar, commits tested, when and what it spent; collapsible acceptance criteria rows (all
  * collapsed by default with Expand all / Collapse all and status filter chips); collapsible evidence disclosure
- * (collapsed by default with compact screenshot/recording counts); and browser reports. Everything the agent wrote is
+ * (collapsed by default with compact screenshot/recording counts); the test files it uploaded, each criterion's beside
+ * its steps, to download; and browser reports. Everything the agent wrote is
  * untrusted text and shows as text. 0 AIU.
  */
 @Component({
   selector: 'ah-evaluation-details',
-  imports: [AiuPipe, BrowserReports, Button, EvidenceGallery, RelativePipe],
+  imports: [
+    AiuPipe,
+    BrowserReports,
+    Button,
+    EvidenceGallery,
+    EvaluationFileItem,
+    RelativePipe,
+  ],
   styles: `
     :host {
       display: flex;
@@ -332,6 +349,15 @@ export function resultBadgeClass(result: EvaluationTone | null): string {
       display: block;
       color: var(--ink-muted);
     }
+    .eval-files {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      font-size: 12px;
+    }
     .evidence-disclosure {
       border: 1px solid var(--line-soft);
       border-radius: var(--radius-md);
@@ -599,6 +625,23 @@ export function resultBadgeClass(result: EvaluationTone | null): string {
                       </ol>
                     </details>
                   }
+                  @if (o.files?.length) {
+                    <ul
+                      class="eval-files"
+                      [attr.aria-label]="'Files uploaded for ' + row.id"
+                    >
+                      @for (name of o.files; track name) {
+                        <li>
+                          <ah-evaluation-file
+                            [file]="usedFile(name)"
+                            [busy]="downloading()"
+                            [error]="errorFor(name)"
+                            (download)="download($event)"
+                          />
+                        </li>
+                      }
+                    </ul>
+                  }
                 }
               </div>
             }
@@ -654,6 +697,32 @@ export function resultBadgeClass(result: EvaluationTone | null): string {
       <span class="ah-hint"
         >No screenshot or recording is kept for this evaluation.</span
       >
+    }
+
+    @if (usedFiles().length > 0) {
+      <section
+        class="evaluation__section"
+        [attr.aria-label]="
+          'Test files the evaluation in ' + e.slotKey + ' used'
+        "
+      >
+        <h3 class="evaluation__title">
+          Test files
+          <span class="eval-count-pill">{{ usedFiles().length }}</span>
+        </h3>
+        <ul class="eval-files">
+          @for (f of usedFiles(); track f.name) {
+            <li>
+              <ah-evaluation-file
+                [file]="f"
+                [busy]="downloading()"
+                [error]="errorFor(f.name)"
+                (download)="download($event)"
+              />
+            </li>
+          }
+        </ul>
+      </section>
     }
 
     <ah-browser-reports
@@ -789,6 +858,66 @@ export class EvaluationDetails {
 
   protected toggleEvidence(): void {
     this.evidenceExpanded.update((open) => !open);
+  }
+
+  private readonly document = inject(DOCUMENT);
+  protected readonly downloading = signal(false);
+  /** The file whose last download failed, and why in words. */
+  protected readonly downloadError = signal<{
+    readonly name: string;
+    readonly why: string;
+  } | null>(null);
+
+  /**
+   * The files the evaluation used, as its results list them (source, type, size, sha256), each with its kept copy
+   * while there is one; results older than the list fall back to the kept copies.
+   */
+  protected readonly usedFiles = computed((): readonly UsedFileRow[] => {
+    const e = this.evaluation();
+    const kept = (name: string) => e.files.find((f) => f.name === name) ?? null;
+    const listed = e.result?.testFiles ?? [];
+    if (listed.length > 0)
+      return listed.map((f: UsedTestFile) => ({ ...f, kept: kept(f.name) }));
+    return e.files.map((f) => ({ ...f, kept: f }));
+  });
+
+  /** A file a criterion names, as the run listed it, or with its name only when the run's list does not have it. */
+  protected usedFile(name: string): UsedFileRow {
+    return (
+      this.usedFiles().find((f) => f.name === name) ?? {
+        name,
+        source: null,
+        mediaType: '',
+        sizeBytes: 0,
+        sha256: '',
+        kept: null,
+      }
+    );
+  }
+
+  /** Why the last download of a file failed, or null. */
+  protected errorFor(name: string): string | null {
+    const failed = this.downloadError();
+    return failed?.name === name ? failed.why : null;
+  }
+
+  /** Saves a copy of a file the evaluation uploaded, under its name. */
+  protected async download(file: EvaluationFile): Promise<void> {
+    if (this.downloading()) return;
+    this.downloading.set(true);
+    this.downloadError.set(null);
+    const result = await this.api.getEvaluationFile(this.storyKey(), file);
+    this.downloading.set(false);
+    if (result.ok) {
+      saveBlob(this.document, result.value, file.name);
+      return;
+    }
+    this.downloadError.set({
+      name: file.name,
+      why: isNotFound(result.error)
+        ? `Ahoy no longer keeps ${file.name}: its copy went with the evidence. The results still list it.`
+        : `${file.name} could not be downloaded (${techLine(result.error)}). Try again in a moment.`,
+    });
   }
 
   /** Reads a screenshot's or a recording's bytes under the story. */

@@ -34,6 +34,8 @@ export interface CriterionFacts {
   readonly result: CriterionResultWord;
   readonly why: string;
   readonly steps: readonly { readonly action: string; readonly saw: string }[];
+  /** The test files the agent uploaded for it, by name; left out when none. */
+  readonly files?: readonly string[];
 }
 
 /** An evaluation's verdict in words. */
