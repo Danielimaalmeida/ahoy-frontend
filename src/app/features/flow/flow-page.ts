@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import type { FlowItem } from '@core/api/types';
@@ -20,6 +20,14 @@ import {
   type TurnWords,
 } from '@domain/flow';
 import { ownerLabel } from '@domain/identifiers';
+import {
+  READY_GROUPINGS,
+  READY_GROUPING_WORDS,
+  READY_PER_GROUP,
+  READY_SORTS,
+  READY_SORT_WORDS,
+  startsClosed,
+} from '@domain/flow-ready';
 import { readinessSummary } from '@domain/harness-fit';
 import { PHASES, phaseIndex, phaseLabel } from '@domain/phases';
 import { clockTime } from '@domain/slot-deploys';
@@ -66,10 +74,14 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
     :host {
       display: block;
     }
+    /* On a wide screen the board reaches past the page's usual width (--page-max) by about 15%, never into the
+       gutters: the margins are negative only while the viewport has the room. */
     .flow {
+      --flow-max: min(1512px, 100vw - 64px);
       display: flex;
       flex-direction: column;
       gap: var(--space-4);
+      margin-inline: min(0px, (100% - var(--flow-max)) / 2);
     }
     .flow__head {
       display: flex;
@@ -104,9 +116,7 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
     }
     .board {
       display: grid;
-      grid-template-columns:
-        minmax(200px, 0.8fr) repeat(3, minmax(240px, 1.2fr))
-        minmax(200px, 0.8fr);
+      grid-template-columns: repeat(5, minmax(0, 1fr));
       gap: var(--space-3);
       align-items: start;
     }
@@ -247,6 +257,92 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
       font-family: var(--font-mono);
       color: var(--accent-text);
     }
+    .ready__ctl {
+      display: flex;
+      gap: var(--space-1\\.5);
+    }
+    .ready__ctl select {
+      flex: 1;
+      min-width: 0;
+      height: 28px;
+      font-size: 12px;
+    }
+    .group {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-1\\.5);
+    }
+    .group__head {
+      display: flex;
+      align-items: center;
+      gap: var(--space-1\\.5);
+      padding: var(--space-1) var(--space-1) 0;
+      border: none;
+      background: none;
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--ink-soft);
+      cursor: pointer;
+      text-align: left;
+    }
+    .group__n {
+      color: var(--ink-muted);
+      font-weight: 600;
+    }
+    .group__chev {
+      display: inline-block;
+      transition: transform 0.15s;
+    }
+    .group__head[aria-expanded='false'] .group__chev {
+      transform: rotate(-90deg);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .group__chev {
+        transition: none;
+      }
+    }
+    .ready-item {
+      background: var(--surface);
+      border: 1px dashed var(--line-strong);
+      border-radius: var(--radius-md);
+      padding: var(--space-2) var(--space-2\\.5);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: var(--space-1) var(--space-2);
+      align-items: center;
+    }
+    .ready-item__title {
+      grid-column: 1 / -1;
+      font-size: 12.5px;
+      font-weight: 600;
+      line-height: 1.3;
+    }
+    .ready-item__meta {
+      display: flex;
+      align-items: center;
+      gap: var(--space-1\\.5);
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+    .more {
+      align-self: flex-start;
+      padding: 0 var(--space-1);
+      border: none;
+      background: none;
+      font: inherit;
+      font-size: 12px;
+      color: var(--accent-text);
+      text-decoration: underline;
+      cursor: pointer;
+    }
+    .warn {
+      color: var(--status-halted-fg);
+      font-weight: 600;
+    }
     .card__foot {
       display: flex;
       flex-wrap: wrap;
@@ -356,50 +452,142 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
               </p>
             }
             @case ('ready') {
+              <div class="ready__ctl">
+                <select
+                  class="ah-input"
+                  aria-label="Sort the stories ready to start"
+                  (change)="sortBy($event)"
+                >
+                  @for (sort of sorts; track sort) {
+                    <option
+                      [value]="sort"
+                      [selected]="sort === store.prefs().sort"
+                    >
+                      {{ sortWords[sort] }}
+                    </option>
+                  }
+                </select>
+                <select
+                  class="ah-input"
+                  aria-label="Group the stories ready to start"
+                  (change)="groupBy($event)"
+                >
+                  @for (grouping of groupings; track grouping) {
+                    <option
+                      [value]="grouping"
+                      [selected]="grouping === store.prefs().grouping"
+                    >
+                      {{ groupingWords[grouping] }}
+                    </option>
+                  }
+                </select>
+              </div>
               @if (readyItems()?.length === 0) {
                 <p class="col__empty">Nothing waiting.</p>
               }
-              <ul class="cards">
-                @for (issue of readyItems(); track issue.key) {
-                  <li class="card card--ready">
-                    <div class="card__top">
-                      <span ahKey>{{ issue.key }}</span>
-                      <span class="ah-tag">{{ issue.status }}</span>
-                    </div>
-                    <span
-                      class="ah-badge ah-badge--{{
-                        readinessWords(issue.readiness.verdict).badge
-                      }}"
-                      [attr.title]="readinessText(issue.readiness)"
-                      >Harness:
-                      {{ readinessWords(issue.readiness.verdict).label }}</span
+              @for (group of store.readyGroups(); track group.id) {
+                <div class="group">
+                  @if (group.label !== null) {
+                    <button
+                      class="group__head"
+                      type="button"
+                      [attr.aria-expanded]="isOpen(group.id)"
+                      [attr.aria-controls]="'ready-' + group.id"
+                      (click)="toggle(group.id)"
                     >
-                    <span class="card__title">{{ issue.summary }}</span>
-                    <div class="card__foot">
-                      @if (jiraUrl(issue.key); as url) {
-                        <a
-                          [href]="url"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          [attr.aria-label]="
-                            'Open ' + issue.key + ' in Jira (new tab)'
-                          "
-                          >Jira ↗</a
-                        >
+                      <span class="group__chev" aria-hidden="true">▾</span>
+                      @if (group.badge) {
+                        <span class="ah-badge ah-badge--{{ group.badge }}">{{
+                          group.label
+                        }}</span>
+                      } @else {
+                        <span>{{ group.label }}</span>
                       }
-                      <a
-                        ahButton="primary"
-                        size="sm"
-                        class="since"
-                        routerLink="/voyages/new"
-                        [queryParams]="{ key: issue.key, title: issue.summary }"
-                        [attr.aria-label]="'Start voyage for ' + issue.key"
-                        >Start voyage</a
+                      <span class="group__n"
+                        >&ngsp;{{ group.items.length }}</span
                       >
-                    </div>
-                  </li>
-                }
-              </ul>
+                    </button>
+                  }
+                  @if (group.label === null || isOpen(group.id)) {
+                    <ul class="cards" [id]="'ready-' + group.id">
+                      @for (
+                        issue of shown(group.id, group.items);
+                        track issue.key
+                      ) {
+                        <li class="ready-item">
+                          <span class="ready-item__title">{{
+                            issue.summary
+                          }}</span>
+                          <span class="ready-item__meta">
+                            @if (jiraUrl(issue.key); as url) {
+                              <a
+                                ahKey
+                                [href]="url"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                [attr.aria-label]="
+                                  issue.key + ' in Jira (new tab)'
+                                "
+                                >{{ issue.key }}</a
+                              >
+                            } @else {
+                              <span ahKey>{{ issue.key }}</span>
+                            }
+                            @if (issue.priority) {
+                              <span>{{ issue.priority }}</span>
+                            }
+                            @if (issue.sprint) {
+                              <span>· {{ issue.sprint.name }}</span>
+                            }
+                          </span>
+                          @if (issue.readiness.verdict === 'ready') {
+                            <a
+                              ahButton="primary"
+                              size="sm"
+                              routerLink="/voyages/new"
+                              [queryParams]="{
+                                key: issue.key,
+                                title: issue.summary,
+                              }"
+                              [attr.aria-label]="
+                                'Start voyage for ' + issue.key
+                              "
+                              [attr.title]="readinessText(issue.readiness)"
+                              >Start voyage</a
+                            >
+                          } @else {
+                            <a
+                              ahButton="soft"
+                              size="sm"
+                              routerLink="/docks"
+                              [attr.aria-label]="
+                                'Refine ' + issue.key + ' in the Backlog'
+                              "
+                              [attr.title]="readinessText(issue.readiness)"
+                              >Refine</a
+                            >
+                          }
+                        </li>
+                      }
+                    </ul>
+                    @if (group.items.length > perGroup) {
+                      <button
+                        class="more"
+                        type="button"
+                        (click)="toggleMore(group.id)"
+                      >
+                        {{
+                          showingAll(group.id)
+                            ? 'Show fewer'
+                            : 'Show ' +
+                              (group.items.length - perGroup) +
+                              ' more'
+                        }}
+                      </button>
+                    }
+                  }
+                </div>
+              }
             }
           }
         </section>
@@ -500,7 +688,7 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
             <p class="col__empty">Nothing delivered lately.</p>
           }
           <ul class="cards">
-            @for (item of delivered(); track item.story.key) {
+            @for (item of shownDelivered(); track item.story.key) {
               <li class="card">
                 <div class="card__top">
                   <a ahKey [routerLink]="['/voyages', item.story.key]">{{
@@ -517,10 +705,13 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
                   >{{ item.story.title ?? item.story.key }}</a
                 >
                 <ng-container
-                  *ngTemplateOutlet="lines; context: { $implicit: item }"
+                  *ngTemplateOutlet="
+                    lines;
+                    context: { $implicit: item, delivered: true }
+                  "
                 />
                 <div class="card__foot">
-                  <span>{{ item.story.updatedAt | ahRelative }}</span>
+                  <span>{{ item.phaseSince | ahRelative }}</span>
                   <span class="since"
                     >{{ aiu(item.story.spentNanoAiu) }} AIU</span
                   >
@@ -528,11 +719,20 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
               </li>
             }
           </ul>
+          @if (delivered().length > perGroup) {
+            <button class="more" type="button" (click)="toggleMore('done')">
+              {{
+                showingAll('done')
+                  ? 'Show fewer'
+                  : 'Show ' + (delivered().length - perGroup) + ' more'
+              }}
+            </button>
+          }
         </section>
       </div>
     </div>
 
-    <ng-template #lines let-item>
+    <ng-template #lines let-item let-delivered="delivered">
       @if (item.pullRequests.length + item.releases.length > 0 || item.slot) {
         <ul class="lines" aria-label="Pull requests and environments">
           @for (pr of item.pullRequests; track pr.repo) {
@@ -554,6 +754,9 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
                 <span class="ah-badge ah-badge--{{ words.badge }}">{{
                   words.label
                 }}</span>
+              }
+              @if (delivered && pr.state === 'open') {
+                <span class="warn">still open</span>
               }
             </li>
           }
@@ -603,6 +806,15 @@ export class FlowPage {
   protected readonly slotWords = slotWords;
   protected readonly releaseWords = releaseWords;
   protected readonly readinessWords = readinessWords;
+  protected readonly sorts = READY_SORTS;
+  protected readonly groupings = READY_GROUPINGS;
+  protected readonly sortWords = READY_SORT_WORDS;
+  protected readonly groupingWords = READY_GROUPING_WORDS;
+  protected readonly perGroup = READY_PER_GROUP;
+  /** Groups the person opened or closed, against where each starts (`startsClosed`). */
+  private readonly toggled = signal<ReadonlySet<string>>(new Set());
+  /** Groups, and `done`, showing every item rather than the first few. */
+  private readonly showAll = signal<ReadonlySet<string>>(new Set());
 
   private readonly items = computed(
     () => this.store.board.value()?.items ?? []
@@ -643,6 +855,13 @@ export class FlowPage {
     this.items()
       .filter((i) => flowColumn(i.story) === 'done')
       .sort((a, b) => b.phaseSince.localeCompare(a.phaseSince))
+  );
+
+  /** The delivered voyages on show: the first few, or all of them. */
+  protected readonly shownDelivered = computed(() =>
+    this.showAll().has('done')
+      ? this.delivered()
+      : this.delivered().slice(0, READY_PER_GROUP)
   );
 
   protected readonly inAhoy = computed(
@@ -714,9 +933,56 @@ export class FlowPage {
       : `${date.toLocaleDateString()} ${clockTime(date)}`;
   }
 
+  protected sortBy(event: Event): void {
+    const value = selectedValue(event);
+    const sort = READY_SORTS.find((s) => s === value);
+    if (sort) this.store.setSort(sort);
+  }
+
+  protected groupBy(event: Event): void {
+    const value = selectedValue(event);
+    const grouping = READY_GROUPINGS.find((g) => g === value);
+    if (grouping) this.store.setGrouping(grouping);
+  }
+
+  protected isOpen(groupId: string): boolean {
+    return startsClosed(groupId) === this.toggled().has(groupId);
+  }
+
+  protected toggle(groupId: string): void {
+    this.toggled.update((set) => flip(set, groupId));
+  }
+
+  protected showingAll(id: string): boolean {
+    return this.showAll().has(id);
+  }
+
+  protected toggleMore(id: string): void {
+    this.showAll.update((set) => flip(set, id));
+  }
+
+  /** A group's items on show: the first few, or all of them. */
+  protected shown<T>(groupId: string, items: readonly T[]): readonly T[] {
+    return this.showAll().has(groupId)
+      ? items
+      : items.slice(0, READY_PER_GROUP);
+  }
+
   protected readinessText(readiness: BacklogReadiness): string {
     return readinessSummary(readiness);
   }
+}
+
+/** The value chosen in the `<select>` that fired `event`, or `''` for any other target. */
+function selectedValue(event: Event): string {
+  return event.target instanceof HTMLSelectElement ? event.target.value : '';
+}
+
+/** A set with `id` added, or taken out when it was there. */
+function flip(set: ReadonlySet<string>, id: string): ReadonlySet<string> {
+  const next = new Set(set);
+  if (!next.delete(id)) next.add(id);
+  return next;
 }
 
 /** Whether a person must act: answer, decide, or resume or unblock a stopped voyage. */

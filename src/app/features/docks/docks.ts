@@ -13,6 +13,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import type { BacklogReadiness, RefinementSummary } from '@core/api/types';
+import { priorityRank } from '@domain/jira-priority';
 import {
   readinessPresentation,
   readinessSummary,
@@ -93,28 +94,6 @@ const LAYOUT_TABS: readonly SectionTab[] = [
   { id: 'list', label: 'List' },
   { id: 'priority', label: 'By priority' },
 ];
-
-/** Jira's usual priority names, most urgent first; a lane of any other name goes after them, by name. */
-const PRIORITY_ORDER = [
-  'blocker',
-  'highest',
-  'critical',
-  'high',
-  'major',
-  'medium',
-  'low',
-  'minor',
-  'lowest',
-  'trivial',
-];
-
-/** Where a priority's lane goes: the known names in `PRIORITY_ORDER`, then the others, then no priority. */
-function priorityRank(priority: string): number {
-  const name = priority.trim().toLowerCase();
-  if (name === '') return PRIORITY_ORDER.length + 1;
-  const rank = PRIORITY_ORDER.indexOf(name);
-  return rank === -1 ? PRIORITY_ORDER.length : rank;
-}
 
 const SKELETON_COLUMNS: readonly SkeletonColumn[] = [
   { track: '80px' },
@@ -1139,7 +1118,7 @@ export class Docks {
     }
     return [...lanes.values()].sort(
       (a, b) =>
-        priorityRank(a.priority ?? '') - priorityRank(b.priority ?? '') ||
+        priorityRank(a.priority) - priorityRank(b.priority) ||
         a.name.localeCompare(b.name)
     );
   });
