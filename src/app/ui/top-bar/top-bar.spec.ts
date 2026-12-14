@@ -111,7 +111,7 @@ describe('ah-top-bar', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
   });
 
-  it('links the logo home and the destinations to Needs you, Meetings, Product, Voyages, Backlog, Metrics and Crew', async () => {
+  it('links the logo home and the destinations to In progress, Meetings, Product, Voyages, Backlog, Metrics and Crew', async () => {
     const { root, nav } = await render();
     expect(root.querySelector('a.ah-logo')!.getAttribute('href')).toBe('/');
     expect(root.querySelector('nav')!.getAttribute('aria-label')).toBe('Main');
@@ -132,7 +132,7 @@ describe('ah-top-bar', () => {
   });
 
   for (const [url, destination] of [
-    ['/', 'Needs you 4'],
+    ['/', 'In progress 4'],
     ['/meetings', 'Meetings'],
     ['/meetings/0c1d2e3f-0000-4000-8000-000000000001', 'Meetings'],
     ['/product', 'Product'],
@@ -156,21 +156,21 @@ describe('ah-top-bar', () => {
     await go('/docks');
     expect(current()).toEqual(['Backlog']);
     await go('/');
-    expect(current()).toEqual(['Needs you 4']);
+    expect(current()).toEqual(['In progress 4']);
   });
 
-  it('does not mark All hands on the other pages just because / is a prefix of every URL', async () => {
+  it('does not mark In progress on the other pages just because / is a prefix of every URL', async () => {
     const { current } = await render('/voyages/PROJ-123');
-    expect(current()).not.toContain('Needs you 4');
+    expect(current()).not.toContain('In progress 4');
   });
 
-  it('shows how many voyages need you on All hands, and nothing at zero', async () => {
+  it('shows how many voyages need you on In progress, and nothing at zero', async () => {
     const { fixture, nav } = await render();
     expect(nav()[0]!.querySelector('.ah-count')!.textContent).toBe('4');
     fixture.componentInstance.needsYou.set(0);
     fixture.detectChanges();
     expect(nav()[0]!.querySelector('.ah-count')).toBeNull();
-    expect(nav()[0]!.textContent!.trim()).toBe('Needs you');
+    expect(nav()[0]!.textContent!.trim()).toBe('In progress');
   });
 
   it('does not mark Backlog as planned now that it reads Jira', async () => {

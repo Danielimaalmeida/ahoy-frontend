@@ -48,6 +48,7 @@
         "value": ["PROJ-6"]
       }
     ],
+    "readyStatuses": ["Selected for Development"],
     "version": 5,
     "updatedBy": "alex@example.com",
     "updatedByName": "Alex Example",

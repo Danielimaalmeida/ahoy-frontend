@@ -294,6 +294,37 @@ export interface ItemList<T> {
 /** One page of `listStories`, most recently updated first. `nextCursor` is null on the last page. */
 export type StoryPage = Schemas['StoryPage'];
 
+/** Answer of `getFlow`: the In progress page's stories, each with where it is inside its phase. */
+export type FlowBoard = Schemas['FlowBoard'];
+
+/** One story of the In progress page. */
+export type FlowItem = Schemas['FlowItem'];
+
+/** A story's work packages counted by how they stand. */
+export type FlowPackageCounts = FlowItem['workPackages'];
+
+/** One pull request of a story, as the gates last saw it. */
+export type FlowPullRequest = FlowItem['pullRequests'][number];
+export type FlowPullRequestState = FlowPullRequest['state'];
+export const FLOW_PULL_REQUEST_STATES = listOf<FlowPullRequestState>()([
+  'open',
+  'merged',
+  'closed',
+  'unknown',
+]);
+
+/** A story's newest acceptance evaluation, as the In progress page shows it. */
+export type FlowAcceptance = Schemas['FlowAcceptance'];
+export type FlowAcceptanceStatus = FlowAcceptance['status'];
+export const FLOW_ACCEPTANCE_STATUSES = listOf<FlowAcceptanceStatus>()([
+  'queued',
+  'running',
+  'passed',
+  'failed',
+  'not_testable',
+  'inconclusive',
+]);
+
 /** The verdict of the gate that judged a run's output. */
 export type GateVerdict = Schemas['GateVerdict'];
 

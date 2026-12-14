@@ -362,6 +362,49 @@
         }
       }
     },
+    "/flow": {
+      "get": {
+        "operationId": "getFlow",
+        "tags": ["stories"],
+        "summary": "The In progress page, every story not over and the ones delivered lately, with where each is inside its phase.",
+        "description": "Every story that is not `terminal` or `cancelled`, and the ones that reached `done` in the last `doneDays`\ndays, most recently changed first, at most 200 (`truncated` says the list was cut). Each comes with when it\nentered its phase (its newest `story.phase_changed` event, else its creation), its questions waiting for an\nanswer, its work packages counted by status, its pull requests as the gates last saw them (`unknown` before a\ngate read one), the slot lease it holds, its newest release to TEST for each repository and its newest\nacceptance evaluation. Jira items not started in Ahoy are not here: the page reads them from `/jira/backlog`,\nkeeping those whose status is one of the Jira settings' `readyStatuses`. Read-only and 0 AIU.\n",
+        "parameters": [
+          {
+            "name": "doneDays",
+            "in": "query",
+            "required": false,
+            "description": "How many days of delivered stories to include; 0 includes none.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 90,
+              "default": 14
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stories on the page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowBoard"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/stories": {
       "get": {
         "operationId": "listStories",
@@ -9745,6 +9788,181 @@
           }
         }
       },
+      "FlowBoard": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["doneDays", "truncated", "items"],
+        "properties": {
+          "doneDays": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 90
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "More stories matched than the 200 listed."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlowItem"
+            }
+          }
+        }
+      },
+      "FlowItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "story",
+          "phaseSince",
+          "openQuestions",
+          "workPackages",
+          "pullRequests",
+          "slot",
+          "releases",
+          "acceptance"
+        ],
+        "properties": {
+          "story": {
+            "$ref": "#/components/schemas/Story"
+          },
+          "phaseSince": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "openQuestions": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Questions not answered and not superseded."
+          },
+          "workPackages": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["total", "done", "awaitingCi", "inProgress", "stuck"],
+            "description": "The plan's work packages by status; `stuck` counts `unverified`, `stalled`, `blocked` and `failed`, and `pending` and `waiting_on_handback` are in `total` only.",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "done": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "awaitingCi": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "inProgress": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "stuck": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "pullRequests": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["repo", "number", "url", "state"],
+              "properties": {
+                "repo": {
+                  "type": "string",
+                  "description": "The plan alias of the child repository."
+                },
+                "number": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "url": {
+                  "type": ["string", "null"]
+                },
+                "state": {
+                  "type": "string",
+                  "enum": ["open", "merged", "closed", "unknown"],
+                  "description": "As the gates last saw it; `unknown` before a gate read it."
+                }
+              }
+            }
+          },
+          "slot": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SlotLease"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The lease the story holds (`queued`, `deploying` or `ready`), if any."
+          },
+          "releases": {
+            "type": "array",
+            "description": "The newest release to TEST of each repository, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/BranchRelease"
+            }
+          },
+          "acceptance": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FlowAcceptance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "FlowAcceptance": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "runId",
+          "slotKey",
+          "status",
+          "passed",
+          "total",
+          "createdAt"
+        ],
+        "description": "The story's newest acceptance evaluation.",
+        "properties": {
+          "runId": {
+            "$ref": "#/components/schemas/RunId"
+          },
+          "slotKey": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "passed",
+              "failed",
+              "not_testable",
+              "inconclusive"
+            ],
+            "description": "`queued` or `running` while it runs, else its verdict."
+          },
+          "passed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        }
+      },
       "StoryPage": {
         "type": "object",
         "required": ["items", "nextCursor"],
@@ -16597,6 +16815,7 @@
           "currentSprint",
           "storySummaryPrefix",
           "storyFields",
+          "readyStatuses",
           "version",
           "updatedBy",
           "updatedByName",
@@ -16710,6 +16929,16 @@
               "$ref": "#/components/schemas/JiraFixedField"
             }
           },
+          "readyStatuses": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "description": "The Jira statuses that mean a story is ready to start (such as `Selected for Development`): the In progress page lists the backlog's items in them that are not started in Ahoy. Empty until an admin sets them."
+          },
           "version": {
             "type": "integer",
             "minimum": 1
@@ -16815,6 +17044,16 @@
             "items": {
               "$ref": "#/components/schemas/JiraFixedField"
             }
+          },
+          "readyStatuses": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "description": "Replaces the whole list; each name once, case aside; `[]` clears it."
           }
         }
       },

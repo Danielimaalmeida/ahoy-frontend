@@ -31,6 +31,7 @@ import {
   isEventPage,
   isGateRecordList,
   isHealth,
+  isFlowBoard,
   isJiraBacklog,
   isKnowledgeReview,
   isKnowledgeReviewList,
@@ -247,6 +248,7 @@ import type {
   StartFollowUpRequest,
   StoryLineage,
   ListStoriesQuery,
+  FlowBoard,
   JiraBacklog,
   ListMeetingNotesQuery,
   ListMeetingsQuery,
@@ -516,6 +518,18 @@ export class ApiClient {
     } catch (thrown: unknown) {
       return fail(toApiError('exportMetrics', thrown));
     }
+  }
+
+  /**
+   * The In progress page: every story not over and the ones delivered in the last `doneDays` days (14 when left out),
+   * each with where it is inside its phase. Read-only, 0 AIU.
+   */
+  getFlow(doneDays?: number): Promise<ApiResult<FlowBoard>> {
+    const params =
+      doneDays === undefined
+        ? undefined
+        : new HttpParams().set('doneDays', String(doneDays));
+    return this.get('getFlow', '/flow', isFlowBoard, params);
   }
 
   /** One page of stories, most recently updated first. Follow `nextCursor` until it is null. */

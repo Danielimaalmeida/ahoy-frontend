@@ -32,7 +32,7 @@ src/
     domain/               pure TypeScript: types, vocabulary, phases, AIU, time
     core/                 api/, auth/, config/, realtime/, stores/, commands/, mock/
     ui/                   design-system components (ah-*), placeholder/, _kit/ (dev-only gallery)
-    features/             harbour/, voyages/, set-sail/, docks/, voyage/ (shell + tabs/), run-detail/, metrics/,
+    features/             flow/, voyages/, set-sail/, docks/, voyage/ (shell + tabs/), run-detail/, metrics/,
                           meetings/
 scripts/check-boundaries.mjs                  layer rules, part of npm run typecheck
 scripts/redact.mjs                            redacted copy for an external model, and --unredact (as in ahoy-hosted)

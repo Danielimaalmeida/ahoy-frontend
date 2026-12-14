@@ -24,6 +24,7 @@ import listModels from '@testing/fixtures/listModels.json';
 import listGateRecords from '@testing/fixtures/listGateRecords.json';
 import listQuestions from '@testing/fixtures/listQuestions.json';
 import listRefinements from '@testing/fixtures/listRefinements.json';
+import getFlow from '@testing/fixtures/getFlow.json';
 import listStories from '@testing/fixtures/listStories.json';
 import listStoryEvents from '@testing/fixtures/listStoryEvents.json';
 import listStoryRuns from '@testing/fixtures/listStoryRuns.json';
@@ -80,6 +81,7 @@ import {
   isRun,
   isRunList,
   isStory,
+  isFlowBoard,
   isStoryPage,
   isStoryStateDocument,
 } from './guards';
@@ -144,6 +146,7 @@ describe('guards accept what the API sends (the fixtures)', () => {
     ['resumeStory', isStory, resumeStory],
     ['decideWorkPackage', isStory, decideWorkPackage],
     ['setStoryBudget', isStory, setStoryBudget],
+    ['getFlow', isFlowBoard, getFlow],
     ['listStories', isStoryPage, listStories],
     ['getStoryModels', isModelPlan, getStoryModels],
     ['setStoryModels', isModelPlan, setStoryModels],

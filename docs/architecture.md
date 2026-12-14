@@ -14,8 +14,8 @@ flowchart TB
   user["Person in a browser"] -->|"WebEAM sign-in"| shell
   subgraph app["ahoy-frontend · Angular 22, standalone, zoneless, signals"]
     direction TB
-    shell["Shell · app.ts<br/>top bar, Needs you count, Live indicator, user menu"]
-    features["features/ · one lazy route per screen<br/>harbour: Needs you · voyages: list · set-sail: start a voyage<br/>docks: Jira backlog and Refine · run-detail: one run, live steps<br/>voyage: header, halt diagnosis, plan, questions, runs, gates, artifacts, log, models"]
+    shell["Shell · app.ts<br/>top bar, waiting-on-you count, Live indicator, user menu"]
+    features["features/ · one lazy route per screen<br/>flow: In progress · voyages: list · set-sail: start a voyage<br/>docks: Jira backlog and Refine · run-detail: one run, live steps<br/>voyage: header, halt diagnosis, plan, questions, runs, gates, artifacts, log, models"]
     subgraph core["core/"]
       direction LR
       api["api<br/>ApiClient, guards,<br/>generated schema"]
@@ -120,7 +120,7 @@ src/
       commands/             CommandRunner (conflicts, double submits)
       mock/                 the mock API (may import src/testing/)
     ui/                     the design system in Angular (ah-* selectors), no API
-    features/               harbour, voyages, set-sail, docks, voyage, run-detail, metrics, meetings
+    features/               flow, voyages, set-sail, docks, voyage, run-detail, metrics, meetings
 ```
 
 ### 5.2 Boundaries
@@ -140,7 +140,7 @@ src/
 
 ### 5.3 Routes
 
-`/` (All hands), `/voyages` (list, `?status=` and `?q=`), `/voyages/new` (Set sail, `?key=` and `?title=`), `/docks`
+`/` (In progress), `/voyages` (list, `?status=` and `?q=`), `/voyages/new` (Set sail, `?key=` and `?title=`), `/docks`
 (the Jira backlog), `/meetings`, `/metrics`, `/voyages/:key` with the tabs `plan`, `questions`, `packages`, `runs`,
 `gates`, `artifacts`, `log` and `models`, and `/voyages/:key/runs/:runId` (run detail). The URL is the state (F3). A
 voyage opens on the tab `features/voyage/context/default-tab.ts` picks from the story's status.
@@ -151,7 +151,7 @@ One global event stream (F6) feeds an event bus; the stores mark what an event t
 debounced 300 ms (F5), and features read the stores' signals.
 
 - **Lists and the inbox.** `StoriesStore` pages through every story (`limit=500` until `nextCursor` is `null`) and stays
-  current through events. The counts and the "Needs you" inbox (`awaiting_input`, `awaiting_decision`, `halted`) come
+  current through events. The counts and the top bar's waiting-on-you count (`awaiting_input`, `awaiting_decision`, `halted`) come
   from it.
 - **A voyage.** `StoryStore.for(key)` exposes `story`, `state`, `runs`, `questions`, `gates`, `models`, `artifacts` and
   `events` as resources (`loading | ready | error`, `refresh()`); only the ones something observes stay alive.

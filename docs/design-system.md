@@ -92,8 +92,8 @@ answers, Needs decision, Halted, Done, Blocked; Start voyage, Stop, Resume; Need
 theme stays in names and headings (voyage, crew, the agents' names, "All hands on deck", "Calm seas"). The full list is
 `design/design-system/vocabulary.md`.
 
-Some code names still use the older words (`AllHandsPage`, `AnchoredBanner`, `isAground`, the `set-sail` and `harbour`
-folders, spec titles). They are identifiers, not UI text; rename them only together with the code around them.
+Some code names still use the older words (`AnchoredBanner`, `isAground`, the `set-sail`
+folder, spec titles). They are identifiers, not UI text; rename them only together with the code around them.
 
 ## Rules for new UI
 
@@ -124,8 +124,8 @@ folders, spec titles). They are identifiers, not UI text; rename them only toget
 - **A tag that opens a row.** The backlog's refinement tag and a defect's verdict tag in Backlog › Defects are buttons
   that open a row under them (`docks__refinement-toggle`, `defects__toggle`, 28px high in a row). It should become a
   toggle variant of `ah-tag` in the design system.
-- **Defect tag.** "Needs you" marks a voyage that fixes a defect with an `ah-tag` in the send-back colours and the
-  `bug` icon (`features/harbour/all-hands.ts`); stories carry no tag. It should become a tag variant of the design
+- **Defect tag.** In progress marks a voyage that fixes a defect with an outline `ah-tag` (`features/flow/flow-page.ts`);
+  stories carry no tag. It should become a tag variant of the design
   system.
 - **Vocabulary.** "Defect", the phases in words (`PHASE_LABELS` in `domain/phases.ts`: "Plan review", "Delivery gate"…)
   and "Phase N of 8" are not in `vocabulary.md` yet; they should be added there, then re-synced.

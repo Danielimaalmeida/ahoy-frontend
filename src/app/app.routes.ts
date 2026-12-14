@@ -12,7 +12,7 @@ export const routes: Routes = [
     path: '',
     pathMatch: 'full',
     loadChildren: () =>
-      import('@features/harbour/harbour.routes').then((m) => m.HARBOUR_ROUTES),
+      import('@features/flow/flow.routes').then((m) => m.FLOW_ROUTES),
   },
   {
     path: 'voyages/new',

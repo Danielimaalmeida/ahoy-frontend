@@ -193,6 +193,32 @@ export interface paths {
     readonly patch?: never;
     readonly trace?: never;
   };
+  readonly '/flow': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    /**
+     * The In progress page, every story not over and the ones delivered lately, with where each is inside its phase.
+     * @description Every story that is not `terminal` or `cancelled`, and the ones that reached `done` in the last `doneDays`
+     *     days, most recently changed first, at most 200 (`truncated` says the list was cut). Each comes with when it
+     *     entered its phase (its newest `story.phase_changed` event, else its creation), its questions waiting for an
+     *     answer, its work packages counted by status, its pull requests as the gates last saw them (`unknown` before a
+     *     gate read one), the slot lease it holds, its newest release to TEST for each repository and its newest
+     *     acceptance evaluation. Jira items not started in Ahoy are not here: the page reads them from `/jira/backlog`,
+     *     keeping those whose status is one of the Jira settings' `readyStatuses`. Read-only and 0 AIU.
+     */
+    readonly get: operations['getFlow'];
+    readonly put?: never;
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
   readonly '/stories': {
     readonly parameters: {
       readonly query?: never;
@@ -4350,6 +4376,61 @@ export interface components {
       readonly createdAt: components['schemas']['Timestamp'];
       readonly updatedAt: components['schemas']['Timestamp'];
     };
+    readonly FlowBoard: {
+      readonly doneDays: number;
+      /** @description More stories matched than the 200 listed. */
+      readonly truncated: boolean;
+      readonly items: readonly components['schemas']['FlowItem'][];
+    };
+    readonly FlowItem: {
+      readonly story: components['schemas']['Story'];
+      readonly phaseSince: components['schemas']['Timestamp'];
+      /** @description Questions not answered and not superseded. */
+      readonly openQuestions: number;
+      /** @description The plan's work packages by status; `stuck` counts `unverified`, `stalled`, `blocked` and `failed`, and `pending` and `waiting_on_handback` are in `total` only. */
+      readonly workPackages: {
+        readonly total: number;
+        readonly done: number;
+        readonly awaitingCi: number;
+        readonly inProgress: number;
+        readonly stuck: number;
+      };
+      readonly pullRequests: readonly {
+        /** @description The plan alias of the child repository. */
+        readonly repo: string;
+        readonly number: number;
+        readonly url: string | null;
+        /**
+         * @description As the gates last saw it; `unknown` before a gate read it.
+         * @enum {string}
+         */
+        readonly state: 'open' | 'merged' | 'closed' | 'unknown';
+      }[];
+      /** @description The lease the story holds (`queued`, `deploying` or `ready`), if any. */
+      readonly slot: components['schemas']['SlotLease'] | null;
+      /** @description The newest release to TEST of each repository, newest first. */
+      readonly releases: readonly components['schemas']['BranchRelease'][];
+      readonly acceptance: components['schemas']['FlowAcceptance'] | null;
+    };
+    /** @description The story's newest acceptance evaluation. */
+    readonly FlowAcceptance: {
+      readonly runId: components['schemas']['RunId'];
+      readonly slotKey: string;
+      /**
+       * @description `queued` or `running` while it runs, else its verdict.
+       * @enum {string}
+       */
+      readonly status:
+        | 'queued'
+        | 'running'
+        | 'passed'
+        | 'failed'
+        | 'not_testable'
+        | 'inconclusive';
+      readonly passed: number;
+      readonly total: number;
+      readonly createdAt: components['schemas']['Timestamp'];
+    };
     readonly StoryPage: {
       readonly items: readonly components['schemas']['Story'][];
       readonly nextCursor: string | null;
@@ -6510,6 +6591,8 @@ export interface components {
       } | null;
       readonly storySummaryPrefix: string;
       readonly storyFields: readonly components['schemas']['JiraFixedField'][];
+      /** @description The Jira statuses that mean a story is ready to start (such as `Selected for Development`): the In progress page lists the backlog's items in them that are not started in Ahoy. Empty until an admin sets them. */
+      readonly readyStatuses: readonly string[];
       readonly version: number;
       readonly updatedBy: string;
       readonly updatedByName: string | null;
@@ -6543,6 +6626,8 @@ export interface components {
       readonly boardId?: number | null;
       readonly storySummaryPrefix?: string;
       readonly storyFields?: readonly components['schemas']['JiraFixedField'][];
+      /** @description Replaces the whole list; each name once, case aside; `[]` clears it. */
+      readonly readyStatuses?: readonly string[];
     };
     readonly JiraBacklogPreview: {
       readonly total: number;
@@ -8394,6 +8479,32 @@ export interface operations {
         };
         content: {
           readonly 'application/json': components['schemas']['PlanPanelMetrics'];
+        };
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+    };
+  };
+  readonly getFlow: {
+    readonly parameters: {
+      readonly query?: {
+        /** @description How many days of delivered stories to include; 0 includes none. */
+        readonly doneDays?: number;
+      };
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description The stories on the page. */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['FlowBoard'];
         };
       };
       readonly 400: components['responses']['Problem'];

@@ -8,6 +8,7 @@ import {
   isReservedJiraField,
   jiraTestView,
   prefixExample,
+  readyStatusesFromLines,
 } from './jira-settings';
 import { describeSettingsEvent } from './settings';
 
@@ -128,6 +129,12 @@ describe("Jira's history in words", () => {
       'Set the story summary prefix to “[PROJ] ”'
     );
     expect(
+      updated({ readyStatuses: { from: [], to: ['Selected', 'To Do'] } })
+    ).toBe('Set the ready to start statuses to Selected and To Do');
+    expect(updated({ readyStatuses: { from: ['To Do'], to: [] } })).toBe(
+      'Cleared the ready to start statuses'
+    );
+    expect(
       updated({
         storyFields: {
           added: [{ id: 'customfield_14300', name: 'Epic link' }],
@@ -192,5 +199,32 @@ describe('words for the settings', () => {
       'As in “[PROJ] Show delivery slots at checkout”'
     );
     expect(prefixExample('')).toContain('No prefix');
+  });
+});
+
+describe('ready to start statuses typed one per line', () => {
+  it('keeps each name trimmed, in order, and skips empty lines', () => {
+    expect(
+      readyStatusesFromLines(' Selected for Development \n\nTo Do\n')
+    ).toEqual({
+      statuses: ['Selected for Development', 'To Do'],
+    });
+    expect(readyStatusesFromLines('  \n')).toEqual({ statuses: [] });
+  });
+
+  it('refuses a name listed twice in any case, a control character and too many names, as the API does', () => {
+    expect(readyStatusesFromLines('To Do\nto do')).toEqual({
+      problem: 'to do is listed twice.',
+    });
+    expect(readyStatusesFromLines('To\tDo')).toEqual({
+      problem: 'A status cannot hold tabs or other control characters.',
+    });
+    const many = Array.from({ length: 21 }, (_, i) => `S${i}`).join('\n');
+    expect(readyStatusesFromLines(many)).toEqual({
+      problem: 'At most 20 statuses.',
+    });
+    expect(readyStatusesFromLines('x'.repeat(101))).toEqual({
+      problem: 'A status has at most 100 characters.',
+    });
   });
 });

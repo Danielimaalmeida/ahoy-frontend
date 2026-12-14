@@ -181,6 +181,7 @@ describe('the Jira section of Team settings', () => {
     expect(definition(root, 'Sprint now')).toBe(
       'PROJ Sprint 41 Mon 26 Oct – Fri 6 Nov'
     );
+    expect(definition(root, 'Statuses')).toBe('Selected for Development');
     expect(definition(root, 'Summary prefix')).toBe(
       '[PROJ] As in “[PROJ] Show delivery slots at checkout”'
     );
@@ -222,6 +223,7 @@ describe('the Jira section of Team settings', () => {
       'Test connection',
       'Edit',
       'Edit prefix',
+      'Edit statuses',
       'Add a fixed field',
       'Edit Team',
     ])
@@ -469,6 +471,30 @@ describe('the Jira section of Team settings', () => {
     expect(save.request.body).toEqual({
       version: JIRA.version,
       storySummaryPrefix: '[SHOP] ',
+    });
+    await reply(save, updateJiraSettings);
+  });
+
+  it('saves the ready to start statuses one per line, and refuses a status listed twice before asking the API', async () => {
+    await answer();
+    buttonNamed(root, 'Edit statuses').click();
+    await settle();
+    const box = field<HTMLTextAreaElement>(dialog(), 'Statuses');
+    expect(box.value).toBe('Selected for Development');
+    type(box, 'To Do\nto do');
+    await settle();
+    expect(text(dialog())).toContain('to do is listed twice.');
+    type(box, ' Selected for Development \n\nTo Do');
+    await settle();
+    buttonNamed(dialog(), 'Save').click();
+    await settle();
+    const save = http.expectOne({
+      method: 'PATCH',
+      url: `${BASE}/settings/jira`,
+    });
+    expect(save.request.body).toEqual({
+      version: JIRA.version,
+      readyStatuses: ['Selected for Development', 'To Do'],
     });
     await reply(save, updateJiraSettings);
   });
