@@ -1,5 +1,7 @@
+import { DOCUMENT } from '@angular/common';
 import {
   DestroyRef,
+  InjectionToken,
   Injectable,
   computed,
   effect,
@@ -11,11 +13,38 @@ import { ApiClient } from '@core/api/api-client';
 import type { FlowBoard, JiraBacklog, JiraBacklogIssue } from '@core/api/types';
 import { CLOCK, type Timer } from '@core/realtime/clock';
 import { isReadyStatus } from '@domain/flow';
+import {
+  groupReady,
+  readyPrefsOf,
+  sortReady,
+  type ReadyGroup,
+  type ReadyGrouping,
+  type ReadyPrefs,
+  type ReadySort,
+} from '@domain/flow-ready';
 import { StoreResource } from '@core/stores/resource';
 import { StoriesStore } from '@core/stores/stories-store';
 
 /** How long the page waits after a voyage changes before it reads `/flow` again, so a burst of events reads it once. */
 export const FLOW_REFRESH_DELAY_MS = 1500;
+
+/** The `localStorage` key that remembers how the "Ready to start" column is sorted and grouped. */
+export const READY_PREFS_KEY = 'ahoy.inProgress.ready';
+
+/** Where the column's choices are remembered: `localStorage`, or `null` when the browser refuses it. */
+export const FLOW_STORAGE = new InjectionToken<Pick<
+  Storage,
+  'getItem' | 'setItem'
+> | null>('FLOW_STORAGE', {
+  providedIn: 'root',
+  factory: () => {
+    try {
+      return inject(DOCUMENT).defaultView?.localStorage ?? null;
+    } catch {
+      return null;
+    }
+  },
+});
 
 /** Where the "Ready to start" column stands. */
 export type ReadyState =
@@ -47,6 +76,11 @@ export class FlowStore {
     readonly string[] | 'off' | 'error' | null
   >(null);
   private timer: Timer | null = null;
+  private readonly storage = inject(FLOW_STORAGE);
+  private readonly prefsSignal = signal<ReadyPrefs>(this.readPrefs());
+
+  /** How the "Ready to start" column is sorted and grouped, as last chosen on this browser. */
+  readonly prefs = this.prefsSignal.asReadonly();
 
   /** The ready statuses as set, empty until read. */
   readonly readyStatuses = computed(() => {
@@ -79,6 +113,24 @@ export class FlowStore {
       ),
     };
   });
+
+  /** The ready items, sorted and grouped as chosen; empty until the column is `ready`. */
+  readonly readyGroups = computed<ReadyGroup<JiraBacklogIssue>[]>(() => {
+    const ready = this.ready();
+    if (ready.kind !== 'ready') return [];
+    const { sort, grouping } = this.prefsSignal();
+    return groupReady(sortReady(ready.items, sort), grouping);
+  });
+
+  /** Sorts the column another way and remembers it. */
+  setSort(sort: ReadySort): void {
+    this.savePrefs({ ...this.prefsSignal(), sort });
+  }
+
+  /** Groups the column another way and remembers it. */
+  setGrouping(grouping: ReadyGrouping): void {
+    this.savePrefs({ ...this.prefsSignal(), grouping });
+  }
 
   constructor() {
     const destroyRef = inject(DestroyRef);
@@ -129,5 +181,22 @@ export class FlowStore {
       this.timer = null;
       void this.board.refresh();
     });
+  }
+
+  private readPrefs(): ReadyPrefs {
+    try {
+      return readyPrefsOf(this.storage?.getItem(READY_PREFS_KEY) ?? null);
+    } catch {
+      return readyPrefsOf(null);
+    }
+  }
+
+  private savePrefs(prefs: ReadyPrefs): void {
+    this.prefsSignal.set(prefs);
+    try {
+      this.storage?.setItem(READY_PREFS_KEY, JSON.stringify(prefs));
+    } catch {
+      // Storage full or refused: the choice holds until the page reloads.
+    }
   }
 }
