@@ -12,6 +12,7 @@ import {
 import { ApiClient } from '@core/api/api-client';
 import type { FlowBoard, JiraBacklog, JiraBacklogIssue } from '@core/api/types';
 import { CLOCK, type Timer } from '@core/realtime/clock';
+import { EventBus } from '@core/realtime/event-bus';
 import { isReadyStatus } from '@domain/flow';
 import {
   groupReady,
@@ -27,6 +28,10 @@ import { StoriesStore } from '@core/stores/stories-store';
 
 /** How long the page waits after a voyage changes before it reads `/flow` again, so a burst of events reads it once. */
 export const FLOW_REFRESH_DELAY_MS = 1500;
+
+/** Follow active evaluations every 15 seconds, for at most an hour without another lifecycle change. */
+export const FLOW_EVALUATION_POLL_MS = 15_000;
+export const FLOW_EVALUATION_POLL_READS = 240;
 
 /** The `localStorage` key that remembers how the "Ready to start" column is sorted and grouped. */
 export const READY_PREFS_KEY = 'ahoy.inProgress.ready';
@@ -64,6 +69,7 @@ export class FlowStore {
   private readonly api = inject(ApiClient);
   private readonly clock = inject(CLOCK);
   private readonly stories = inject(StoriesStore);
+  private readonly bus = inject(EventBus);
 
   /** The voyages on the board. */
   readonly board = new StoreResource<FlowBoard>(() => this.api.getFlow());
@@ -76,6 +82,9 @@ export class FlowStore {
     readonly string[] | 'off' | 'error' | null
   >(null);
   private timer: Timer | null = null;
+  private evaluationTimer: Timer | null = null;
+  private evaluationReadsLeft = 0;
+  private destroyed = false;
   private readonly storage = inject(FLOW_STORAGE);
   private readonly prefsSignal = signal<ReadyPrefs>(this.readPrefs());
 
@@ -95,6 +104,8 @@ export class FlowStore {
     if (statuses === 'off') return { kind: 'jira_off' };
     if (statuses === 'error') return { kind: 'error' };
     if (statuses.length === 0) return { kind: 'no_statuses' };
+    if (this.stories.status() === 'error') return { kind: 'error' };
+    if (this.stories.status() !== 'ready') return { kind: 'loading' };
     const backlog = this.backlog.value();
     if (backlog === undefined)
       return this.backlog.status() === 'error'
@@ -113,6 +124,25 @@ export class FlowStore {
       ),
     };
   });
+
+  /** Blocked voyages excluded by `/flow`, without inventing their missing phase or deployment details. */
+  readonly blocked = computed(() => {
+    const onBoard = new Set(
+      (this.board.value()?.items ?? []).map((item) => item.story.key)
+    );
+    return this.stories.aground().filter((story) => !onBoard.has(story.key));
+  });
+
+  private readonly activeEvaluations = computed(() =>
+    (this.board.value()?.items ?? [])
+      .flatMap(({ acceptance }) =>
+        acceptance?.status === 'queued' || acceptance?.status === 'running'
+          ? [acceptance.runId]
+          : []
+      )
+      .sort()
+      .join(',')
+  );
 
   /** The ready items, sorted and grouped as chosen; empty until the column is `ready`. */
   readonly readyGroups = computed<ReadyGroup<JiraBacklogIssue>[]>(() => {
@@ -135,20 +165,45 @@ export class FlowStore {
   constructor() {
     const destroyRef = inject(DestroyRef);
     this.stories.use(destroyRef);
-    // Any change to a voyage on the stream moves it on the board: read /flow again, once per burst. The voyages' own
+    // Any change to a voyage on the stream moves it on the board: read /flow again, once per window. The voyages' own
     // first read is not a change, since /flow was read at the same time.
     let loaded = false;
+    let previous = this.stories.stories();
     effect(() => {
-      this.stories.stories();
-      const ready = this.stories.status() === 'ready';
+      const stories = this.stories.stories();
+      const settled =
+        this.stories.status() === 'ready' || this.stories.status() === 'error';
       if (!loaded) {
-        loaded = ready;
+        loaded = settled;
+        previous = stories;
         return;
       }
-      untracked(() => this.schedule());
+      if (stories !== previous) untracked(() => this.schedule());
+      previous = stories;
+    });
+    const lifecycle = this.bus.events().subscribe((event) => {
+      if (
+        event.type.startsWith('deploy.') ||
+        event.type.startsWith('branch_release.') ||
+        event.type.startsWith('evaluation.')
+      )
+        this.schedule();
+    });
+    let following = '';
+    effect(() => {
+      const active = this.activeEvaluations();
+      if (active === following) return;
+      following = active;
+      this.evaluationTimer?.cancel();
+      this.evaluationTimer = null;
+      this.evaluationReadsLeft = FLOW_EVALUATION_POLL_READS;
+      if (active !== '') untracked(() => this.pollEvaluations());
     });
     destroyRef.onDestroy(() => {
+      this.destroyed = true;
+      lifecycle.unsubscribe();
       this.timer?.cancel();
+      this.evaluationTimer?.cancel();
       this.board.dispose();
       this.backlog.dispose();
     });
@@ -161,7 +216,10 @@ export class FlowStore {
 
   /** Reads the ready statuses and the backlog again, after an error. */
   async loadReady(): Promise<void> {
-    const settings = await this.api.getJiraSettings();
+    const [settings] = await Promise.all([
+      this.api.getJiraSettings(),
+      this.stories.status() === 'error' ? this.stories.loadAll() : undefined,
+    ]);
     if (!settings.ok) {
       this.statuses.set('error');
       return;
@@ -176,10 +234,26 @@ export class FlowStore {
   }
 
   private schedule(): void {
-    this.timer?.cancel();
+    if (this.destroyed || this.timer !== null) return;
     this.timer = this.clock.schedule(FLOW_REFRESH_DELAY_MS, () => {
       this.timer = null;
       void this.board.refresh();
+    });
+  }
+
+  private pollEvaluations(): void {
+    if (
+      this.destroyed ||
+      this.activeEvaluations() === '' ||
+      this.evaluationReadsLeft <= 0
+    )
+      return;
+    this.evaluationTimer = this.clock.schedule(FLOW_EVALUATION_POLL_MS, () => {
+      this.evaluationTimer = null;
+      this.evaluationReadsLeft--;
+      void this.board.refresh().then(() => {
+        if (this.evaluationTimer === null) this.pollEvaluations();
+      });
     });
   }
 

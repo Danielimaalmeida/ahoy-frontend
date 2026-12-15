@@ -28,13 +28,14 @@ info:
       before the relational state model (migration 0002) can still be read, but every change, its state and any
       artifact whose bytes are not in Postgres answer `409 legacy_story`.
 
-    Every request except `/health` and `getRunDesignTrees` must carry a WebEAM (ForgeRock AM, Alpha realm) access token in
+    Every request except `/health`, `getRunDesignTrees` and `getRunDecisionImages` must carry a WebEAM (ForgeRock AM, Alpha realm) access token in
     `Authorization: Bearer <jwt>`. The API introspects the token at WebEAM (RFC 7662) with its client ID and
     secret; the token's `sub` is the acting user. A missing or invalid
     token answers `401 unauthenticated`. Only the users named in the server's `AHOY_ALLOWED_QNUMBERS` may use the
     API: an authenticated user whose qnumber is not on that list answers `403 forbidden`. The `X-Ahoy-Actor` header
     is accepted only when the server runs with `AHOY_AUTH=dev` (local POC), where the list is optional.
-    `getRunDesignTrees` takes the runner key in `X-Ahoy-Runner-Key` instead, and no other operation takes it.
+    `getRunDesignTrees` and `getRunDecisionImages` take the runner key in `X-Ahoy-Runner-Key` instead, and no other
+    operation takes it.
 servers:
   - url: /api/v1
 security:
@@ -1085,6 +1086,35 @@ paths:
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+  /runs/{runId}/decision-images:
+    parameters:
+      - name: runId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/RunId' }
+    get:
+      operationId: getRunDecisionImages
+      tags: [runs]
+      security:
+        - runnerKey: []
+      summary: The screenshots of a delivery send-back an implementation run was seeded with, for the implementation workflow.
+      description: |
+        The implementation workflow fetches them before the agent starts, with the runner key, like `getRunDesignTrees`:
+        the screenshots that did not fit in the run's context (60 000 characters) reach the agent this way, under
+        `rework/screenshots/`. Served only while the run is an implementation run that is queued or running; any other
+        run is `404`. `401 unauthenticated` without the key, with another, or while none is generated. 0 AIU.
+      responses:
+        '200':
+          description: The run's send-back screenshots, by story-relative path, in base64.
+          headers:
+            Cache-Control:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunDecisionImages' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
   /stories/{key}/questions:
     parameters:
       - $ref: '#/components/parameters/StoryKey'
@@ -1185,6 +1215,100 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+  /stories/{key}/decision-images:
+    parameters:
+      - $ref: '#/components/parameters/StoryKey'
+    post:
+      operationId: addDecisionImage
+      tags: [decisions]
+      summary: Attach a screenshot to the delivery send-back a person is writing.
+      description: |
+        The body is the image itself: a PNG, JPEG, WebP or GIF of at most 5 MiB (5 242 880 bytes), the limit of a
+        meeting note's image. Its format is read from its bytes, whatever `Content-Type` says; SVG and anything else is
+        refused with `400 validation_failed`. The image is staged for the actor and this story, a pending upload:
+        `POST /stories/{key}/decisions` claims it with `imageIds` when the delivery is sent back, copies it into the
+        story's artifacts as `rework/screenshots/<n>.<ext>` (replacing those of an earlier send-back) and tells the
+        implementer to look at it. A person can stage at most 10 images and 6 MiB in all per story (staged images a day
+        old no longer count). `409 invalid_state` when the story is not waiting at its `delivery_accepted` gate or the
+        actor has staged that many already. 0 AIU, no external call.
+      requestBody:
+        required: true
+        content:
+          image/png:
+            schema: { type: string, format: binary }
+          image/jpeg:
+            schema: { type: string, format: binary }
+          image/webp:
+            schema: { type: string, format: binary }
+          image/gif:
+            schema: { type: string, format: binary }
+      responses:
+        '201':
+          description: The staged image.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DecisionImage' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /decision-images/{imageId}:
+    parameters:
+      - name: imageId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getDecisionImage
+      tags: [decisions]
+      summary: The bytes of a delivery send-back's screenshot.
+      description: |
+        Served with the format recognised at upload, `X-Content-Type-Options: nosniff` and a `sandbox` content security
+        policy. An image never changes, so the answer may be cached; its ETag is the quoted sha256 of the bytes.
+      parameters:
+        - name: If-None-Match
+          in: header
+          required: false
+          description: An ETag from an earlier response; a match answers 304 without a body.
+          schema: { type: string, maxLength: 200 }
+      responses:
+        '200':
+          description: The image.
+          headers:
+            ETag:
+              description: The quoted sha256 of the image.
+              schema: { type: string }
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/webp:
+              schema: { type: string, format: binary }
+            image/gif:
+              schema: { type: string, format: binary }
+        '304':
+          description: The image has not changed since the given ETag.
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteDecisionImage
+      tags: [decisions]
+      summary: Remove a screenshot that no send-back has used yet.
+      description: |
+        Only the person who attached it (`403 forbidden` for anyone else), and only while no decision has claimed it
+        (`409 invalid_state` after).
+      responses:
+        '204':
+          description: Removed.
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
   /stories/{key}/review:
     parameters:
       - $ref: '#/components/parameters/StoryKey'
@@ -5236,7 +5360,7 @@ components:
       name: X-Ahoy-Runner-Key
       description: |
         The runner key an admin generates in Team settings › Figma, kept as the organisation secret `AHOY_RUNNER_KEY` of
-        the child repositories (design §4, "Design"). It acts for no person and is taken only by `getRunDesignTrees`.
+        the child repositories (design §4, "Design"). It acts for no person and is taken only by `getRunDesignTrees` and `getRunDecisionImages`.
   parameters:
     MetricsFrom:
       name: from
@@ -7592,6 +7716,20 @@ components:
         runId:
           { oneOf: [{ $ref: '#/components/schemas/RunId' }, { type: 'null' }] }
         createdAt: { $ref: '#/components/schemas/Timestamp' }
+        images:
+          type: array
+          items: { $ref: '#/components/schemas/DecisionImage' }
+          description: The screenshots a delivery send-back carried; absent when it had none.
+    DecisionImage:
+      type: object
+      additionalProperties: false
+      required: [id, mediaType, sizeBytes, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        mediaType:
+          { type: string, enum: [image/png, image/jpeg, image/webp, image/gif] }
+        sizeBytes: { type: integer, minimum: 1, maximum: 5242880 }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
     DecisionRequest:
       type: object
       required: [gate, decision, expectedVersion]
@@ -7609,6 +7747,15 @@ components:
             that produced the artifact with `reason` for the agent (counts a revision round).
             `reject` moves the story to `blocked`. `send_back` and `reject` require `reason`.
         reason: { type: string, maxLength: 5000 }
+        imageIds:
+          type: array
+          maxItems: 10
+          uniqueItems: true
+          items: { type: string, format: uuid }
+          description: |
+            Screenshots the actor staged for this story with `POST /stories/{key}/decision-images`, in the order they
+            are shown to the implementer. Only with `send_back` at `delivery_accepted` (`400 validation_failed`
+            otherwise); each must be the actor's own, for this story and not yet sent.
         expectedVersion: { $ref: '#/components/schemas/Version' }
     DecisionAccepted:
       type: object
@@ -10305,6 +10452,32 @@ components:
           pattern: '^ahoy_rk_[A-Za-z0-9_-]{43}$'
           description: 'The runner key, shown this once; save it as the organisation secret AHOY_RUNNER_KEY.'
         figma: { $ref: '#/components/schemas/FigmaSettings' }
+    RunDecisionImages:
+      type: object
+      additionalProperties: false
+      required: [runId, storyKey, files]
+      properties:
+        runId: { $ref: '#/components/schemas/RunId' }
+        storyKey: { type: string }
+        files:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [path, mediaType, content]
+            properties:
+              path:
+                {
+                  type: string,
+                  pattern: "^rework/screenshots/[1-9][0-9]*\\.(png|jpg|webp|gif)$",
+                }
+              mediaType:
+                {
+                  type: string,
+                  enum: [image/png, image/jpeg, image/webp, image/gif],
+                }
+              content:
+                { type: string, description: "The image's bytes, base64." }
     RunDesignTrees:
       type: object
       additionalProperties: false

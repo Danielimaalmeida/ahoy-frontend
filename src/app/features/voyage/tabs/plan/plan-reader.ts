@@ -1,20 +1,46 @@
-import { Component, computed, effect, inject, input } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import type {
   PlanDelta,
   PlanMark,
   PlanOutline,
-  PlanRepo,
+  PlanRow,
 } from '@domain/plan-outline';
 import { Markdown } from '@ui/markdown/markdown';
 import { PlanCode } from './plan-code';
 import { PlanRef } from './plan-ref';
 import { PlanRefs } from './plan-refs';
 import { PlanText } from './plan-text';
+import { buildPlanTree } from './plan-tree';
 
 /** What each mark of "What changes" is called, for people who do not see its colour. */
 const MARK_WORDS: Readonly<Record<PlanMark, string>> = {
   '+': 'new',
   '~': 'changed',
+  '-': 'removed',
+  '=': 'reused',
+};
+
+function folderKey(alias: string, folder: string): string {
+  return `${alias}\u0000${folder}`;
+}
+
+function toggled(set: ReadonlySet<string>, key: string): ReadonlySet<string> {
+  const next = new Set(set);
+  if (!next.delete(key)) next.add(key);
+  return next;
+}
+
+/** What happens to the files of each mark, as the counts of a repository or folder say it. */
+const COUNT_WORDS: Readonly<Record<PlanMark, string>> = {
+  '+': 'added',
+  '~': 'updated',
   '-': 'removed',
   '=': 'reused',
 };
@@ -65,10 +91,30 @@ export function planAnchor(id: string): string {
             }
           }
           @case ('changes') {
-            @for (repo of outline().repos; track repo.alias) {
+            @if (outline().repos.length > 0) {
+              <div class="reader__tools">
+                <button type="button" class="reader__all" (click)="toggleAll()">
+                  {{ anyOpen() ? 'Collapse all' : 'Expand all' }}
+                </button>
+              </div>
+            }
+            @for (
+              repo of outline().repos;
+              track repo.alias;
+              let repoIndex = $index
+            ) {
               <div class="reader__repo">
                 <div class="reader__repo-head">
-                  <b class="ah-mono">{{ repo.alias }}</b>
+                  <button
+                    type="button"
+                    class="reader__toggle"
+                    [attr.aria-expanded]="!repoClosed(repo.alias)"
+                    [attr.aria-controls]="'plan-repo-' + repoIndex"
+                    (click)="toggleRepo(repo.alias)"
+                  >
+                    <span class="reader__chev" aria-hidden="true"></span>
+                    <b class="ah-mono">{{ repo.alias }}</b>
+                  </button>
                   @if (repo.branch) {
                     <span class="ah-api">{{ repo.branch }}</span>
                   }
@@ -81,30 +127,74 @@ export function planAnchor(id: string): string {
                   @if (repo.after) {
                     <span class="ah-muted">after {{ repo.after }}</span>
                   }
-                  <span class="reader__counts ah-muted">{{
-                    counts(repo)
-                  }}</span>
-                </div>
-                <ul class="reader__rows">
-                  @for (row of repo.rows; track $index) {
-                    <li class="reader__row">
+                  <span class="reader__counts">
+                    @for (c of counts(repo.rows); track c.mark) {
                       <span
-                        class="reader__mark reader__mark--{{ words[row.mark] }}"
-                        ><span aria-hidden="true">{{ row.mark }}</span
-                        ><span class="ah-sr"
-                          >{{ words[row.mark] }}:
-                        </span></span
+                        class="reader__count reader__count--{{ words[c.mark] }}"
+                        >{{ c.text }}</span
                       >
-                      <span class="reader__name ah-mono">{{ row.name }}</span>
-                      @if (row.note) {
-                        <span class="reader__note"
-                          ><ah-plan-text [text]="row.note"
-                        /></span>
+                    }
+                  </span>
+                </div>
+                <ul
+                  class="reader__rows"
+                  [id]="'plan-repo-' + repoIndex"
+                  [hidden]="repoClosed(repo.alias)"
+                >
+                  @for (node of trees()[repoIndex]; track node.key) {
+                    @if (node.folder && node.row === null) {
+                      <li
+                        class="reader__row reader__row--folder"
+                        [style.--depth]="node.depth"
+                      >
+                        <button
+                          type="button"
+                          class="reader__toggle"
+                          [attr.aria-expanded]="
+                            !folderClosed(repo.alias, node.group)
+                          "
+                          (click)="toggleFolder(repo.alias, node.group)"
+                        >
+                          <span class="reader__chev" aria-hidden="true"></span>
+                          <span class="reader__name ah-mono"
+                            >{{ node.label }}/</span
+                          >
+                        </button>
+                        @if (folderClosed(repo.alias, node.group)) {
+                          <span class="reader__counts ah-muted">{{
+                            countsText(node.files)
+                          }}</span>
+                        }
+                      </li>
+                    } @else if (node.row; as row) {
+                      @if (!folderClosed(repo.alias, node.group)) {
+                        <li
+                          class="reader__row reader__row--{{ words[row.mark] }}"
+                          [style.--depth]="node.depth"
+                        >
+                          <span
+                            class="reader__mark reader__mark--{{
+                              words[row.mark]
+                            }}"
+                            ><span aria-hidden="true">{{ row.mark }}</span
+                            ><span class="ah-sr"
+                              >{{ words[row.mark] }}:
+                            </span></span
+                          >
+                          <span class="reader__name ah-mono"
+                            >{{ node.label }}{{ node.folder ? '/' : '' }}</span
+                          >
+                          @if (row.note) {
+                            <span class="reader__note"
+                              ><ah-plan-text [text]="row.note"
+                            /></span>
+                          }
+                          @for (ref of row.refs; track ref) {
+                            <ah-plan-ref [id]="ref" />
+                          }
+                        </li>
                       }
-                      @for (ref of row.refs; track ref) {
-                        <ah-plan-ref [id]="ref" />
-                      }
-                    </li>
+                    }
                   }
                 </ul>
               </div>
@@ -245,6 +335,10 @@ export class PlanReader {
   }
 
   protected readonly words = MARK_WORDS;
+  /** Each repository's lines as a file hierarchy, in the order of the outline's repositories. */
+  protected readonly trees = computed(() =>
+    this.outline().repos.map((repo) => buildPlanTree(repo.rows))
+  );
   protected readonly anchor = planAnchor;
 
   private readonly changedSections = computed(
@@ -254,6 +348,50 @@ export class PlanReader {
     () => this.delta()?.items ?? new Set<string>()
   );
 
+  private readonly closedRepos = signal<ReadonlySet<string>>(new Set());
+  private readonly closedFolders = signal<ReadonlySet<string>>(new Set());
+
+  /** Whether any repository of "What changes" is open, which decides what the toggle for all offers. */
+  protected readonly anyOpen = computed(() =>
+    this.outline().repos.some((repo) => !this.closedRepos().has(repo.alias))
+  );
+
+  protected repoClosed(alias: string): boolean {
+    return this.closedRepos().has(alias);
+  }
+
+  protected folderClosed(alias: string, folder: string): boolean {
+    return folder !== '' && this.closedFolders().has(folderKey(alias, folder));
+  }
+
+  protected toggleRepo(alias: string): void {
+    this.closedRepos.update((set) => toggled(set, alias));
+  }
+
+  protected toggleFolder(alias: string, folder: string): void {
+    this.closedFolders.update((set) => toggled(set, folderKey(alias, folder)));
+  }
+
+  /** Folds every repository and folder away, or opens them all again. */
+  protected toggleAll(): void {
+    if (!this.anyOpen()) {
+      this.closedRepos.set(new Set());
+      this.closedFolders.set(new Set());
+      return;
+    }
+    const repos = this.outline().repos;
+    this.closedRepos.set(new Set(repos.map((repo) => repo.alias)));
+    this.closedFolders.set(
+      new Set(
+        repos.flatMap((repo, i) =>
+          (this.trees()[i] ?? [])
+            .filter((node) => node.folder && node.row === null)
+            .map((node) => folderKey(repo.alias, node.group))
+        )
+      )
+    );
+  }
+
   protected sectionChanged(id: string): boolean {
     return this.changedSections().has(id);
   }
@@ -262,16 +400,27 @@ export class PlanReader {
     return this.changedItems().has(id);
   }
 
-  /** "2 new · 1 changed · 1 reused": how the repository's lines divide, leaving out the empty ones. */
-  protected counts(repo: PlanRepo): string {
+  /** The same counts as one plain line, "1 file added · 2 files updated", for where colour is too much. */
+  protected countsText(rows: readonly PlanRow[]): string {
+    return this.counts(rows)
+      .map((c) => c.text)
+      .join(' · ');
+  }
+
+  /** How the lines divide, in words: "2 files added", "1 file updated"; the marks nobody used are left out. */
+  protected counts(
+    rows: readonly PlanRow[]
+  ): readonly { mark: PlanMark; text: string }[] {
     const order: readonly PlanMark[] = ['+', '~', '-', '='];
     return order
       .map((mark) => ({
         mark,
-        n: repo.rows.filter((row) => row.mark === mark).length,
+        n: rows.filter((row) => row.mark === mark).length,
       }))
       .filter(({ n }) => n > 0)
-      .map(({ mark, n }) => `${n} ${MARK_WORDS[mark]}`)
-      .join(' · ');
+      .map(({ mark, n }) => ({
+        mark,
+        text: `${n} ${n === 1 ? 'file' : 'files'} ${COUNT_WORDS[mark]}`,
+      }));
   }
 }

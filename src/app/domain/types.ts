@@ -221,6 +221,14 @@ export interface Question {
   readonly supersededAt: string | null;
 }
 
+/** A screenshot a delivery send-back carries; its bytes are read through the API. */
+export interface DecisionImage {
+  readonly id: string;
+  readonly mediaType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
+  readonly sizeBytes: number;
+  readonly createdAt: string;
+}
+
 /** An automated gate verdict or a person's decision. */
 export interface GateRecord {
   readonly id: string;
@@ -232,6 +240,8 @@ export interface GateRecord {
   readonly actor: string;
   readonly runId: string | null;
   readonly createdAt: string;
+  /** The screenshots a delivery send-back carried; absent when it had none. */
+  readonly images?: readonly DecisionImage[];
 }
 
 /** A file an agent wrote, at one revision of the voyage's artifact set. */

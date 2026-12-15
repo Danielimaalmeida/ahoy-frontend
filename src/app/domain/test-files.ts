@@ -17,8 +17,8 @@ export const MAX_DESCRIPTION_CHARS = 500;
 /** The longest name the API keeps. */
 export const MAX_NAME_CHARS = 100;
 
-/** A name the library takes, before its extension is checked: letters, digits, `.`, `_` and `-` (`TestFileName`). */
-export const TEST_FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+/** A name the library takes, before its extension is checked: letters, digits, `.`, `_` and `-`, without `..`. */
+export const TEST_FILE_NAME = /^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 
 /** "84 KiB", "4.5 MiB", "200 MiB" or "12 B": whole numbers below 10, one decimal above, never a rounding up to a lie. */
 export function bytesLabel(bytes: number): string {
@@ -71,7 +71,7 @@ export function nameProblem(
   types: readonly string[]
 ): string | null {
   if (name === '') return 'Give the file a name.';
-  if (!TEST_FILE_NAME.test(name) || name.includes('..'))
+  if (!TEST_FILE_NAME.test(name))
     return 'Use letters, digits, ".", "_" and "-" only, starting with a letter or digit, up to 100 characters.';
   const dot = name.lastIndexOf('.');
   const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';

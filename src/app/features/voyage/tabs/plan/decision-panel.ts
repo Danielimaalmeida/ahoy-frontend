@@ -20,6 +20,7 @@ import { Panel, PanelBody, PanelHead } from '@ui/panel/panel';
 import { RelativePipe } from '@ui/pipes/relative.pipe';
 import { pullRequestLabel } from '../../context/pull-requests';
 import { VoyageContext } from '../../context/voyage-context';
+import { DecisionShots } from './decision-shots';
 import {
   choiceOptions,
   confirmLabel,
@@ -47,6 +48,7 @@ import { PlanText } from './plan-text';
     Banner,
     Button,
     ChoiceCardGroup,
+    DecisionShots,
     Field,
     FieldControl,
     Panel,
@@ -179,8 +181,12 @@ import { PlanText } from './plan-text';
                   ahInput
                   rows="3"
                   [formControl]="decision.reason"
+                  (paste)="pasteShots($event)"
                 ></textarea>
               </ah-field>
+              @if (choice() === 'send_back' && decision.takesShots()) {
+                <ah-decision-shots [decision]="decision" />
+              }
               @if (choice() === 'send_back') {
                 <div class="decision__quote">
                   <span class="ah-hint">The revision runs on</span>
@@ -215,7 +221,9 @@ import { PlanText } from './plan-text';
                   type="button"
                   [ahButton]="choice() === 'reject' ? 'danger' : 'primary'"
                   class="decision__submit"
-                  [attr.aria-disabled]="decision.busy() ? 'true' : null"
+                  [attr.aria-disabled]="
+                    decision.busy() || decision.shotBusy() ? 'true' : null
+                  "
                   (click)="decide()"
                 >
                   {{ label() }}
@@ -311,8 +319,12 @@ import { PlanText } from './plan-text';
                   ahInput
                   rows="4"
                   [formControl]="decision.reason"
+                  (paste)="pasteShots($event)"
                 ></textarea>
               </ah-field>
+              @if (choice() === 'send_back' && decision.takesShots()) {
+                <ah-decision-shots [decision]="decision" />
+              }
             }
             @if (choice() === 'send_back') {
               <div class="decision__quote">
@@ -345,7 +357,9 @@ import { PlanText } from './plan-text';
               [ahButton]="choice() === 'reject' ? 'danger' : 'primary'"
               class="decision__submit"
               [disabled]="choice() === null"
-              [attr.aria-disabled]="decision.busy() ? 'true' : null"
+              [attr.aria-disabled]="
+                decision.busy() || decision.shotBusy() ? 'true' : null
+              "
               (click)="decide()"
             >
               {{ label() }}
@@ -414,6 +428,8 @@ export class DecisionPanel {
 
   protected readonly label = computed(() => {
     const choice = this.choice();
+    if (choice !== null && this.decision.shotBusy())
+      return 'Waiting for the screenshot…';
     return choice === null
       ? 'Choose a decision'
       : confirmLabel(choice, this.decision.crew(), this.decision.kind());
@@ -492,6 +508,11 @@ export class DecisionPanel {
     );
   }
 
+  /** Pasted images go to the screenshots only with Send back; with Reject they are not wanted, nor stopped. */
+  protected pasteShots(event: ClipboardEvent): void {
+    if (this.choice() === 'send_back') this.decision.paste(event);
+  }
+
   protected tick(index: number, on: boolean): void {
     this.ticked.update((now) => {
       const next = new Set(now);
@@ -540,7 +561,8 @@ export class DecisionPanel {
   /** Approve goes out from here; Send back and Reject open their dialog, once the reason is written. */
   protected async decide(): Promise<void> {
     const choice = this.decision.choice.value;
-    if (choice === null || this.decision.busy()) return;
+    if (choice === null || this.decision.busy() || this.decision.shotBusy())
+      return;
     if (choice === 'approve') {
       await this.decision.submit('approve', 'panel');
       return;

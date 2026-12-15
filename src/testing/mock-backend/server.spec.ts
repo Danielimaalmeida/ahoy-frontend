@@ -1,4 +1,7 @@
 import { isRecord } from './http';
+import { aStory } from '@core/realtime/testing/events';
+import type { FlowBoard } from '@core/api/types';
+import { Voyage } from './voyage';
 import { encodeCursor } from './server';
 import { ACTOR, call, field, problemCode, testServer } from './spec-helpers';
 
@@ -127,6 +130,93 @@ describe('MockAhoyServer · routing and checks', () => {
 });
 
 describe('MockAhoyServer · seeds', () => {
+  it('serves the flow board from the seeded voyages with their phase, question and work-package facts', () => {
+    const { server } = testServer();
+    const response = call(server, 'GET', '/flow');
+    expect(response.status).toBe(200);
+    const board = response.body as FlowBoard;
+    expect(board.doneDays).toBe(14);
+    expect(board.truncated).toBe(false);
+    expect(board.items.length).toBeGreaterThan(0);
+    const planning = board.items.find((item) => item.story.key === 'PROJ-131')!;
+    const voyage = server.state.voyages.get('PROJ-131')!;
+    expect(planning.openQuestions).toBe(
+      voyage.questions.filter(
+        (question) => question.answer === null && question.supersededAt === null
+      ).length
+    );
+    const phaseEvent = server.state.events
+      .filter(
+        (event) =>
+          event.storyKey === 'PROJ-131' && event.type === 'story.phase_changed'
+      )
+      .at(-1)!;
+    expect(planning.phaseSince).toBe(phaseEvent.createdAt);
+    voyage.plan = {
+      ...voyage.plan,
+      packages: [
+        { status: 'done' },
+        { status: 'awaiting_ci' },
+        { status: 'in_progress' },
+        { status: 'failed' },
+        { status: 'blocked' },
+        { status: 'pending' },
+      ],
+    };
+    const changed = (call(server, 'GET', '/flow').body as FlowBoard).items.find(
+      (item) => item.story.key === 'PROJ-131'
+    )!;
+    expect(changed.workPackages).toEqual({
+      total: 6,
+      done: 1,
+      awaitingCi: 1,
+      inProgress: 1,
+      stuck: 2,
+    });
+  });
+
+  it('includes only active voyages and recent done ones, respecting doneDays and the 200-item cap', () => {
+    const { server, clock } = testServer({ seed: false });
+    const now = new Date(clock.now()).toISOString();
+    const old = new Date(clock.now() - 15 * 86_400_000).toISOString();
+    for (const story of [
+      aStory('PROJ-1', { createdAt: now, updatedAt: now }),
+      aStory('PROJ-2', {
+        phase: 'done',
+        status: 'terminal',
+        createdAt: now,
+        updatedAt: now,
+      }),
+      aStory('PROJ-3', {
+        phase: 'done',
+        status: 'terminal',
+        createdAt: old,
+        updatedAt: old,
+      }),
+      aStory('PROJ-4', { phase: 'blocked', status: 'terminal' }),
+      aStory('PROJ-5', { status: 'cancelled' }),
+    ])
+      server.state.voyages.set(story.key, new Voyage(story));
+    expect(
+      (call(server, 'GET', '/flow').body as FlowBoard).items.map(
+        (item) => item.story.key
+      )
+    ).toEqual(['PROJ-2', 'PROJ-1']);
+    expect(
+      (call(server, 'GET', '/flow?doneDays=0').body as FlowBoard).items.map(
+        (item) => item.story.key
+      )
+    ).toEqual(['PROJ-1']);
+    for (let i = 100; i < 300; i++) {
+      const story = aStory(`PROJ-${i}`, { createdAt: now, updatedAt: now });
+      server.state.voyages.set(story.key, new Voyage(story));
+    }
+    const capped = call(server, 'GET', '/flow');
+    expect(capped.status).toBe(200);
+    expect((capped.body as FlowBoard).truncated).toBe(true);
+    expect((capped.body as FlowBoard).items).toHaveLength(200);
+  });
+
   it('starts with the eight voyages of the wireframes, most recently updated first', () => {
     const { server } = testServer();
     const list = call(server, 'GET', '/stories');
@@ -748,5 +838,86 @@ describe('MockAhoyServer · commands', () => {
       status: 'ready',
       version: 10,
     });
+  });
+
+  it('sends a delivery back with the screenshots staged for it, and only there', () => {
+    const { server, clock } = testServer();
+    call(server, 'POST', '/stories', {
+      key: 'DEMO-1',
+      budgetNanoAiu: 40_000_000_000,
+      controlRef: '0123456789abcdef0123456789abcdef01234567',
+    });
+    const get = () =>
+      call(server, 'GET', '/stories/DEMO-1').body as {
+        version: number;
+        phase: string;
+      };
+    const png = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0,
+    ]);
+    const asPng = { 'Content-Type': 'image/png' };
+    expect(
+      problemCode(
+        call(server, 'POST', '/stories/DEMO-1/decision-images', png, asPng)
+      )
+    ).toBe('invalid_state');
+    for (const id of ['Q1', 'Q2']) {
+      clock.advance(12_000);
+      call(server, 'POST', `/stories/DEMO-1/questions/${id}/answer`, {
+        answer: 'x',
+        expectedVersion: get().version,
+      });
+    }
+    clock.advance(8_000);
+    call(server, 'POST', '/stories/DEMO-1/decisions', {
+      gate: 'plan_accepted',
+      decision: 'approve',
+      expectedVersion: get().version,
+    });
+    clock.advance(60_000);
+    expect(get().phase).toBe('delivery_gate');
+
+    const staged = call(
+      server,
+      'POST',
+      '/stories/DEMO-1/decision-images',
+      png,
+      asPng
+    );
+    expect(staged.status).toBe(201);
+    const imageId = field(staged, 'id') as string;
+    expect(
+      problemCode(
+        call(server, 'POST', '/stories/DEMO-1/decisions', {
+          gate: 'delivery_accepted',
+          decision: 'reject',
+          reason: 'No',
+          imageIds: [imageId],
+          expectedVersion: get().version,
+        })
+      )
+    ).toBe('validation_failed');
+    const stage = () =>
+      call(server, 'POST', '/stories/DEMO-1/decision-images', png, asPng);
+    for (let i = 1; i < 10; i += 1) expect(stage().status).toBe(201);
+    expect(problemCode(stage())).toBe('invalid_state');
+    // Staged images older than a day no longer count toward the limit.
+    clock.advance(25 * 60 * 60 * 1000);
+    expect(stage().status).toBe(201);
+    const sent = call(server, 'POST', '/stories/DEMO-1/decisions', {
+      gate: 'delivery_accepted',
+      decision: 'send_back',
+      reason: 'The badge overlaps the title.',
+      imageIds: [imageId],
+      expectedVersion: get().version,
+    });
+    expect(sent.status).toBe(202);
+    expect(field(sent, 'record')).toMatchObject({
+      outcome: 'send_back',
+      images: [{ id: imageId, mediaType: 'image/png' }],
+    });
+    expect(
+      problemCode(call(server, 'DELETE', `/decision-images/${imageId}`))
+    ).toBe('invalid_state');
   });
 });

@@ -23,6 +23,10 @@ The root component carries `class="ah"` (`<ah-root class="ah">`, the bundle's sc
 default, remembered in `localStorage`). The `/_kit` gallery (development builds only) shows every component in both
 themes next to the `preview.html` files.
 
+The app shell overrides `--page-max` to 1760px: pages fill the available width on laptops, with 24px side gutters
+(16px below 600px), and stay centred and capped on wide monitors. The setup banner shares that width; In progress
+uses the same page container instead of expanding beyond it. The copied design-system token stays unchanged.
+
 ## Components
 
 Each design-system component has a thin wrapper in `src/app/ui/` that renders the README markup.

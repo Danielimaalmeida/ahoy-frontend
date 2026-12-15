@@ -88,6 +88,7 @@ import {
   FOLLOW_UP_ROUTES,
   FOLLOW_UP_SOURCES,
   type FollowUpGrill,
+  type DecisionImage,
   type FollowUpImage,
   type FollowUpPreview,
   type LinkedDefect,
@@ -314,6 +315,12 @@ const jiraIssueKey = patterned(
   40
 );
 const runId = patterned('a run id', /^[A-Za-z0-9_.-]+$/, 120);
+
+const uuid = patterned(
+  'a UUID',
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+  36
+);
 const actor = boundedText('an actor of 1 to 200 characters', 1, 200);
 const sha1 = patterned('a 40-character commit sha', /^[0-9a-f]{40}$/, 40);
 const sha256 = patterned('a 64-character sha256', /^[0-9a-f]{64}$/, 64);
@@ -498,6 +505,19 @@ export const isQuestionList = guard<ItemList<Question>>(
   shape<ItemList<Question>>({ items: arrayOf(question) })
 );
 
+const decisionImage = shape<DecisionImage>({
+  id: uuid,
+  mediaType: oneOf(MEETING_NOTE_IMAGE_TYPES),
+  sizeBytes: wholeNumber('a size from 1 to 5242880 bytes', 1, 5_242_880),
+  createdAt: timestamp,
+});
+
+/** A screenshot staged for a delivery send-back, or carried by one. */
+export const isDecisionImage = guard<DecisionImage>(
+  'DecisionImage',
+  decisionImage
+);
+
 const gateRecord = shape<GateRecord>({
   id: decimalId,
   source: oneOf(GATE_SOURCES),
@@ -508,6 +528,7 @@ const gateRecord = shape<GateRecord>({
   actor,
   runId: nullable(runId),
   createdAt: timestamp,
+  images: optional(arrayOf(decisionImage)),
 });
 
 /** A gate record. */
@@ -1282,12 +1303,6 @@ export const isPlanPanelMetrics = guard<PlanPanelMetrics>(
       })
     ),
   })
-);
-
-const uuid = patterned(
-  'a UUID',
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
-  36
 );
 
 const jiraProjectKey = patterned(
@@ -2645,7 +2660,7 @@ export const isEnvironmentsPage = guard<EnvironmentsPage>(
   })
 );
 
-/** A test file's name (`TestFileName`): letters, digits, `.`, `_` and `-`, starting with a letter or digit. */
+/** A test file's name: letters, digits, `.`, `_` and `-`, starting with a letter or digit, without `..`. */
 const testFileName = patterned(
   'a test file name',
   TEST_FILE_NAME,

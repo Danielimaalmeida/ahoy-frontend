@@ -22,7 +22,11 @@ const rotr = (x: number, n: number): number => (x >>> n) | (x << (32 - n));
 
 /** The SHA-256 of `text` (encoded as UTF-8), as 64 lowercase hex digits. */
 export function sha256Hex(text: string): string {
-  const bytes = new TextEncoder().encode(text);
+  return sha256BytesHex(new TextEncoder().encode(text));
+}
+
+/** The SHA-256 of `bytes`, as 64 lowercase hex digits. */
+export function sha256BytesHex(bytes: Uint8Array): string {
   const bitLength = bytes.length * 8;
   const padded = new Uint8Array((((bytes.length + 8) >> 6) + 1) << 6);
   padded.set(bytes);

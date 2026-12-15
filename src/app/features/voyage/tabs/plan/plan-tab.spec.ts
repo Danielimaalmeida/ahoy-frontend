@@ -224,15 +224,72 @@ describe('PlanTab on the mock backend', () => {
       const repos = [...page.root.querySelectorAll('.reader__repo')];
       expect(repos).toHaveLength(2);
       expect(text(repos[0]?.querySelector('.reader__repo-head'))).toBe(
-        'billing-api feature/PROJ-123-invoice-due-date WP1 billing-api-implementer 1 new · 2 changed · 1 reused'
+        'billing-api feature/PROJ-123-invoice-due-date WP1 billing-api-implementer 1 file added 2 files updated 1 file reused'
       );
       expect(text(repos[1]?.querySelector('.reader__repo-head'))).toContain(
         'after WP1'
       );
-      const first = repos[0]?.querySelector('.reader__row');
-      expect(text(first)).toBe(
-        '~ changed: src/invoices/InvoiceDto.java gains dueDate and isOverdue AC1 AC4'
+      const rows = [...(repos[0]?.querySelectorAll('.reader__row') ?? [])];
+      expect(rows.map((row) => text(row).split(' ')[0])).toEqual([
+        'src/invoices/',
+        '~',
+        '+',
+        '~',
+        'src/customers/',
+        '=',
+      ]);
+      expect(rows[0]?.classList).toContain('reader__row--folder');
+      expect(text(rows[1])).toBe(
+        '~ changed: InvoiceDto.java gains dueDate and isOverdue AC1 AC4'
       );
+      expect(rows[1]?.classList).toContain('reader__row--changed');
+      expect(rows[2]?.classList).toContain('reader__row--new');
+      expect(rows[1]?.getAttribute('style')).toContain('--depth: 1');
+    });
+
+    it('folds repositories and folders away, keeping the counts in sight, and folds or opens them all at once', async () => {
+      const page = await open('/voyages/PROJ-123/plan');
+      const repo = page.root.querySelector('.reader__repo');
+      const rows = () => [...(repo?.querySelectorAll('.reader__row') ?? [])];
+      const toggles = () => [
+        ...(repo?.querySelectorAll<HTMLElement>('.reader__toggle') ?? []),
+      ];
+      expect(rows()).toHaveLength(6);
+
+      click(toggles()[1]);
+      await flush(page);
+      expect(toggles()[1]?.getAttribute('aria-expanded')).toBe('false');
+      expect(text(rows()[0])).toBe(
+        'src/invoices/ 1 file added · 2 files updated'
+      );
+      expect(rows()).toHaveLength(3);
+
+      click(toggles()[1]);
+      await flush(page);
+      expect(rows()).toHaveLength(6);
+
+      click(toggles()[0]);
+      await flush(page);
+      expect(toggles()[0]?.getAttribute('aria-expanded')).toBe('false');
+      expect(repo?.querySelector('.reader__rows')?.hasAttribute('hidden')).toBe(
+        true
+      );
+      expect(text(repo?.querySelector('.reader__repo-head'))).toContain(
+        '1 file added 2 files updated 1 file reused'
+      );
+
+      const all = page.root.querySelector<HTMLElement>('.reader__all');
+      expect(text(all)).toBe('Collapse all');
+      click(all);
+      await flush(page);
+      expect(text(all)).toBe('Expand all');
+      expect(
+        page.root.querySelectorAll('.reader__rows:not([hidden])')
+      ).toHaveLength(0);
+      click(all);
+      await flush(page);
+      expect(text(all)).toBe('Collapse all');
+      expect(rows()).toHaveLength(6);
     });
 
     it('says what a risk, decision or criterion chip stands for when it is hovered or focused, and closes on Escape', async () => {

@@ -6,6 +6,7 @@ import { Banner } from '@ui/banner/banner';
 import { DialogService, DialogShell } from '@ui/dialog/dialog';
 import { Field, FieldControl } from '@ui/field/field';
 import type { VoyageContext } from '../../context/voyage-context';
+import { DecisionShots } from './decision-shots';
 import { confirmLabel, sendBackLead } from './decision-view';
 import type { PlanDecision } from './plan-decision';
 import { DECISION_REASON_MESSAGES } from './plan-decision';
@@ -51,14 +52,21 @@ abstract class PlanDecisionDialog {
  */
 @Component({
   selector: 'ah-send-back-dialog',
-  imports: [Banner, DialogShell, Field, FieldControl, ReactiveFormsModule],
+  imports: [
+    Banner,
+    DecisionShots,
+    DialogShell,
+    Field,
+    FieldControl,
+    ReactiveFormsModule,
+  ],
   template: `
     <ah-dialog
       kind="sendback"
       [heading]="'Send the ' + subject() + ' back to ' + decision.crew()"
       [confirmLabel]="stale() ? 'Send back again' : 'Send back'"
-      busyLabel="Sending back…"
-      [busy]="busy()"
+      [busyLabel]="busyLabel()"
+      [busy]="sendBusy()"
       [error]="error()"
       (confirm)="send('send_back')"
     >
@@ -81,13 +89,30 @@ abstract class PlanDecisionDialog {
         [errorMessages]="messages"
         [errorText]="serverError()"
       >
-        <textarea ahInput rows="4" [formControl]="decision.reason"></textarea>
+        <textarea
+          ahInput
+          rows="4"
+          [formControl]="decision.reason"
+          (paste)="decision.paste($event)"
+        ></textarea>
       </ah-field>
+      @if (decision.takesShots()) {
+        <ah-decision-shots [decision]="decision" />
+      }
     </ah-dialog>
   `,
 })
 export class SendBackDialog extends PlanDecisionDialog {
   protected readonly subject = this.decision.subject;
+  /** Busy while a screenshot is staged or removed too, so the person cannot confirm a send-back that would be skipped. */
+  protected readonly sendBusy = computed(
+    () => this.busy() || this.decision.shotBusy()
+  );
+  protected readonly busyLabel = computed(() =>
+    this.decision.shotBusy() && !this.busy()
+      ? 'Waiting for the screenshot…'
+      : 'Sending back…'
+  );
   protected readonly lead = computed(() =>
     sendBackLead(this.context.revisionRound(), this.context.revisionCeiling())
   );

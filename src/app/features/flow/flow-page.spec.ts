@@ -1,4 +1,5 @@
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 import { fail, ok } from '@core/api/api-error';
 import type {
@@ -7,15 +8,25 @@ import type {
   JiraSettingsPage,
 } from '@core/api/types';
 import { FakeApi } from '@core/realtime/testing/fake-api';
+import { EventBus } from '@core/realtime/event-bus';
+import { anEvent } from '@core/realtime/testing/events';
 import { FakeClock, settle } from '@core/realtime/testing/fake-clock';
-import { FakeFetch } from '@core/realtime/testing/fake-fetch';
+import { FakeFetch, type SseBody } from '@core/realtime/testing/fake-fetch';
 import { provideFakes } from '@core/realtime/testing/providers';
 import {
   FLOW_REFRESH_DELAY_MS,
+  FLOW_EVALUATION_POLL_MS,
+  FLOW_EVALUATION_POLL_READS,
   FLOW_STORAGE,
   READY_PREFS_KEY,
 } from './flow-store';
 import { StoriesStore } from '@core/stores/stories-store';
+import { CLOCK } from '@core/realtime/clock';
+import {
+  mockBackendInterceptor,
+  provideMockBackend,
+} from '@core/mock/mock-backend';
+import { testServer } from '@testing/mock-backend/spec-helpers';
 import getFlow from '@testing/fixtures/getFlow.json';
 import getJiraSettings from '@testing/fixtures/getJiraSettings.json';
 import { CLOCK as UI_CLOCK } from '@ui/pipes/clock';
@@ -74,6 +85,7 @@ interface Rig {
   readonly clock: FakeClock;
   readonly flush: () => Promise<void>;
   readonly storage: FakeStorage;
+  readonly stream: SseBody;
 }
 
 /** Renders the page over fakes: the board of the fixture, Jira with "Selected for Development" and the backlog above. */
@@ -83,6 +95,8 @@ async function render(
 ): Promise<Rig> {
   const clock = new FakeClock(NOW);
   const api = new FakeApi();
+  const net = new FakeFetch();
+  const stream = net.stream();
   api.on('listStories', () =>
     Promise.resolve(ok({ items: [], nextCursor: null }))
   );
@@ -94,7 +108,7 @@ async function render(
   wire(api);
   TestBed.configureTestingModule({
     providers: [
-      ...provideFakes({ api, clock, net: new FakeFetch() }),
+      ...provideFakes({ api, clock, net }),
       provideRouter([]),
       { provide: UI_CLOCK, useValue: () => clock.now() },
       { provide: FLOW_STORAGE, useValue: storage },
@@ -117,6 +131,7 @@ async function render(
     clock,
     flush,
     storage,
+    stream,
   };
 }
 
@@ -178,6 +193,35 @@ const keys = (col: HTMLElement): string[] =>
   );
 
 describe('In progress', () => {
+  it('opens the home board over the mock /flow route', async () => {
+    const { server, clock } = testServer();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(withInterceptors([mockBackendInterceptor])),
+        provideMockBackend(server),
+        provideRouter([]),
+        {
+          provide: CLOCK,
+          useValue: {
+            now: () => new Date(clock.now()),
+            schedule: (ms: number, callback: () => void) => ({
+              cancel: clock.schedule(ms, callback),
+            }),
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(FlowPage);
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(text(root)).not.toContain('Could not read the voyages');
+    expect(keys(column(root, 'Plan'))).toContain('PROJ-123');
+    expect(root.querySelectorAll('.card').length).toBeGreaterThan(0);
+    fixture.destroy();
+  });
+
   it('puts each voyage in the column of its phase, and the ready Jira stories Ahoy has not started first', async () => {
     const { root } = await render();
     expect(text(root.querySelector('h1'))).toBe('In progress');
@@ -224,11 +268,11 @@ describe('In progress', () => {
         status: 'terminal' as const,
       },
     };
-    const { root } = await render((a) =>
-      a.on('getFlow', () =>
-        Promise.resolve(ok({ ...BOARD, items: [...BOARD.items, blocked] }))
-      )
-    );
+    const { root } = await render((a) => {
+      a.on('listStories', () =>
+        Promise.resolve(ok({ items: [blocked.story], nextCursor: null }))
+      );
+    });
     expect(keys(column(root, 'Build'))).toEqual(['PROJ-226', 'PROJ-224']);
     expect(text(column(root, 'Build'))).toContain(
       'Blocked: a person must unblock it'
@@ -237,6 +281,61 @@ describe('In progress', () => {
     expect(text(root.querySelector('[aria-label="Summary"]'))).toContain(
       '3 wait on you'
     );
+    expect(text(root.querySelector('[aria-label="Summary"]'))).toContain(
+      '4 in Ahoy'
+    );
+    const card = column(root, 'Build').querySelector('.card')!;
+    expect(card.querySelector('[title="Time in this phase"]')).toBeNull();
+    expect(
+      card
+        .querySelector('a[aria-label="Open voyage for PROJ-226"]')
+        ?.getAttribute('href')
+    ).toBe('/voyages/PROJ-226');
+  });
+
+  it('waits for every story page before offering Start voyage, excluding stories outside the capped board', async () => {
+    let finish!: (result: Awaited<ReturnType<FakeApi['listStories']>>) => void;
+    const { root, flush } = await render((api) => {
+      api.on('listStories', (query) =>
+        query?.cursor === 'next'
+          ? new Promise((resolve) => {
+              finish = resolve;
+            })
+          : Promise.resolve(ok({ items: [], nextCursor: 'next' }))
+      );
+    });
+    expect(
+      column(root, 'Ready to start').querySelector('ah-skeleton')
+    ).not.toBeNull();
+    expect(keys(column(root, 'Ready to start'))).toEqual([]);
+    finish(
+      ok({
+        items: [{ ...BOARD.items[0]!.story, key: 'PROJ-240' }],
+        nextCursor: null,
+      })
+    );
+    await flush();
+    expect(keys(column(root, 'Ready to start'))).toEqual([]);
+    expect(text(column(root, 'Ready to start'))).not.toContain('Start voyage');
+  });
+
+  it('retries a failed complete stories read with the Ready to start retry', async () => {
+    let failed = true;
+    const { root, api, flush } = await render((api) =>
+      api.on('listStories', () =>
+        Promise.resolve(
+          failed
+            ? fail({ kind: 'network' })
+            : ok({ items: [], nextCursor: null })
+        )
+      )
+    );
+    expect(keys(column(root, 'Ready to start'))).toEqual([]);
+    failed = false;
+    button(column(root, 'Ready to start'), 'Try again').click();
+    await flush();
+    expect(api.callsOf('listStories')).toHaveLength(2);
+    expect(keys(column(root, 'Ready to start'))).toEqual(['PROJ-240']);
   });
 
   it('groups the Jira items by how ready they are for the harness, the not ready ones closed at first', async () => {
@@ -409,5 +508,129 @@ describe('In progress', () => {
     await clock.advance(1);
     await flush();
     expect(api.callsOf('getFlow')).toHaveLength(2);
+  });
+
+  it('refreshes an independently successful board after story updates even if the initial stories read failed', async () => {
+    const { api, clock, flush } = await render((api) =>
+      api.on('listStories', () => Promise.resolve(fail({ kind: 'network' })))
+    );
+    TestBed.inject(StoriesStore).upsert(BOARD.items[1]!.story);
+    await flush();
+    await clock.advance(FLOW_REFRESH_DELAY_MS);
+    await flush();
+    expect(api.callsOf('getFlow')).toHaveLength(2);
+    expect(TestBed.inject(StoriesStore).status()).toBe('error');
+  });
+
+  it('does not postpone a pending refresh when story updates keep arriving', async () => {
+    const { api, clock, flush } = await render();
+    const story = BOARD.items[1]!.story;
+    TestBed.inject(StoriesStore).upsert(story);
+    await flush();
+    await clock.advance(1000);
+    TestBed.inject(StoriesStore).upsert({
+      ...story,
+      version: story.version + 1,
+    });
+    await flush();
+    await clock.advance(500);
+    await flush();
+    expect(api.callsOf('getFlow')).toHaveLength(2);
+  });
+
+  it.each(['deploy.ready', 'branch_release.dispatched', 'evaluation.finished'])(
+    'refreshes on %s without a story update and releases its subscription on close',
+    async (type) => {
+      const { api, clock, fixture, flush, stream } = await render();
+      stream.sendEvent(anEvent(1, type));
+      await flush();
+      const before = api.callsOf('getFlow').length;
+      await clock.advance(FLOW_REFRESH_DELAY_MS);
+      await flush();
+      expect(api.callsOf('getFlow')).toHaveLength(before + 1);
+      stream.sendEvent(anEvent(2, type));
+      await flush();
+      fixture.destroy();
+      const closed = api.callsOf('getFlow').length;
+      await clock.advance(FLOW_REFRESH_DELAY_MS);
+      expect(api.callsOf('getFlow')).toHaveLength(closed);
+      expect(TestBed.inject(EventBus).subscribers()).toBe(0);
+    }
+  );
+
+  it('polls queued and running evaluations without events, stopping when they finish', async () => {
+    const delivery = BOARD.items[2]!;
+    let acceptance: NonNullable<FlowBoard['items'][number]['acceptance']> = {
+      ...delivery.acceptance!,
+      status: 'queued',
+    };
+    const { api, clock, flush } = await render((api) =>
+      api.on('getFlow', () =>
+        Promise.resolve(
+          ok({
+            ...BOARD,
+            items: [{ ...delivery, acceptance }],
+          })
+        )
+      )
+    );
+    acceptance = { ...acceptance, status: 'running' };
+    await clock.advance(FLOW_EVALUATION_POLL_MS);
+    await flush();
+    expect(api.callsOf('getFlow')).toHaveLength(2);
+    acceptance = { ...acceptance, status: 'passed' };
+    await clock.advance(FLOW_EVALUATION_POLL_MS);
+    await flush();
+    await clock.advance(FLOW_EVALUATION_POLL_MS * 2);
+    expect(api.callsOf('getFlow')).toHaveLength(3);
+  });
+
+  it('bounds evaluation polling even when no completion event arrives', async () => {
+    const delivery = BOARD.items[2]!;
+    const { api, clock, fixture, flush } = await render((api) =>
+      api.on('getFlow', () =>
+        Promise.resolve(
+          ok({
+            ...BOARD,
+            items: [
+              {
+                ...delivery,
+                acceptance: { ...delivery.acceptance!, status: 'running' },
+              },
+            ],
+          })
+        )
+      )
+    );
+    await clock.advance(
+      FLOW_EVALUATION_POLL_MS * (FLOW_EVALUATION_POLL_READS + 1)
+    );
+    await flush();
+    expect(api.callsOf('getFlow')).toHaveLength(1 + FLOW_EVALUATION_POLL_READS);
+    fixture.destroy();
+    await clock.advance(FLOW_EVALUATION_POLL_MS);
+    expect(api.callsOf('getFlow')).toHaveLength(1 + FLOW_EVALUATION_POLL_READS);
+  }, 20_000);
+
+  it('cancels pending evaluation polling when the page closes', async () => {
+    const delivery = BOARD.items[2]!;
+    const { api, clock, fixture } = await render((api) =>
+      api.on('getFlow', () =>
+        Promise.resolve(
+          ok({
+            ...BOARD,
+            items: [
+              {
+                ...delivery,
+                acceptance: { ...delivery.acceptance!, status: 'queued' },
+              },
+            ],
+          })
+        )
+      )
+    );
+    fixture.destroy();
+    await clock.advance(FLOW_EVALUATION_POLL_MS * 2);
+    expect(api.callsOf('getFlow')).toHaveLength(1);
   });
 });

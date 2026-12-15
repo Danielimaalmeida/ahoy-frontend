@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import type { FlowItem } from '@core/api/types';
+import type { FlowItem, Story } from '@core/api/types';
 import { CLOCK } from '@core/realtime/clock';
 import { JiraLinks } from '@core/stores/jira-links';
 import { formatAiu } from '@domain/aiu';
@@ -42,7 +42,9 @@ import { FlowStore } from './flow-store';
 
 /** One card of the board: the item and what the card says about it. */
 interface Card {
-  readonly item: FlowItem;
+  readonly item: FlowItem | null;
+  readonly story: Story;
+  readonly phaseSince: string | null;
   readonly turn: TurnWords;
   readonly now: string | null;
   readonly step: string;
@@ -74,14 +76,10 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
     :host {
       display: block;
     }
-    /* On a wide screen the board reaches past the page's usual width (--page-max) by about 15%, never into the
-       gutters: the margins are negative only while the viewport has the room. */
     .flow {
-      --flow-max: min(1512px, 100vw - 64px);
       display: flex;
       flex-direction: column;
       gap: var(--space-4);
-      margin-inline: min(0px, (100% - var(--flow-max)) / 2);
     }
     .flow__head {
       display: flex;
@@ -609,28 +607,28 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
               <p class="col__empty">No voyage here.</p>
             }
             <ul class="cards">
-              @for (card of cards()[column]; track card.item.story.key) {
+              @for (card of cards()[column]; track card.story.key) {
                 <li
                   class="card"
                   [class.card--you]="card.turn.turn === 'you'"
                   [class.card--halted]="card.turn.turn === 'halted'"
                 >
                   <div class="card__top">
-                    <a ahKey [routerLink]="['/voyages', card.item.story.key]">{{
-                      card.item.story.key
+                    <a ahKey [routerLink]="['/voyages', card.story.key]">{{
+                      card.story.key
                     }}</a>
-                    @if (card.item.story.isDefect) {
+                    @if (card.story.isDefect) {
                       <span class="ah-tag ah-tag--outline">Defect</span>
                     }
                     <ah-status-badge
-                      [status]="card.item.story.status"
-                      [phase]="card.item.story.phase"
+                      [status]="card.story.status"
+                      [phase]="card.story.phase"
                     />
                   </div>
                   <a
                     class="card__title"
-                    [routerLink]="['/voyages', card.item.story.key]"
-                    >{{ card.item.story.title ?? card.item.story.key }}</a
+                    [routerLink]="['/voyages', card.story.key]"
+                    >{{ card.story.title ?? card.story.key }}</a
                   >
                   <span class="card__step">{{ card.step }}</span>
                   <span class="card__turn card__turn--{{ card.turn.turn }}">{{
@@ -639,30 +637,34 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
                   @if (card.now) {
                     <span class="card__now">{{ card.now }}</span>
                   }
-                  <ng-container
-                    *ngTemplateOutlet="lines; context: { $implicit: card.item }"
-                  />
+                  @if (card.item; as item) {
+                    <ng-container
+                      *ngTemplateOutlet="lines; context: { $implicit: item }"
+                    />
+                  }
                   @if (card.action.primary) {
                     <a
                       ahButton="primary"
                       size="sm"
                       class="card__action"
-                      [routerLink]="['/voyages', card.item.story.key]"
+                      [routerLink]="['/voyages', card.story.key]"
                       [attr.aria-label]="
-                        card.action.label + ' for ' + card.item.story.key
+                        card.action.label + ' for ' + card.story.key
                       "
                       >{{ card.action.label }}</a
                     >
                   }
                   <div class="card__foot">
-                    <span>{{ owner(card.item) }}</span>
+                    <span>{{ owner(card.story) }}</span>
                     <span
-                      >{{ aiu(card.item.story.spentNanoAiu) }} /
-                      {{ aiu(card.item.story.budgetNanoAiu) }} AIU</span
+                      >{{ aiu(card.story.spentNanoAiu) }} /
+                      {{ aiu(card.story.budgetNanoAiu) }} AIU</span
                     >
-                    <span class="since" title="Time in this phase">{{
-                      card.item.phaseSince | ahRelative: 'waiting'
-                    }}</span>
+                    @if (card.phaseSince; as since) {
+                      <span class="since" title="Time in this phase">{{
+                        since | ahRelative: 'waiting'
+                      }}</span>
+                    }
                   </div>
                 </li>
               }
@@ -835,17 +837,31 @@ export class FlowPage {
       const turn = flowTurn(item);
       byColumn[column].push({
         item,
+        story: item.story,
+        phaseSince: item.phaseSince,
         turn,
         now: flowNow(item),
         step: stepOf(item.story.phase),
         action: actionOf(item, turn),
       });
     }
+    for (const story of this.store.blocked())
+      byColumn.build.push({
+        item: null,
+        story,
+        phaseSince: null,
+        turn: { turn: 'halted', label: 'Blocked: a person must unblock it' },
+        now: 'Stopped at the rework or CI fix ceiling',
+        step: stepOf(story.phase),
+        action: { label: 'Open voyage', primary: true },
+      });
     for (const column of VOYAGE_COLUMNS)
       byColumn[column].sort(
         (a, b) =>
           Number(needsPerson(b.turn)) - Number(needsPerson(a.turn)) ||
-          a.item.phaseSince.localeCompare(b.item.phaseSince)
+          (a.phaseSince ?? a.story.updatedAt).localeCompare(
+            b.phaseSince ?? b.story.updatedAt
+          )
       );
     return byColumn;
   });
@@ -865,7 +881,10 @@ export class FlowPage {
   );
 
   protected readonly inAhoy = computed(
-    () => this.items().length - this.delivered().length
+    () =>
+      this.items().length +
+      this.store.blocked().length -
+      this.delivered().length
   );
 
   protected readonly waitingOnYou = computed(
@@ -916,8 +935,8 @@ export class FlowPage {
     return this.jira.issueUrl(key);
   }
 
-  protected owner(item: FlowItem): string {
-    return ownerLabel(item.story);
+  protected owner(story: Story): string {
+    return ownerLabel(story);
   }
 
   protected aiu(nanoAiu: number): string {

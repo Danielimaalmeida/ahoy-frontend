@@ -11,8 +11,9 @@ import { ok } from '@core/api/api-error';
 import { AppConfigStore, DEFAULT_APP_CONFIG } from '@core/config/app-config';
 import { parseAiu } from '@domain/aiu';
 import type { Setup, Story } from '@core/api/types';
-import { isSetup } from '@core/api/guards';
+import { isFlowBoard, isSetup } from '@core/api/guards';
 import getSetup from '@testing/fixtures/getSetup.json';
+import getFlow from '@testing/fixtures/getFlow.json';
 import { aStory, anEvent } from '@core/realtime/testing/events';
 import { FakeApi } from '@core/realtime/testing/fake-api';
 import { FakeClock, settle } from '@core/realtime/testing/fake-clock';
@@ -119,6 +120,10 @@ async function shell(url = '/', options: ShellOptions = {}): Promise<Shell> {
   api.on('listStories', () =>
     Promise.resolve(ok({ items: STORIES, nextCursor: null }))
   );
+  api.on('getFlow', () => {
+    if (!isFlowBoard(getFlow)) throw new Error('invalid flow fixture');
+    return Promise.resolve(ok(getFlow));
+  });
   api.on('listQuestions', () => Promise.resolve(ok([])));
   api.on('getStoryState', (key) =>
     Promise.resolve(ok({ key, version: 1, state: {} }))
@@ -281,7 +286,10 @@ describe('App shell', () => {
       await flush();
       expect(text(root)).toContain('Reconnecting to live updates…');
       expect(root.querySelector('.ah-live')).toBeNull();
-      expect(root.querySelectorAll('tbody tr').length).toBeGreaterThan(0);
+      expect(root.querySelector('ah-flow-page')).not.toBeNull();
+      expect(
+        root.querySelectorAll('ah-flow-page .card').length
+      ).toBeGreaterThan(0);
     });
 
     it('shows who is signed in', async () => {

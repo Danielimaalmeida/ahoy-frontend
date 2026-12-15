@@ -24,6 +24,7 @@ import type {
   CancelRefinementRequest,
   CreateMeetingRequest,
   CreateMeetingSeriesRequest,
+  DecisionImage,
   DecisionRequest,
   EndMeetingRequest,
   KnowledgeReviewRequest,
@@ -53,6 +54,8 @@ import type {
   RaiseRevisionCeilingRequest,
   RefreshIntakeRequest,
   FollowUpGrillRequest,
+  FlowBoard,
+  FlowItem,
   StartFollowUpRequest,
   ResumeStoryRequest,
   SetStoryBudgetRequest,
@@ -75,6 +78,8 @@ import { figmaLinksInput } from '@domain/figma-links';
 import { isOver } from '@domain/status';
 import { realClock, type MockClock } from './clock';
 import { agentDiagnosisMarkdown } from './content';
+import { DecisionImages } from './decision-images';
+import { sha256BytesHex } from './sha256';
 import { diagnosisOf } from './diagnosis';
 import {
   FOLLOW_UP_GATE,
@@ -283,6 +288,7 @@ export class MockAhoyServer {
   private knowledgeReviews: KnowledgeDesk;
   private meetings: MeetingDesk;
   private followUpImages: FollowUpImages;
+  private decisionImages: DecisionImages;
   private followUpGrills: FollowUpGrills;
   private conversations: ConversationDesk;
   /** Team settings › Meetings: the names of the two sides, as saved. */
@@ -331,6 +337,7 @@ export class MockAhoyServer {
     );
     this.meetings = new MeetingDesk(this.clock);
     this.followUpImages = new FollowUpImages(() => this.world.nowIso());
+    this.decisionImages = new DecisionImages(() => this.world.nowIso());
     this.followUpGrills = new FollowUpGrills(this.clock);
     this.conversations = this.newConversations();
     this.load();
@@ -433,6 +440,7 @@ export class MockAhoyServer {
     this.followUpGrills.stopAll();
     this.meetings = new MeetingDesk(this.clock);
     this.followUpImages = new FollowUpImages(() => this.world.nowIso());
+    this.decisionImages = new DecisionImages(() => this.world.nowIso());
     this.followUpGrills = new FollowUpGrills(this.clock);
     this.conversations = this.newConversations();
     this.productVersion = null;
@@ -740,6 +748,8 @@ export class MockAhoyServer {
         return jsonResponse(200, jiraBacklog);
       case 'listStories':
         return this.listStories(call);
+      case 'getFlow':
+        return this.getFlow(call);
       case 'startStory':
         return this.startStory(call);
       case 'getStory':
@@ -776,6 +786,23 @@ export class MockAhoyServer {
         return this.followUpImage(call);
       case 'deleteFollowUpImage':
         this.followUpImages.remove(call.actor, call.path['imageId'] ?? '');
+        return { kind: 'empty', status: 204, headers: {} };
+      case 'addDecisionImage':
+        return jsonResponse(
+          201,
+          this.decisionImages.add(
+            call.actor,
+            this.voyage(call),
+            call.body as Uint8Array // validated
+          )
+        );
+      case 'getDecisionImage': {
+        // As the API does, its ETag is the SHA-256 of the bytes.
+        const image = this.decisionImages.read(call.path['imageId'] ?? '');
+        return this.imageResponse(call, image, sha256BytesHex(image.bytes));
+      }
+      case 'deleteDecisionImage':
+        this.decisionImages.remove(call.actor, call.path['imageId'] ?? '');
         return { kind: 'empty', status: 204, headers: {} };
       case 'requestFollowUpGrill':
         return jsonResponse(
@@ -1518,6 +1545,78 @@ export class MockAhoyServer {
     return voyage;
   }
 
+  private getFlow(call: Call): MockResponse {
+    const doneDays =
+      typeof call.query['doneDays'] === 'number' ? call.query['doneDays'] : 14;
+    const cutoff = this.world.clock.now() - doneDays * 86_400_000;
+    const items = [...this.world.voyages.values()]
+      .map((voyage): FlowItem => {
+        const story = voyage.storyDto();
+        const phaseSince =
+          this.world.events
+            .filter(
+              (event) =>
+                event.storyKey === story.key &&
+                event.type === 'story.phase_changed'
+            )
+            .at(-1)?.createdAt ?? story.createdAt;
+        const packages = voyage.plan.packages;
+        const count = (...statuses: readonly string[]) =>
+          packages.filter(
+            (wp) =>
+              typeof wp['status'] === 'string' &&
+              statuses.includes(wp['status'])
+          ).length;
+        const verified = voyage.gates.some(
+          (gate) => gate.gate === 'child_ready' && gate.outcome === 'pass'
+        );
+        return {
+          story,
+          phaseSince,
+          openQuestions: voyage.questions.filter(
+            (question) =>
+              question.answer === null && question.supersededAt === null
+          ).length,
+          workPackages: {
+            total: packages.length,
+            done: count('done'),
+            awaitingCi: count('awaiting_ci'),
+            inProgress: count('in_progress'),
+            stuck: count('unverified', 'stalled', 'blocked', 'failed'),
+          },
+          pullRequests: verified
+            ? voyage.plan.repos.map((repo, index) => ({
+                repo,
+                number: index + 1,
+                url: `https://github.example.test/r3da/${repo}/pull/${index + 1}`,
+                state: 'open',
+              }))
+            : [],
+          slot: null,
+          releases: [],
+          acceptance: null,
+        };
+      })
+      .filter(
+        ({ story, phaseSince }) =>
+          (story.status !== 'terminal' && story.status !== 'cancelled') ||
+          (story.phase === 'done' &&
+            doneDays > 0 &&
+            Date.parse(phaseSince) >= cutoff)
+      )
+      .sort(
+        (a, b) =>
+          compareDesc(a.story.updatedAt, b.story.updatedAt) ||
+          compareDesc(a.story.key, b.story.key)
+      );
+    const board: FlowBoard = {
+      doneDays,
+      truncated: items.length > 200,
+      items: items.slice(0, 200),
+    };
+    return jsonResponse(200, board);
+  }
+
   private listStories(call: Call): MockResponse {
     const limit =
       typeof call.query['limit'] === 'number' ? call.query['limit'] : 100;
@@ -2188,6 +2287,23 @@ export class MockAhoyServer {
         'decision_already_recorded',
         `human_gates.${body.gate} is already decided`
       );
+    const imageIds = body.imageIds ?? [];
+    if (
+      imageIds.length > 0 &&
+      (body.decision !== 'send_back' || body.gate !== FOLLOW_UP_GATE)
+    )
+      throw new MockProblem(
+        'validation_failed',
+        'Screenshots go only with a send-back of the delivery',
+        {
+          errors: [
+            {
+              path: '/imageIds',
+              message: 'only with send_back at delivery_accepted',
+            },
+          ],
+        }
+      );
 
     const gate = body.gate;
     const round = (voyage.revisionRounds[gate] ?? 0) + 1;
@@ -2195,12 +2311,14 @@ export class MockAhoyServer {
     const fromPhase = story.phase;
     let phase: string;
     let revision: number | null = null;
+    let images: readonly DecisionImage[] = [];
     if (body.decision === 'send_back') {
       if (round - 1 >= voyage.revisionCeiling)
         throw new MockProblem(
           'revision_ceiling_reached',
           `${gate} has already been revised ${round - 1} time(s), at the ceiling of ${voyage.revisionCeiling}`
         );
+      images = this.decisionImages.claim(call.actor, story.key, imageIds);
       phase = row.producer ?? fromPhase;
       voyage.revisionRounds[gate] = round;
       voyage.revisionReason = reason;
@@ -2246,6 +2364,7 @@ export class MockAhoyServer {
       actor: call.actor,
       runId: null,
       createdAt: now,
+      ...(images.length > 0 ? { images } : {}),
     });
     const terminal = PHASE_TABLE[phase]?.kind === 'terminal';
     story.phase = phase;
@@ -2299,9 +2418,19 @@ export class MockAhoyServer {
 
   /** A staged follow-up screenshot, served as a note's image is. */
   private followUpImage(call: Call): MockResponse {
-    const id = call.path['imageId'] ?? '';
-    const image = this.followUpImages.read(id);
-    const etag = `"${id}"`;
+    return this.imageResponse(
+      call,
+      this.followUpImages.read(call.path['imageId'] ?? '')
+    );
+  }
+
+  /** A staged image as the API serves it: its format, an ETag and no sniffing; 304 when the caller has it. */
+  private imageResponse(
+    call: Call,
+    image: { readonly bytes: Uint8Array; readonly mediaType: string },
+    etagOf: string = call.path['imageId'] ?? ''
+  ): MockResponse {
+    const etag = `"${etagOf}"`;
     const headers = {
       'Content-Type': image.mediaType,
       ETag: etag,

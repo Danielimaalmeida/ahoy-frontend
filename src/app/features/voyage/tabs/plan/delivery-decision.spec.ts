@@ -61,6 +61,17 @@ describe('DeliveryDecision', () => {
       .on('listStoryEvents', () =>
         Promise.resolve(ok({ items: [], lastEventId: null }))
       )
+      .on('addDecisionImage', () =>
+        Promise.resolve(
+          ok({
+            id: '4f1c5a52-0000-4000-8000-000000000001',
+            mediaType: 'image/png' as const,
+            sizeBytes: 4,
+            createdAt: '2026-10-08T15:00:00.000Z',
+          })
+        )
+      )
+      .on('deleteDecisionImage', () => Promise.resolve(ok(null)))
       .on('decideHumanGate', (_key, body: DecisionRequest) => {
         story = {
           ...story,
@@ -203,6 +214,272 @@ describe('DeliveryDecision', () => {
         { gate: 'delivery_accepted', decision: 'approve', expectedVersion: 23 },
       ],
     ]);
+  });
+
+  it('offers screenshots only with Send back, and sends the staged ones by id', async () => {
+    setUp({});
+    const root = await render();
+    expect(root.querySelector('ah-decision-shots')).toBeNull();
+    buttonNamed(root, 'Reject').click();
+    await flush();
+    expect(root.querySelector('ah-decision-shots')).toBeNull();
+    buttonNamed(root, 'Send back').click();
+    await flush();
+    expect(root.querySelector('ah-decision-shots')).not.toBeNull();
+
+    const reason = root.querySelector('textarea');
+    if (reason === null) throw new Error('No reason box');
+    reason.value = 'The badge overlaps the title.';
+    reason.dispatchEvent(new Event('input'));
+    const picker = root.querySelector<HTMLInputElement>('input[type=file]');
+    if (picker === null) throw new Error('No file input');
+    const file = new File([new Uint8Array([1, 2, 3, 4])], 'badge.png', {
+      type: 'image/png',
+    });
+    Object.defineProperty(picker, 'files', { value: [file] });
+    picker.dispatchEvent(new Event('change'));
+    await flush();
+
+    expect(api.callsOf('addDecisionImage')).toHaveLength(1);
+    expect(
+      root.querySelector('.shots__remove')?.getAttribute('aria-label')
+    ).toBe('Remove badge.png');
+
+    submit(root).click();
+    await flush();
+    const confirm = [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        '.cdk-overlay-container .ah-dialog button'
+      ),
+    ].find((b) => text(b) === 'Send back');
+    confirm?.click();
+    await flush();
+    const sent = api.callsOf('decideHumanGate').map((c) => c.args[1]);
+    expect(sent).toEqual([
+      {
+        gate: 'delivery_accepted',
+        decision: 'send_back',
+        reason: 'The badge overlaps the title.',
+        expectedVersion: 23,
+        imageIds: ['4f1c5a52-0000-4000-8000-000000000001'],
+      },
+    ]);
+    expect(api.callsOf('deleteDecisionImage')).toHaveLength(0);
+  });
+
+  /** A paste of `files`, and of `plainText` when given, into `target`; returns whether the browser's paste was kept. */
+  function paste(target: Element, files: File[], plainText?: string): boolean {
+    const event = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', {
+      value: {
+        files,
+        types: [
+          ...(files.length > 0 ? ['Files'] : []),
+          ...(plainText === undefined ? [] : ['text/plain']),
+        ],
+      },
+    });
+    target.dispatchEvent(event);
+    return !event.defaultPrevented;
+  }
+
+  const shot = (): File =>
+    new File([new Uint8Array([1, 2, 3, 4])], 'badge.png', {
+      type: 'image/png',
+    });
+
+  async function fillReason(root: Element, reason: string): Promise<void> {
+    const box = root.querySelector('textarea');
+    if (box === null) throw new Error('No reason box');
+    box.value = reason;
+    box.dispatchEvent(new Event('input'));
+    await flush();
+  }
+
+  it('takes pasted screenshots only with Send back, and leaves pasted text in the reason', async () => {
+    setUp({});
+    const root = await render();
+    buttonNamed(root, 'Reject').click();
+    await flush();
+    const reason = root.querySelector('textarea');
+    if (reason === null) throw new Error('No reason box');
+    expect(paste(reason, [shot()])).toBe(true);
+    await flush();
+    expect(api.callsOf('addDecisionImage')).toHaveLength(0);
+
+    buttonNamed(root, 'Send back').click();
+    await flush();
+    expect(paste(reason, [shot()])).toBe(false);
+    await flush();
+    expect(api.callsOf('addDecisionImage')).toHaveLength(1);
+    expect(paste(reason, [shot()], 'copied cell')).toBe(true);
+    await flush();
+    expect(api.callsOf('addDecisionImage')).toHaveLength(2);
+  });
+
+  it('removes the staged screenshots when the delivery is accepted instead', async () => {
+    setUp({});
+    const root = await render();
+    buttonNamed(root, 'Send back').click();
+    await flush();
+    const reason = root.querySelector('textarea');
+    if (reason === null) throw new Error('No reason box');
+    paste(reason, [shot()]);
+    await flush();
+    expect(root.querySelector('.shots__remove')).not.toBeNull();
+
+    buttonNamed(root, 'Accept delivery').click();
+    await flush();
+    expect(api.callsOf('decideHumanGate')).toHaveLength(1);
+    expect(api.callsOf('deleteDecisionImage').map((c) => c.args)).toEqual([
+      ['4f1c5a52-0000-4000-8000-000000000001'],
+    ]);
+  });
+
+  it('tries once to remove the screenshots of a closed gate, even when the API refuses', async () => {
+    setUp({});
+    const root = await render();
+    buttonNamed(root, 'Send back').click();
+    await flush();
+    const reason = root.querySelector('textarea');
+    if (reason === null) throw new Error('No reason box');
+    paste(reason, [shot()]);
+    await flush();
+    api.on('deleteDecisionImage', () =>
+      Promise.resolve({
+        ok: false as const,
+        error: {
+          kind: 'problem' as const,
+          status: 500,
+          code: 'internal_error',
+          title: 'Failed',
+        },
+      })
+    );
+    buttonNamed(root, 'Accept delivery').click();
+    await flush();
+    await flush();
+    await flush();
+    expect(api.callsOf('deleteDecisionImage')).toHaveLength(1);
+  });
+
+  it("keeps the dialog's Send back disabled while a screenshot is being added", async () => {
+    setUp({});
+    let finish: () => void = () => undefined;
+    api.on(
+      'addDecisionImage',
+      () =>
+        new Promise((resolve) => {
+          finish = () =>
+            resolve(
+              ok({
+                id: '4f1c5a52-0000-4000-8000-000000000002',
+                mediaType: 'image/png' as const,
+                sizeBytes: 4,
+                createdAt: '2026-10-08T15:00:00.000Z',
+              })
+            );
+        })
+    );
+    const root = await render();
+    buttonNamed(root, 'Send back').click();
+    await flush();
+    await fillReason(root, 'The badge overlaps the title.');
+    submit(root).click();
+    await flush();
+    const dialog = document.querySelector<HTMLElement>(
+      '.cdk-overlay-container .ah-dialog'
+    );
+    if (dialog === null) throw new Error('No dialog');
+    const confirm = (): HTMLButtonElement | undefined =>
+      [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(
+        (b) =>
+          text(b) === 'Send back' || text(b) === 'Waiting for the screenshot…'
+      );
+    expect(text(confirm() ?? null)).toBe('Send back');
+
+    const dialogBox = dialog.querySelector('textarea');
+    if (dialogBox === null) throw new Error('No dialog reason box');
+    paste(dialogBox, [shot()]);
+    await flush();
+    expect(text(confirm() ?? null)).toBe('Waiting for the screenshot…');
+    expect(confirm()?.getAttribute('aria-disabled')).toBe('true');
+    finish();
+    await flush();
+    expect(text(confirm() ?? null)).toBe('Send back');
+  });
+
+  it('treats a screenshot the API no longer has as removed, and keeps one it could not remove', async () => {
+    setUp({});
+    const root = await render();
+    buttonNamed(root, 'Send back').click();
+    await flush();
+    const reason = root.querySelector('textarea');
+    if (reason === null) throw new Error('No reason box');
+    paste(reason, [shot()]);
+    await flush();
+
+    api.on('deleteDecisionImage', () =>
+      Promise.resolve({
+        ok: false as const,
+        error: {
+          kind: 'problem' as const,
+          status: 500,
+          code: 'internal_error',
+          title: 'Failed',
+        },
+      })
+    );
+    root.querySelector<HTMLButtonElement>('.shots__remove')?.click();
+    await flush();
+    expect(root.querySelector('.shots__remove')).not.toBeNull();
+
+    api.on('deleteDecisionImage', () =>
+      Promise.resolve({
+        ok: false as const,
+        error: {
+          kind: 'problem' as const,
+          status: 404,
+          code: 'not_found',
+          title: 'Not found',
+        },
+      })
+    );
+    root.querySelector<HTMLButtonElement>('.shots__remove')?.click();
+    await flush();
+    expect(root.querySelector('.shots__remove')).toBeNull();
+  });
+
+  it("shows the panel's button as waiting while a screenshot is being added", async () => {
+    setUp({});
+    let finish: () => void = () => undefined;
+    api.on(
+      'addDecisionImage',
+      () =>
+        new Promise((resolve) => {
+          finish = () =>
+            resolve(
+              ok({
+                id: '4f1c5a52-0000-4000-8000-000000000003',
+                mediaType: 'image/png' as const,
+                sizeBytes: 4,
+                createdAt: '2026-10-08T15:00:00.000Z',
+              })
+            );
+        })
+    );
+    const root = await render();
+    buttonNamed(root, 'Send back').click();
+    await flush();
+    const reason = root.querySelector('textarea');
+    if (reason === null) throw new Error('No reason box');
+    paste(reason, [shot()]);
+    await flush();
+    expect(text(submit(root))).toBe('Waiting for the screenshot…');
+    expect(submit(root).getAttribute('aria-disabled')).toBe('true');
+    finish();
+    await flush();
+    expect(text(submit(root))).not.toBe('Waiting for the screenshot…');
   });
 
   it('shows nothing at the plan gate, whose decision stays in the Plan tab, nor without an open gate', async () => {

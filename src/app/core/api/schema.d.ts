@@ -860,6 +860,31 @@ export interface paths {
     readonly patch?: never;
     readonly trace?: never;
   };
+  readonly '/runs/{runId}/decision-images': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly runId: components['schemas']['RunId'];
+      };
+      readonly cookie?: never;
+    };
+    /**
+     * The screenshots of a delivery send-back an implementation run was seeded with, for the implementation workflow.
+     * @description The implementation workflow fetches them before the agent starts, with the runner key, like `getRunDesignTrees`:
+     *     the screenshots that did not fit in the run's context (60 000 characters) reach the agent this way, under
+     *     `rework/screenshots/`. Served only while the run is an implementation run that is queued or running; any other
+     *     run is `404`. `401 unauthenticated` without the key, with another, or while none is generated. 0 AIU.
+     */
+    readonly get: operations['getRunDecisionImages'];
+    readonly put?: never;
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
   readonly '/stories/{key}/questions': {
     readonly parameters: {
       readonly query?: never;
@@ -931,6 +956,63 @@ export interface paths {
     /** Approve, send back or reject at a human gate. Silence is never approval. */
     readonly post: operations['decideHumanGate'];
     readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/stories/{key}/decision-images': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly key: components['parameters']['StoryKey'];
+      };
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /**
+     * Attach a screenshot to the delivery send-back a person is writing.
+     * @description The body is the image itself: a PNG, JPEG, WebP or GIF of at most 5 MiB (5 242 880 bytes), the limit of a
+     *     meeting note's image. Its format is read from its bytes, whatever `Content-Type` says; SVG and anything else is
+     *     refused with `400 validation_failed`. The image is staged for the actor and this story, a pending upload:
+     *     `POST /stories/{key}/decisions` claims it with `imageIds` when the delivery is sent back, copies it into the
+     *     story's artifacts as `rework/screenshots/<n>.<ext>` (replacing those of an earlier send-back) and tells the
+     *     implementer to look at it. A person can stage at most 10 images and 6 MiB in all per story (staged images a day
+     *     old no longer count). `409 invalid_state` when the story is not waiting at its `delivery_accepted` gate or the
+     *     actor has staged that many already. 0 AIU, no external call.
+     */
+    readonly post: operations['addDecisionImage'];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/decision-images/{imageId}': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly imageId: string;
+      };
+      readonly cookie?: never;
+    };
+    /**
+     * The bytes of a delivery send-back's screenshot.
+     * @description Served with the format recognised at upload, `X-Content-Type-Options: nosniff` and a `sandbox` content security
+     *     policy. An image never changes, so the answer may be cached; its ETag is the quoted sha256 of the bytes.
+     */
+    readonly get: operations['getDecisionImage'];
+    readonly put?: never;
+    readonly post?: never;
+    /**
+     * Remove a screenshot that no send-back has used yet.
+     * @description Only the person who attached it (`403 forbidden` for anyone else), and only while no decision has claimed it
+     *     (`409 invalid_state` after).
+     */
+    readonly delete: operations['deleteDecisionImage'];
     readonly options?: never;
     readonly head?: never;
     readonly patch?: never;
@@ -5333,6 +5415,17 @@ export interface components {
       readonly actor: components['schemas']['Actor'];
       readonly runId: components['schemas']['RunId'] | null;
       readonly createdAt: components['schemas']['Timestamp'];
+      /** @description The screenshots a delivery send-back carried; absent when it had none. */
+      readonly images?: readonly components['schemas']['DecisionImage'][];
+    };
+    readonly DecisionImage: {
+      /** Format: uuid */
+      readonly id: string;
+      /** @enum {string} */
+      readonly mediaType:
+        'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
+      readonly sizeBytes: number;
+      readonly createdAt: components['schemas']['Timestamp'];
     };
     readonly DecisionRequest: {
       /** @description Human gate key from the phase table, e.g. `plan_accepted`. */
@@ -5345,6 +5438,12 @@ export interface components {
        */
       readonly decision: 'approve' | 'send_back' | 'reject';
       readonly reason?: string;
+      /**
+       * @description Screenshots the actor staged for this story with `POST /stories/{key}/decision-images`, in the order they
+       *     are shown to the implementer. Only with `send_back` at `delivery_accepted` (`400 validation_failed`
+       *     otherwise); each must be the actor's own, for this story and not yet sent.
+       */
+      readonly imageIds?: readonly string[];
       readonly expectedVersion: components['schemas']['Version'];
     };
     readonly DecisionAccepted: {
@@ -6773,6 +6872,18 @@ export interface components {
       /** @description The runner key, shown this once; save it as the organisation secret AHOY_RUNNER_KEY. */
       readonly key: string;
       readonly figma: components['schemas']['FigmaSettings'];
+    };
+    readonly RunDecisionImages: {
+      readonly runId: components['schemas']['RunId'];
+      readonly storyKey: string;
+      readonly files: readonly {
+        readonly path: string;
+        /** @enum {string} */
+        readonly mediaType:
+          'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
+        /** @description The image's bytes, base64. */
+        readonly content: string;
+      }[];
     };
     readonly RunDesignTrees: {
       readonly runId: components['schemas']['RunId'];
@@ -9376,6 +9487,32 @@ export interface operations {
       readonly 404: components['responses']['Problem'];
     };
   };
+  readonly getRunDecisionImages: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly runId: components['schemas']['RunId'];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description The run's send-back screenshots, by story-relative path, in base64. */
+      readonly 200: {
+        headers: {
+          readonly 'Cache-Control'?: string;
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['RunDecisionImages'];
+        };
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+    };
+  };
   readonly listQuestions: {
     readonly parameters: {
       readonly query?: never;
@@ -9497,6 +9634,106 @@ export interface operations {
       readonly 404: components['responses']['Problem'];
       readonly 409: components['responses']['Problem'];
       readonly 422: components['responses']['Problem'];
+    };
+  };
+  readonly addDecisionImage: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly key: components['parameters']['StoryKey'];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly 'image/png': string;
+        readonly 'image/jpeg': string;
+        readonly 'image/webp': string;
+        readonly 'image/gif': string;
+      };
+    };
+    readonly responses: {
+      /** @description The staged image. */
+      readonly 201: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['DecisionImage'];
+        };
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+      readonly 409: components['responses']['Problem'];
+    };
+  };
+  readonly getDecisionImage: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: {
+        /** @description An ETag from an earlier response; a match answers 304 without a body. */
+        readonly 'If-None-Match'?: string;
+      };
+      readonly path: {
+        readonly imageId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description The image. */
+      readonly 200: {
+        headers: {
+          /** @description The quoted sha256 of the image. */
+          readonly ETag?: string;
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'image/png': string;
+          readonly 'image/jpeg': string;
+          readonly 'image/webp': string;
+          readonly 'image/gif': string;
+        };
+      };
+      /** @description The image has not changed since the given ETag. */
+      readonly 304: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content?: never;
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+    };
+  };
+  readonly deleteDecisionImage: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly imageId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description Removed. */
+      readonly 204: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content?: never;
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+      readonly 409: components['responses']['Problem'];
     };
   };
   readonly resolveReview: {

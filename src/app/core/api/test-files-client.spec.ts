@@ -46,6 +46,32 @@ describe("the test files' guards", () => {
       )
     ).toBe(false);
   });
+
+  it.each(['a..csv', 'invoice...pdf', 'rows.csv..'])(
+    'reject the unsafe name %s in library files and evaluation copies',
+    (name) => {
+      const file = withField(putTestFile, 'name', name);
+      expect(isTestFile(file)).toBe(false);
+      expect(isTestFilesPage(withField(getTestFiles, 'files', [file]))).toBe(
+        false
+      );
+      const evaluation = {
+        ...ENDED,
+        files: [{ ...ENDED.files[0]!, name }],
+      };
+      expect(
+        isStoryEvaluations(
+          withField(getStoryEvaluations, 'evaluations', [evaluation])
+        )
+      ).toBe(false);
+    }
+  );
+
+  it('accept safe names containing separated dots, underscores and hyphens', () => {
+    expect(
+      isTestFile(withField(putTestFile, 'name', 'invoice_2026.v2-final.pdf'))
+    ).toBe(true);
+  });
 });
 
 describe('ApiClient · test files', () => {

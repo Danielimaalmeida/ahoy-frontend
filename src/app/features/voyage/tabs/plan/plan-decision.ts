@@ -1,12 +1,22 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import {
+  Injectable,
+  type OnDestroy,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { FormControl } from '@angular/forms';
 import { ApiClient } from '@core/api/api-client';
+import type { ApiResult } from '@core/api/api-error';
 import type { DecisionAccepted, HumanDecision } from '@core/api/types';
 import { CurrentUser } from '@core/auth/current-user';
 import { commandErrorView } from '@core/commands/command-error';
 import type { CommandOutcome } from '@core/commands/command-runner';
 import { StoryStore } from '@core/stores/story-store';
 import { formatAiu } from '@domain/aiu';
+import { acceptDecisionImages } from '@domain/decision-images';
 import { crewLabel } from '@domain/models';
 import { ToastService } from '@ui/toast/toast';
 import { modelLabel, slotsForPhase } from '../../context/crew';
@@ -36,6 +46,24 @@ const REVISION_SLOT: Readonly<
 
 /** Where a decision was started from, and so where its error shows: the panel (Approve) or a dialog. */
 export type DecisionSurface = 'panel' | 'dialog';
+
+/** A screenshot staged for the send-back: the id `decideHumanGate` claims it with, and a local preview of it. */
+export interface DecisionShot {
+  readonly id: string;
+  readonly name: string;
+  readonly sizeBytes: number;
+  /** An object URL of the file the person chose, to show it small; null where the browser cannot make one. */
+  readonly previewUrl: string | null;
+}
+
+/** Whether the answer to removing a screenshot says it is gone: removed now, or already (`404 not_found`). */
+function isRemoved(result: ApiResult<null> | undefined): boolean {
+  return (
+    result !== undefined &&
+    (result.ok ||
+      (result.error.kind === 'problem' && result.error.code === 'not_found'))
+  );
+}
 
 /** Someone decided the gate first (`409 decision_already_recorded`), as the conflict panel tells it. */
 export interface DecisionConflict {
@@ -84,7 +112,7 @@ export const DECISION_REASON_MESSAGES: Readonly<Record<string, string>> = {
  * The text is never lost: nothing here clears it but a decision that went through.
  */
 @Injectable()
-export class PlanDecision {
+export class PlanDecision implements OnDestroy {
   private readonly context = inject(VoyageContext);
   private readonly api = inject(ApiClient);
   private readonly store = inject(StoryStore);
@@ -93,6 +121,10 @@ export class PlanDecision {
   private readonly last = signal<CommandOutcome<DecisionAccepted> | null>(null);
   private readonly surfaceSignal = signal<DecisionSurface>('panel');
   private readonly conflictSignal = signal<DecisionConflict | null>(null);
+  private destroyed = false;
+  /** A decision is on its way: the screenshots it names are not to be removed until it is answered. */
+  private submitting = false;
+  private discarding = false;
 
   /** Who is deciding, for "Recorded as {actor}". */
   readonly actor = inject(CurrentUser).id;
@@ -106,6 +138,13 @@ export class PlanDecision {
       (control) => (this.needsReason() ? requiredText(control) : null),
     ],
   });
+
+  /** The screenshots staged for the send-back so far, in the order the implementer is shown them. */
+  readonly shots = signal<readonly DecisionShot[]>([]);
+  /** Why the last screenshot could not be added; empty when it could. */
+  readonly shotHint = signal('');
+  /** A screenshot is being staged or removed. */
+  readonly shotBusy = signal(false);
 
   /** A command is in flight. */
   readonly busy = this.context.commands.pending;
@@ -163,16 +202,153 @@ export class PlanDecision {
       )[0] ?? null
   );
 
+  /** Whether a send-back of the open gate takes screenshots: only the delivery's does. */
+  readonly takesShots = computed(() => this.kind() === 'delivery');
+
   constructor() {
     const key = this.context.key();
     if (key !== null) {
       this.reason.setValue(this.drafts.get(key));
       this.reason.valueChanges.subscribe((text) => this.drafts.set(key, text));
     }
+    // The screenshots of a gate that closed (approved, rejected, or decided by someone else) are not wanted any more.
+    effect(() => {
+      const open = this.takesShots();
+      const idle = !this.shotBusy() && !this.busy();
+      // The cleanup runs untracked: it reads and rewrites `shots`, and must not subscribe this effect to them.
+      if (!open && idle && untracked(this.shots).length > 0)
+        untracked(() => void this.discardShots());
+    });
     // The reason is required only for send back and reject: check it again when the card changes.
     this.choice.valueChanges.subscribe(() =>
       this.reason.updateValueAndValidity()
     );
+  }
+
+  ngOnDestroy(): void {
+    this.destroyed = true;
+    // A send-back in flight claims its screenshots: they are removed when it is answered, if it did not claim them.
+    if (!this.submitting) void this.discardShots();
+  }
+
+  /**
+   * Removes the staged, unsent screenshots from the API and the page. One the API could not remove stays in the list,
+   * with a hint, so the person is not left with uploads the page no longer shows that still count toward the limits.
+   */
+  private async discardShots(): Promise<void> {
+    if (this.discarding) return;
+    this.discarding = true;
+    try {
+      const shots = this.shots();
+      const results = await Promise.all(
+        shots.map((shot) => this.api.deleteDecisionImage(shot.id))
+      );
+      const gone = new Set<string>();
+      shots.forEach((shot, i) => {
+        if (isRemoved(results[i])) {
+          this.revoke(shot);
+          gone.add(shot.id);
+        }
+      });
+      this.shots.update((list) => list.filter((shot) => !gone.has(shot.id)));
+      this.shotHint.set(
+        gone.size < shots.length
+          ? 'Some screenshots could not be removed. Remove them one by one.'
+          : ''
+      );
+    } finally {
+      this.discarding = false;
+    }
+  }
+
+  /**
+   * Stages each file as a screenshot at once, so it is on the API (a pending upload) before the send-back goes out. What
+   * the limits refuse, or the API does, is said in {@link shotHint}.
+   */
+  async addImages(files: readonly File[]): Promise<void> {
+    const key = this.context.key();
+    if (key === null || files.length === 0 || !this.takesShots()) return;
+    if (this.shotBusy() || this.busy()) {
+      this.shotHint.set(
+        'Wait for the current screenshot or decision to finish.'
+      );
+      return;
+    }
+    const staged = this.shots();
+    const { images, refusal } = acceptDecisionImages(files, {
+      count: staged.length,
+      bytes: staged.reduce((sum, shot) => sum + shot.sizeBytes, 0),
+    });
+    this.shotHint.set(refusal ?? '');
+    this.shotBusy.set(true);
+    try {
+      for (const image of images) {
+        const result = await this.api.addDecisionImage(key, image);
+        if (this.destroyed || !this.takesShots()) {
+          if (result.ok) void this.api.deleteDecisionImage(result.value.id);
+          return;
+        }
+        if (!result.ok) {
+          this.shotHint.set(
+            result.error.kind === 'problem' && result.error.detail
+              ? result.error.detail
+              : 'The screenshot could not be added. Try again.'
+          );
+          return;
+        }
+        this.shots.update((shots) => [
+          ...shots,
+          {
+            id: result.value.id,
+            name: image.name || 'Pasted screenshot',
+            sizeBytes: image.size,
+            previewUrl: this.preview(image),
+          },
+        ]);
+      }
+    } finally {
+      this.shotBusy.set(false);
+    }
+  }
+
+  /** Takes the screenshots pasted into the reason, when this gate's send-back takes them; pasted text goes in as usual. */
+  paste(event: ClipboardEvent): void {
+    const files = Array.from(event.clipboardData?.files ?? []);
+    if (files.length === 0 || !this.takesShots()) return;
+    // Text copied with an image (a cell of a sheet, a web page) is still pasted into the reason.
+    if (!event.clipboardData?.types.includes('text/plain'))
+      event.preventDefault();
+    void this.addImages(files);
+  }
+
+  /** Takes a staged screenshot out of the send-back. */
+  async removeImage(id: string): Promise<void> {
+    if (this.shotBusy() || this.busy()) return;
+    this.shotBusy.set(true);
+    try {
+      const result = await this.api.deleteDecisionImage(id);
+      // A removal whose answer was lost and is tried again finds nothing: the screenshot is gone either way.
+      if (!isRemoved(result)) {
+        this.shotHint.set('The screenshot could not be removed.');
+        return;
+      }
+      const gone = this.shots().find((shot) => shot.id === id);
+      if (gone !== undefined) this.revoke(gone);
+      this.shots.update((shots) => shots.filter((shot) => shot.id !== id));
+      this.shotHint.set('');
+    } finally {
+      this.shotBusy.set(false);
+    }
+  }
+
+  private preview(image: Blob): string | null {
+    return typeof URL.createObjectURL === 'function'
+      ? URL.createObjectURL(image)
+      : null;
+  }
+
+  private revoke(shot: DecisionShot): void {
+    if (shot.previewUrl !== null) URL.revokeObjectURL(shot.previewUrl);
   }
 
   /** Whether the picked card needs a reason (send back and reject do; Approve and no card do not). */
@@ -209,7 +385,8 @@ export class PlanDecision {
   ): Promise<CommandOutcome<DecisionAccepted>> {
     const key = this.context.key();
     const gate = this.context.gateKey();
-    if (key === null || gate === null) return { kind: 'skipped' };
+    if (key === null || gate === null || this.shotBusy())
+      return { kind: 'skipped' };
     if (this.choice.value !== decision) this.choice.setValue(decision);
     if (!this.reasonOk(decision)) return { kind: 'skipped' };
     const round = this.context.revisionRound();
@@ -219,16 +396,29 @@ export class PlanDecision {
     const kind = this.kind();
     const text = this.reason.value.trim();
     const reason = this.reason.value;
+    const imageIds = this.takesShots() ? this.shots().map((s) => s.id) : [];
     this.surfaceSignal.set(surface);
     this.clearOutcome();
-    const outcome = await this.context.commands.run(
-      (expectedVersion) =>
-        this.api.decideHumanGate(
-          key,
-          decisionBody(gate, decision, reason, expectedVersion)
-        ),
-      { onOk: (accepted) => this.store.accept(accepted.story) }
-    );
+    this.submitting = true;
+    let outcome: CommandOutcome<DecisionAccepted>;
+    try {
+      outcome = await this.context.commands.run(
+        (expectedVersion) =>
+          this.api.decideHumanGate(
+            key,
+            decisionBody(gate, decision, reason, expectedVersion, imageIds)
+          ),
+        { onOk: (accepted) => this.store.accept(accepted.story) }
+      );
+    } finally {
+      this.submitting = false;
+    }
+    if (outcome.kind === 'ok' && decision === 'send_back') this.forgetShots();
+    // The person left while this was on its way: what it did not claim is removed now.
+    if (this.destroyed) {
+      void this.discardShots();
+      return outcome;
+    }
     if (outcome.kind === 'skipped') return outcome;
     this.last.set(outcome);
     if (outcome.kind === 'ok') {
@@ -240,6 +430,13 @@ export class PlanDecision {
       this.conflictSignal.set(this.conflictOf(decision, text, seen, gate));
     }
     return outcome;
+  }
+
+  /** Empties the list once the send-back has claimed the screenshots; they are the implementer's now. */
+  private forgetShots(): void {
+    for (const shot of this.shots()) this.revoke(shot);
+    this.shots.set([]);
+    this.shotHint.set('');
   }
 
   /** The ids of the human decisions at the gate that are in the history now. */

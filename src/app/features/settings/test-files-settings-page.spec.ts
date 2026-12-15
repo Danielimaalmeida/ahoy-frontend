@@ -200,6 +200,37 @@ describe('the Test files section of Team settings', () => {
     expect(buttonNamed(dialog(), 'Add file').disabled).toBe(true);
   });
 
+  it('regenerates an untouched name on each pick, including a change of file type', async () => {
+    await answer();
+    buttonNamed(root, 'Add test file').click();
+    await settle();
+    pick(new File(['id\n1\n'], 'rows.csv'));
+    await settle();
+    expect(field(dialog(), 'Name').value).toBe('rows.csv');
+    pick(new File(['%PDF-1.7'], 'invoice.pdf'));
+    await settle();
+    expect(field(dialog(), 'Name').value).toBe('invoice.pdf');
+    type(
+      field<HTMLTextAreaElement>(dialog(), 'Description'),
+      'A fictional invoice'
+    );
+    dialog().querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+    await settle();
+    expect(buttonNamed(dialog(), 'Add file').disabled).toBe(false);
+  });
+
+  it('keeps a name edited by the user when another file is picked', async () => {
+    await answer();
+    buttonNamed(root, 'Add test file').click();
+    await settle();
+    pick(new File(['id\n1\n'], 'rows.csv'));
+    await settle();
+    type(field(dialog(), 'Name'), 'custom.csv');
+    pick(new File(['id\n2\n'], 'other.csv'));
+    await settle();
+    expect(field(dialog(), 'Name').value).toBe('custom.csv');
+  });
+
   it('says what is still missing while Add file cannot send', async () => {
     await answer();
     buttonNamed(root, 'Add test file').click();
@@ -352,6 +383,38 @@ describe('the Test files section of Team settings', () => {
     expect(put.request.body).toEqual({
       fileBytes: 1_500_000,
       libraryBytes: 300 * 1024 * 1024,
+      version: 0,
+    });
+    put.flush(updateTestFileLimits);
+    await settle();
+    await answer();
+  });
+
+  it('parses explicitly edited limits even when their text equals the rounded original display', async () => {
+    await answer({
+      ...getTestFiles,
+      limits: {
+        ...getTestFiles.limits,
+        fileBytes: 1_500_000,
+        libraryBytes: 3_500_000,
+      },
+    });
+    buttonNamed(root, 'Edit limits').click();
+    await settle();
+    const file = field(dialog(), 'Size per file');
+    const library = field(dialog(), 'Size of the library');
+    type(file, file.value);
+    type(library, library.value);
+    await settle();
+    buttonNamed(dialog(), 'Save').click();
+    await settle();
+    const put = http.expectOne({
+      method: 'PUT',
+      url: `${BASE}/settings/test-file-limits`,
+    });
+    expect(put.request.body).toEqual({
+      fileBytes: 1024 * 1024,
+      libraryBytes: 3 * 1024 * 1024,
       version: 0,
     });
     put.flush(updateTestFileLimits);

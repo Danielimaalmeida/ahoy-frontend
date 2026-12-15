@@ -103,6 +103,8 @@ function isVoyagesList(tree: UrlTree): boolean {
   styles: `
     :host {
       display: block;
+      /* The app workspace is wider than the design system's preview page. */
+      --page-max: 1760px;
     }
     .page {
       display: flex;

@@ -62,6 +62,8 @@ export type FakeApiOps = Pick<
   | 'getSetup'
   | 'keepPhaseDefaults'
   | 'decideHumanGate'
+  | 'addDecisionImage'
+  | 'deleteDecisionImage'
   | 'getMe'
 >;
 
@@ -403,6 +405,16 @@ export class FakeApi implements FakeApiOps {
   decideHumanGate: FakeApiOps['decideHumanGate'] = (key, body) => {
     this.calls.push({ op: 'decideHumanGate', args: [key, body] });
     return this.handlers.decideHumanGate?.(key, body) ?? unreachable();
+  };
+
+  addDecisionImage: FakeApiOps['addDecisionImage'] = (key, image) => {
+    this.calls.push({ op: 'addDecisionImage', args: [key, image] });
+    return this.handlers.addDecisionImage?.(key, image) ?? unreachable();
+  };
+
+  deleteDecisionImage: FakeApiOps['deleteDecisionImage'] = (imageId) => {
+    this.calls.push({ op: 'deleteDecisionImage', args: [imageId] });
+    return this.handlers.deleteDecisionImage?.(imageId) ?? unreachable();
   };
 
   getMe: FakeApiOps['getMe'] = () => {

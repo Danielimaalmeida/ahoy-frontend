@@ -14,7 +14,7 @@ export function saveBlob(
   document.body.append(link);
   link.click();
   link.remove();
-  // Some browsers start the download after the click returns: let go of the bytes only once they have them.
+  // Large downloads can start well after the click returns; keep the URL available for a minute.
   const revoke = view.URL.revokeObjectURL.bind(view.URL);
-  view.setTimeout(() => revoke(url), 1000);
+  view.setTimeout(() => revoke(url), 60_000);
 }

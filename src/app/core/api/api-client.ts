@@ -21,6 +21,7 @@ import type { Guard } from './guard-kit';
 import {
   isAnswerAccepted,
   isFollowUpGrill,
+  isDecisionImage,
   isFollowUpImage,
   isFollowUpPreview,
   isRevisionCeilingRaised,
@@ -228,6 +229,7 @@ import type {
   SonarServerRequest,
   SonarSettings,
   CreateMeetingSeriesRequest,
+  DecisionImage,
   DecisionRequest,
   EndMeetingRequest,
   EndMeetingResult,
@@ -1235,6 +1237,68 @@ export class ApiClient {
       `/stories/${segment(key)}/decisions`,
       body,
       isDecisionAccepted
+    );
+  }
+
+  /**
+   * Stages a screenshot (a PNG, JPEG, WebP or GIF of at most 5 MiB) for the delivery send-back a person is writing; the
+   * body is the image itself. The answer (201) is the staged image, which `decideHumanGate` claims with its id.
+   */
+  addDecisionImage(
+    key: string,
+    image: Blob
+  ): Promise<ApiResult<DecisionImage>> {
+    return this.send(
+      'addDecisionImage',
+      isDecisionImage,
+      this.http.post<unknown>(
+        this.url(`/stories/${segment(key)}/decision-images`),
+        image,
+        {
+          observe: 'response',
+          timeout: IMAGE_TIMEOUT_MS,
+          headers: new HttpHeaders({ 'Content-Type': image.type }),
+        }
+      )
+    );
+  }
+
+  /**
+   * The bytes of a send-back's screenshot, to show through an object URL: an `<img>` cannot send the token, so the page
+   * reads them here. Anything but one of the four image formats is an invalid response.
+   */
+  async getDecisionImage(imageId: string): Promise<ApiResult<Blob>> {
+    const op = 'getDecisionImage';
+    try {
+      const response = await firstValueFrom(
+        this.http.get(this.url(`/decision-images/${segment(imageId)}`), {
+          observe: 'response',
+          responseType: 'blob',
+          timeout: IMAGE_TIMEOUT_MS,
+        })
+      );
+      const [type = ''] = (response.headers.get('Content-Type') ?? '').split(
+        ';'
+      );
+      const known = MEETING_NOTE_IMAGE_TYPES.find((t) => t === type.trim());
+      if (response.body === null || known === undefined)
+        return fail(
+          invalidResponse(
+            op,
+            `the answer is not an image (${type || 'no type'})`
+          )
+        );
+      return ok(new Blob([response.body], { type: known }));
+    } catch (thrown: unknown) {
+      return fail(toApiError(op, await withTextError(thrown)));
+    }
+  }
+
+  /** Removes a screenshot no send-back has used yet. The answer (204) has no body. */
+  deleteDecisionImage(imageId: string): Promise<ApiResult<null>> {
+    return this.delete(
+      'deleteDecisionImage',
+      `/decision-images/${segment(imageId)}`
     );
   }
 

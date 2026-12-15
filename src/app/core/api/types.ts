@@ -340,6 +340,9 @@ export type Question = Schemas['Question'];
 /** An automated gate verdict or a person's decision. */
 export type GateRecord = Schemas['GateRecord'];
 
+/** A screenshot a delivery send-back carries (`DecisionImage`); its bytes come from `getDecisionImage`. */
+export type DecisionImage = Schemas['DecisionImage'];
+
 /** A file an agent wrote, at one revision of the story's artifact set. */
 export type Artifact = Schemas['Artifact'];
 

@@ -1,5 +1,6 @@
 import { provideHttpClient, withFetch } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
+import addDecisionImage from '@testing/fixtures/addDecisionImage.json';
 import addFollowUpImage from '@testing/fixtures/addFollowUpImage.json';
 import getFollowUpGrill from '@testing/fixtures/getFollowUpGrill.json';
 import requestFollowUpGrill from '@testing/fixtures/requestFollowUpGrill.json';
@@ -395,6 +396,51 @@ describe('ApiClient over the real fetch backend', () => {
       );
       expect(seen[0]?.url).toBe('/api/v1/follow-up-images/i1');
       expect(seen[0]?.init.method).toBe('DELETE');
+    });
+  });
+
+  describe('send-back screenshots', () => {
+    const PNG = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    ]);
+
+    it('sends a screenshot as its raw bytes with its own Content-Type, and gives the staged image back', async () => {
+      answerWith(() => json(addDecisionImage, 201));
+      const image = new Blob([PNG], { type: 'image/png' });
+      const result = await TestBed.inject(ApiClient).addDecisionImage(
+        'PROJ-97',
+        image
+      );
+      expect(result).toEqual({ ok: true, value: addDecisionImage });
+      expect(seen[0]?.url).toBe('/api/v1/stories/PROJ-97/decision-images');
+      expect(seen[0]?.init.method).toBe('POST');
+      expect(seen[0]?.init.body).toBe(image);
+      expect(
+        (seen[0]?.init.headers as Record<string, string>)['Content-Type']
+      ).toBe('image/png');
+    });
+
+    it('reads the bytes of a screenshot and removes one with a 204', async () => {
+      const client = TestBed.inject(ApiClient);
+      answerWith(() =>
+        Promise.resolve(
+          new Response(PNG, {
+            status: 200,
+            headers: { 'Content-Type': 'image/png' },
+          })
+        )
+      );
+      const read = await client.getDecisionImage('i1');
+      expect(seen[0]?.url).toBe('/api/v1/decision-images/i1');
+      expect(read.ok && read.value.type).toBe('image/png');
+
+      answerWith(() => Promise.resolve(new Response(null, { status: 204 })));
+      expect(await client.deleteDecisionImage('i1')).toEqual({
+        ok: true,
+        value: null,
+      });
+      expect(seen[1]?.url).toBe('/api/v1/decision-images/i1');
+      expect(seen[1]?.init.method).toBe('DELETE');
     });
   });
 

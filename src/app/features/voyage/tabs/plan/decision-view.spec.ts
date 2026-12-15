@@ -120,6 +120,20 @@ describe('decisionBody', () => {
     });
   });
 
+  it('sends the screenshots of a send-back, and only there', () => {
+    const imageIds = ['a', 'b'];
+    expect(
+      decisionBody('delivery_accepted', 'send_back', 'Misaligned.', 3, imageIds)
+    ).toMatchObject({ imageIds });
+    expect(
+      'imageIds' in
+        decisionBody('delivery_accepted', 'approve', '', 3, imageIds)
+    ).toBe(false);
+    expect(
+      'imageIds' in decisionBody('delivery_accepted', 'send_back', 'x', 3, [])
+    ).toBe(false);
+  });
+
   it('leaves the reason out of an approval, even if one was typed, and out of an empty one', () => {
     expect(
       decisionBody('plan_accepted', 'approve', 'typed before switching', 7)

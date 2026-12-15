@@ -134,19 +134,22 @@ export function confirmLabel(
 
 /**
  * The body of `decideHumanGate`. The reason is trimmed and left out when empty, and out of an approval altogether (a
- * reason typed before switching to Approve is not what the person is approving with).
+ * reason typed before switching to Approve is not what the person is approving with). The screenshots go only with a
+ * send-back.
  */
 export function decisionBody(
   gate: string,
   decision: HumanDecision,
   reason: string,
-  expectedVersion: number
+  expectedVersion: number,
+  imageIds: readonly string[] = []
 ): DecisionRequest {
   const text = reason.trim();
   return {
     gate,
     decision,
     ...(decision !== 'approve' && text !== '' ? { reason: text } : {}),
+    ...(decision === 'send_back' && imageIds.length > 0 ? { imageIds } : {}),
     expectedVersion,
   };
 }

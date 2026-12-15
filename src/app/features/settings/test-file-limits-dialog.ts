@@ -107,24 +107,32 @@ export class TestFileLimitsDialog {
     initialValue: this.form.getRawValue(),
   });
 
-  /** A field's size: its limit as read while its text is unchanged (it may not be whole MiB), else what was typed. */
+  /** Keeps the exact bytes only while the field is untouched; edited text is always parsed as MiB. */
   private sizeOf(
     typed: string | undefined,
     read: number,
+    pristine: boolean,
     min: number,
     max: number
   ): ReturnType<typeof mibOf> {
     const text = (typed ?? '').trim();
-    return text === mibText(read) ? { bytes: read } : mibOf(text, min, max);
+    return pristine ? { bytes: read } : mibOf(text, min, max);
   }
 
   private readonly file = computed(() =>
-    this.sizeOf(this.value().file, this.data.limits.fileBytes, 1, MAX_FILE_MIB)
+    this.sizeOf(
+      this.value().file,
+      this.data.limits.fileBytes,
+      this.form.controls.file.pristine,
+      1,
+      MAX_FILE_MIB
+    )
   );
   private readonly library = computed(() => {
     const library = this.sizeOf(
       this.value().library,
       this.data.limits.libraryBytes,
+      this.form.controls.library.pristine,
       1,
       MAX_LIBRARY_MIB
     );

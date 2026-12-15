@@ -7,6 +7,7 @@ import {
 } from '@testing/fixtures/contract';
 import { isRecord, type MockRequest, type MockResponse } from './http';
 import type { MockAhoyServer } from './server';
+import { sha256BytesHex } from './sha256';
 import { call, testServer } from './spec-helpers';
 
 const AIU = 1_000_000_000;
@@ -68,6 +69,8 @@ function exercise(server: MockAhoyServer, advance: (ms: number) => void): void {
   get('/health');
   get('/models');
   get('/stories');
+  get('/flow');
+  get('/flow?doneDays=0');
   get('/stories?limit=2');
   get('/stories?status=terminal&limit=500');
   const page = get('/stories?limit=3').body as { nextCursor: string };
@@ -141,6 +144,27 @@ function exercise(server: MockAhoyServer, advance: (ms: number) => void): void {
     reason: 'Go on',
   });
   advance(40_000);
+  // Screenshots wait for a send-back of the delivery: staged, read, refused as not an image, removed.
+  const demoShot = new Uint8Array([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0,
+  ]);
+  const asPngShot = { 'Content-Type': 'image/png' };
+  const waiting = call(
+    server,
+    'POST',
+    '/stories/DEMO-1/decision-images',
+    demoShot,
+    asPngShot
+  ).body as { id: string };
+  get(`/decision-images/${waiting.id}`);
+  call(server, 'GET', `/decision-images/${waiting.id}`, undefined, {
+    'If-None-Match': `"${sha256BytesHex(demoShot)}"`,
+  });
+  call(server, 'POST', '/stories/DEMO-1/decision-images', demoShot, {
+    'Content-Type': 'image/svg+xml',
+  });
+  call(server, 'DELETE', `/decision-images/${waiting.id}`);
+  call(server, 'DELETE', `/decision-images/${waiting.id}`);
   post('/stories/DEMO-1/decisions', {
     gate: 'delivery_accepted',
     decision: 'approve',
@@ -596,6 +620,8 @@ describe('the mock against openapi/ahoy-v1.yaml', () => {
   const exchanges = record(server);
   exercise(server, (ms) => clock.advance(ms));
 
+  // The runner-key endpoints (`getRunDesignTrees`, `getRunDecisionImages`) are the implementation workflow's, not the
+  // app's: the mock does not serve them and the list below leaves them out.
   it('was exercised on every operation of phases 3 to 6', () => {
     const used = new Set(
       exchanges.map((e) => operationOf(e.request)?.operationId)
@@ -603,6 +629,7 @@ describe('the mock against openapi/ahoy-v1.yaml', () => {
     for (const op of [
       'getHealth',
       'listStories',
+      'getFlow',
       'startStory',
       'getStory',
       'stopStory',
@@ -638,6 +665,9 @@ describe('the mock against openapi/ahoy-v1.yaml', () => {
       'requestFollowUpGrill',
       'getFollowUpGrill',
       'discardFollowUpGrill',
+      'addDecisionImage',
+      'getDecisionImage',
+      'deleteDecisionImage',
       'getStoryLineage',
       'raiseRevisionCeiling',
       'listRefinements',

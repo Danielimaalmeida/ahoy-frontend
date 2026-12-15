@@ -88,6 +88,7 @@ import updateSonarRepository from '@testing/fixtures/updateSonarRepository.json'
 import updateSonarServer from '@testing/fixtures/updateSonarServer.json';
 import addMeetingNote from '@testing/fixtures/addMeetingNote.json';
 import addMeetingNoteAnswer from '@testing/fixtures/addMeetingNoteAnswer.json';
+import addDecisionImage from '@testing/fixtures/addDecisionImage.json';
 import addFollowUpImage from '@testing/fixtures/addFollowUpImage.json';
 import getFollowUpGrill from '@testing/fixtures/getFollowUpGrill.json';
 import requestFollowUpGrill from '@testing/fixtures/requestFollowUpGrill.json';
@@ -309,6 +310,7 @@ const CLIENT_OPERATIONS: readonly (readonly [string, unknown])[] = [
   ['addMeetingNoteAnswer', addMeetingNoteAnswer],
   ['addMeetingNoteImage', addMeetingNoteImage],
   ['addFollowUpImage', addFollowUpImage],
+  ['addDecisionImage', addDecisionImage],
   ['requestFollowUpGrill', requestFollowUpGrill],
   ['getFollowUpGrill', getFollowUpGrill],
   ['listMeetingNotes', listMeetingNotes],
@@ -422,6 +424,7 @@ const NO_CONTENT_OPERATIONS: readonly string[] = [
   'deleteMeetingNote',
   'deleteMeetingNoteImage',
   'deleteFollowUpImage',
+  'deleteDecisionImage',
   'discardFollowUpGrill',
   'discardMeetingStoryDraft',
   'deleteCrewMember',
@@ -456,7 +459,10 @@ const NOT_IN_THE_CLIENT_YET: readonly string[] = [
 ];
 
 /** In the contract for the implementation workflow, with the runner key: no person's request, so never in the client. */
-const NEVER_IN_THE_CLIENT: readonly string[] = ['getRunDesignTrees'];
+const NEVER_IN_THE_CLIENT: readonly string[] = [
+  'getRunDesignTrees',
+  'getRunDecisionImages',
+];
 
 /** The members of a list, sorted, so that the order the contract lists enum values in does not matter. */
 const members = (list: readonly string[]): readonly string[] =>
@@ -471,6 +477,7 @@ describe('the contract (openapi/ahoy-v1.yaml, through its JSON mirror)', () => {
       'getArtifactContent',
       'exportMetrics',
       'getMeetingNoteImage',
+      'getDecisionImage',
       'getDefectEvidence',
       'getEvaluationEvidence',
       'getTestFile',
@@ -480,7 +487,7 @@ describe('the contract (openapi/ahoy-v1.yaml, through its JSON mirror)', () => {
     ];
     expect(members(inTheContract)).toEqual(members(expected));
     expect(CLIENT_OPERATIONS.length + NO_CONTENT_OPERATIONS.length + 7).toBe(
-      201
+      203
     );
   });
 
@@ -566,6 +573,15 @@ describe('each fixture is a valid successful answer of its operation', () => {
 
   it('addFollowUpImage: the contract takes the raw bytes in one of the four formats, not JSON', () => {
     const op = operationNamed('addFollowUpImage');
+    expect(members(op.requestMediaTypes)).toEqual(
+      members(MEETING_NOTE_IMAGE_TYPES)
+    );
+    expect(op.requestSchema).toBeNull();
+    expect(op.successStatuses).toEqual(['201']);
+  });
+
+  it('addDecisionImage: the contract takes the raw bytes in one of the four formats, not JSON', () => {
+    const op = operationNamed('addDecisionImage');
     expect(members(op.requestMediaTypes)).toEqual(
       members(MEETING_NOTE_IMAGE_TYPES)
     );

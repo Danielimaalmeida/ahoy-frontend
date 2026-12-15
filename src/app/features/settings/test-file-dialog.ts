@@ -302,7 +302,7 @@ export class TestFileDialog {
     target.value = '';
     if (picked === null) return;
     this.file.set(picked);
-    if (this.data.replacing === null && this.form.controls.name.value === '')
+    if (this.data.replacing === null && this.form.controls.name.pristine)
       this.form.controls.name.setValue(suggestedName(picked.name) ?? '');
   }
 
