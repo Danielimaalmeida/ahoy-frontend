@@ -286,6 +286,8 @@ export class Voyage {
     // The real server always sends the planning mode; one older than the plan panel sends none, which is `standard`.
     story.planningMode ??= 'standard';
     story.blindJudge ??= false;
+    // Likewise the implementation mode (D27): an older server sends none, which is `standard`.
+    story.implementationMode ??= 'standard';
     this.story = story;
   }
 

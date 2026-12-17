@@ -37,6 +37,7 @@ const TABLE_LABELS: Readonly<Record<MetricsTable, string>> = {
   gates: 'Gate verdicts',
   errors: 'Errors',
   waits: 'Waits on people',
+  implementation: 'Implementation modes',
 };
 
 /** Why the metrics could not be read, in words. A tooling failure is never a verdict about the harness. */

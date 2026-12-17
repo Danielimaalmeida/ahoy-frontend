@@ -18,6 +18,7 @@ import type {
   FollowUpImage,
   FollowUpPreview,
   FollowUpPreviewQuery,
+  ImplementationMode,
   ModelPlan,
   PlanningMode,
   Run,
@@ -521,6 +522,24 @@ export class VoyageContext {
         expectedVersion,
         planningMode,
         ...(planningMode === 'panel' ? { blindJudge } : {}),
+        ...(reason !== '' ? { reason } : {}),
+      })
+    );
+  }
+
+  /**
+   * Chooses how the voyage is implemented (`setStoryImplementationMode`, D27): one run per work package or one session
+   * for all of them. It applies from the next implementation dispatch; the status and phase do not change. The `202`
+   * story goes to the store.
+   */
+  setImplementationMode(
+    implementationMode: ImplementationMode,
+    reason: string
+  ): Promise<CommandOutcome<Story>> {
+    return this.storyCommand((key, expectedVersion) =>
+      this.api.setStoryImplementationMode(key, {
+        expectedVersion,
+        implementationMode,
         ...(reason !== '' ? { reason } : {}),
       })
     );

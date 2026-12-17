@@ -16,6 +16,11 @@ import {
   commandErrorView,
   type CommandErrorView,
 } from '@core/commands/command-error';
+import {
+  IMPLEMENTATION_MODE_LABELS,
+  IMPLEMENTATION_MODE_SUMMARIES,
+  implementationModeOf,
+} from '@domain/implementation-mode';
 import { CREW } from '@domain/models';
 import {
   catalogModelLabel,
@@ -328,6 +333,45 @@ const SKELETON_COLUMNS: readonly SkeletonColumn[] = [
         }
       </ah-panel-body>
     </ah-panel>
+
+    <ah-panel class="models__planning models__implementation">
+      <ah-panel-head
+        heading="Implementation"
+        subtitle="How the work packages are implemented. A change applies from the next implementation run."
+      >
+        <button
+          ahButton
+          size="sm"
+          ahPanelActions
+          type="button"
+          [disabled]="implementation() === null"
+          (click)="changeImplementation()"
+        >
+          Change implementation
+        </button>
+      </ah-panel-head>
+      <ah-panel-body>
+        @if (implementation(); as i) {
+          <p class="models__mode">
+            <span
+              class="ah-badge"
+              [class.ah-badge--input]="i.mode === 'session'"
+              >{{ i.label }}</span
+            >
+            {{ i.summary }}
+          </p>
+          @if (i.mode === 'session') {
+            <p class="ah-hint models__note">
+              Rework, CI fixes, a single package left and more than four
+              repositories still run one package at a time; the run's log says
+              why.
+            </p>
+          }
+        } @else {
+          <ah-skeleton-rows [rows]="1" [columns]="planningColumns" />
+        }
+      </ah-panel-body>
+    </ah-panel>
   `,
 })
 export class ModelsTab {
@@ -382,6 +426,18 @@ export class ModelsTab {
                   ? null
                   : PLAN_PANEL_ORIGIN_LABELS[panel.source],
             },
+    };
+  });
+
+  /** How the voyage is implemented (D27); null until the voyage is read. */
+  protected readonly implementation = computed(() => {
+    const story = this.context.story();
+    if (story === null) return null;
+    const mode = implementationModeOf(story);
+    return {
+      mode,
+      label: IMPLEMENTATION_MODE_LABELS[mode],
+      summary: IMPLEMENTATION_MODE_SUMMARIES[mode],
     };
   });
 
@@ -472,6 +528,12 @@ export class ModelsTab {
   protected changePlanning(): void {
     this.actionError.set(null);
     this.dialogs.planningMode(this.context, this.planners());
+  }
+
+  /** Opens "Implementation": one run per package or one session, from the next implementation run. */
+  protected changeImplementation(): void {
+    this.actionError.set(null);
+    this.dialogs.implementationMode(this.context);
   }
 
   /** Reads the model plan again after it could not be read. */

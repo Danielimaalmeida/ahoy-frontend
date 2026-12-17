@@ -28,6 +28,7 @@ function values(
     budget: '25',
     planningMode: 'standard',
     blindJudge: false,
+    implementationMode: 'standard',
     models: {
       planning: BLANK,
       implementation: BLANK,
@@ -181,6 +182,19 @@ describe('the request the form sends', () => {
     expect(
       buildStartRequest(values({ planningMode: 'standard', blindJudge: true }))
     ).not.toHaveProperty('blindJudge');
+  });
+
+  it('carries `implementationMode` only for a session, so a standard story is started as before (D27)', () => {
+    expect(
+      buildStartRequest(values({ implementationMode: 'session' }))
+    ).toStrictEqual({
+      key: 'PROJ-145',
+      budgetNanoAiu: 25_000_000_000,
+      implementationMode: 'session',
+    });
+    expect(
+      buildStartRequest(values({ implementationMode: 'standard' }))
+    ).not.toHaveProperty('implementationMode');
   });
 
   it('still refuses a form with a bad key, whatever the planning mode', () => {

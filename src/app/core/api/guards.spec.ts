@@ -16,6 +16,7 @@ import getPlanPanelMetrics from '@testing/fixtures/getPlanPanelMetrics.json';
 import getRunPlanPanel from '@testing/fixtures/getRunPlanPanel.json';
 import listStoryPlanPanels from '@testing/fixtures/listStoryPlanPanels.json';
 import setStoryPlanningMode from '@testing/fixtures/setStoryPlanningMode.json';
+import setStoryImplementationMode from '@testing/fixtures/setStoryImplementationMode.json';
 import getStoryState from '@testing/fixtures/getStoryState.json';
 import listAgentDiagnoses from '@testing/fixtures/listAgentDiagnoses.json';
 import listKnowledgeReviews from '@testing/fixtures/listKnowledgeReviews.json';
@@ -151,6 +152,7 @@ describe('guards accept what the API sends (the fixtures)', () => {
     ['getStoryModels', isModelPlan, getStoryModels],
     ['setStoryModels', isModelPlan, setStoryModels],
     ['setStoryPlanningMode', isStory, setStoryPlanningMode],
+    ['setStoryImplementationMode', isStory, setStoryImplementationMode],
     ['listStoryPlanPanels', isPlanPanelList, listStoryPlanPanels],
     ['getRunPlanPanel', isPlanPanel, getRunPlanPanel],
     ['getPlanPanelMetrics', isPlanPanelMetrics, getPlanPanelMetrics],
@@ -408,6 +410,18 @@ describe('isStory', () => {
     expect(isStory(setStoryPlanningMode)).toBe(true);
     for (const mode of ['standard', 'panel'])
       expect(isStory(withField(getStory, 'planningMode', mode))).toBe(true);
+  });
+
+  it('accepts a story with no implementationMode, which a server older than the session sends, and both modes, but no other', () => {
+    expect('implementationMode' in getStory).toBe(false);
+    expect(isStory(setStoryImplementationMode)).toBe(true);
+    for (const mode of ['standard', 'session'])
+      expect(isStory(withField(getStory, 'implementationMode', mode))).toBe(
+        true
+      );
+    expect(isStory(withField(getStory, 'implementationMode', 'panel'))).toBe(
+      false
+    );
   });
 
   it('accepts an absent or boolean blindJudge but rejects other values', () => {

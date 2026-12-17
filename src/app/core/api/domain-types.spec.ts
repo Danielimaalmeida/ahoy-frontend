@@ -12,6 +12,8 @@ import {
 import type * as Domain from '@domain/types';
 import type * as Panel from '@domain/plan-panel';
 import type * as Planning from '@domain/planning-mode';
+import type * as Implementation from '@domain/implementation-mode';
+import { IMPLEMENTATION_MODES } from '@domain/implementation-mode';
 import {
   PANELIST_STATUSES,
   bestMembers,
@@ -59,6 +61,7 @@ describe('@domain/types is the contract', () => {
     expectTypeOf<Domain.SlotModel>().toEqualTypeOf<Api.SlotModel>();
     expectTypeOf<Domain.ModelPlan>().toEqualTypeOf<Api.ModelPlan>();
     expectTypeOf<Planning.PlanningMode>().toEqualTypeOf<Api.PlanningMode>();
+    expectTypeOf<Implementation.ImplementationMode>().toEqualTypeOf<Api.ImplementationMode>();
     expectTypeOf<Panel.PanelistStatus>().toEqualTypeOf<Api.PanelistStatus>();
     expectTypeOf<Domain.FitReason>().toEqualTypeOf<Api.FitReason>();
     expectTypeOf<Domain.BacklogReadiness>().toEqualTypeOf<Api.BacklogReadiness>();
@@ -121,6 +124,12 @@ describe('the domain functions take real API values', () => {
       [...Api.EFFORT_SOURCES].sort()
     );
     expect(IN_PORT).toBe('terminal');
+  });
+  it('the implementation modes of the domain are the contract’s (D27)', () => {
+    expect([...IMPLEMENTATION_MODES]).toEqual([...Api.IMPLEMENTATION_MODES]);
+    expect(Api.IMPLEMENTATION_MODES).toEqual(
+      contract.components.schemas.ImplementationMode.enum
+    );
   });
   it('the planning modes and the planner endings of the domain are the contract’s', () => {
     expect([...PLANNING_MODES]).toEqual([...Api.PLANNING_MODES]);
