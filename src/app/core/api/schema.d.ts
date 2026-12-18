@@ -128,7 +128,9 @@ export interface paths {
      *     at a ceiling, with its diagnosis, when it ended and what ended it (`endedBy`). `gates`: every automated gate
      *     verdict. `errors`: the grouped errors; a poll of a pull request whose CI is still running is not one. `waits`:
      *     every wait on a person (answers, a human gate's decision, a halt to end) with its start, end, outcome and
-     *     seconds. Same period and filters as `GET /metrics`. No story text or agent output is exported; messages are
+     *     seconds. `implementation`: each story whose implementation started in the period, with its mode (D27) and its
+     *     time to the delivery gate, spend, CI fixes, rework rounds and review findings until then. Same period and
+     *     filters as `GET /metrics`. No story text or agent output is exported; messages are
      *     untrusted text.
      */
     readonly get: operations['exportMetrics'];
@@ -700,6 +702,34 @@ export interface paths {
      *     and phase do not change. Also chosen when the story starts (`startStory`).
      */
     readonly post: operations['setStoryPlanningMode'];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/stories/{key}/implementation-mode': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly key: components['parameters']['StoryKey'];
+      };
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /**
+     * Choose how the story is implemented: one run per work package, or one session for all of them.
+     * @description `standard` implements each work package in a run of its own, in its own repository, as before. `session`
+     *     implements every package that is not delivered in one run: a lead agent checks out every repository of the
+     *     plan, settles the contract between them first and hands each package to its repository's implementer (design
+     *     D27, §6 "Implementation session"). Rework and CI fixes are one run per package in either mode.
+     *
+     *     Takes effect when the reconciler next dispatches an implementation run: an active run keeps what it started
+     *     with. Status and phase do not change. Also chosen when the story starts (`startStory`).
+     */
+    readonly post: operations['setStoryImplementationMode'];
     readonly delete?: never;
     readonly options?: never;
     readonly head?: never;
@@ -4443,6 +4473,8 @@ export interface components {
       readonly currentRunId: components['schemas']['RunId'] | null;
       /** @description How the story is planned. Always sent by this server; a server older than the plan panel sends none, which is `standard`. */
       readonly planningMode?: components['schemas']['PlanningMode'];
+      /** @description How the story is implemented. Always sent by this server; a server older than the implementation session sends none, which is `standard`. */
+      readonly implementationMode?: components['schemas']['ImplementationMode'];
       /**
        * @description Whether the panel judge writes an independent plan before seeing drafts.
        * @default false
@@ -4533,6 +4565,8 @@ export interface components {
        * @default false
        */
       readonly blindJudge?: boolean;
+      /** @description How the story is implemented: `standard` (the default) one run per work package, or `session` one run for all of them (`setStoryImplementationMode` describes it). Can be changed later with `setStoryImplementationMode`. */
+      readonly implementationMode?: components['schemas']['ImplementationMode'];
     };
     readonly StopStoryRequest: {
       readonly expectedVersion: components['schemas']['Version'];
@@ -4717,6 +4751,7 @@ export interface components {
       readonly budgetNanoAiu: number;
       readonly models?: components['schemas']['ModelPlanRequest'];
       readonly planningMode?: components['schemas']['PlanningMode'];
+      readonly implementationMode?: components['schemas']['ImplementationMode'];
       /** @description Screenshots the actor attached to this story with `POST /stories/{key}/follow-up-images`, in the order they are shown. Each must be the actor's own, for this story and not used yet, else `400 validation_failed`. */
       readonly imageIds?: readonly string[];
       /** @constant */
@@ -4976,6 +5011,16 @@ export interface components {
        * @default false
        */
       readonly blindJudge?: boolean;
+      readonly reason?: string;
+    };
+    /**
+     * @description `standard`: one run per work package. `session`: one run delivers every package not delivered, a lead agent handing each to its repository's implementer (D27).
+     * @enum {string}
+     */
+    readonly ImplementationMode: 'standard' | 'session';
+    readonly SetStoryImplementationModeRequest: {
+      readonly expectedVersion: components['schemas']['Version'];
+      readonly implementationMode: components['schemas']['ImplementationMode'];
       readonly reason?: string;
     };
     /**
@@ -5801,6 +5846,20 @@ export interface components {
           | 'repair';
         readonly runs: components['schemas']['MetricsCount'];
         readonly nanoAiu: components['schemas']['MetricsCount'];
+      }[];
+      /** @description The two implementation modes side by side (D27's trial): the stories whose first implementation run was created in the period, `session` when at least one session implemented them, measured from that run to their first arrival at the delivery gate (or the end of the period). Spend is the implementation and review runs' in that time; findings are the review's. */
+      readonly implementationModes: readonly {
+        /** @enum {string} */
+        readonly mode: 'standard' | 'session';
+        readonly stories: components['schemas']['MetricsCount'];
+        readonly atDeliveryGate: components['schemas']['MetricsCount'];
+        readonly medianSecondsToDeliveryGate: number | null;
+        readonly nanoAiu: components['schemas']['MetricsCount'];
+        readonly medianNanoAiu: number | null;
+        readonly ciFixes: components['schemas']['MetricsCount'];
+        readonly reworkRounds: components['schemas']['MetricsCount'];
+        readonly findings: components['schemas']['MetricsCount'];
+        readonly sessionRuns: components['schemas']['MetricsCount'];
       }[];
       readonly waits: readonly {
         /** @enum {string} */
@@ -8509,7 +8568,8 @@ export interface operations {
   readonly exportMetrics: {
     readonly parameters: {
       readonly query: {
-        readonly table: 'runs' | 'halts' | 'gates' | 'errors' | 'waits';
+        readonly table:
+          'runs' | 'halts' | 'gates' | 'errors' | 'waits' | 'implementation';
         readonly format?: 'csv' | 'json';
         /** @description Start of the period (inclusive). Defaults to 30 days before `to`. */
         readonly from?: components['parameters']['MetricsFrom'];
@@ -9266,6 +9326,37 @@ export interface operations {
     readonly requestBody: {
       readonly content: {
         readonly 'application/json': components['schemas']['SetStoryPlanningModeRequest'];
+      };
+    };
+    readonly responses: {
+      /** @description The story, at its new version. */
+      readonly 202: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['Story'];
+        };
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+      readonly 409: components['responses']['Problem'];
+    };
+  };
+  readonly setStoryImplementationMode: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly key: components['parameters']['StoryKey'];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly 'application/json': components['schemas']['SetStoryImplementationModeRequest'];
       };
     };
     readonly responses: {

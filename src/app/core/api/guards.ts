@@ -74,6 +74,7 @@ import {
   MODEL_SOURCES,
   PLAN_FIT_VERDICTS,
   PLANNING_MODES,
+  IMPLEMENTATION_MODES,
   PLAN_PANEL_SOURCES,
   PANELIST_STATUSES,
   READINESS_VERDICTS,
@@ -386,6 +387,7 @@ const story = shape<Story>({
   currentRunId: nullable(runId),
   planningMode: optional(oneOf(PLANNING_MODES)),
   blindJudge: optional(flag),
+  implementationMode: optional(oneOf(IMPLEMENTATION_MODES)),
   followUp: optional(nullable(storyFollowUp)),
   issueType: optional(
     nullable(boundedText('an issue type of 1 to 100 characters', 1, 100))
@@ -1179,6 +1181,23 @@ export const isMetricsReport = guard<MetricsReport>(
         runs: count,
         nanoAiu,
       })
+    ),
+    // D27's trial; absent from a server older than sessions.
+    implementationModes: optional(
+      arrayOf(
+        shape<Item<MetricsReport['implementationModes']>>({
+          mode: oneOf(IMPLEMENTATION_MODES),
+          stories: count,
+          atDeliveryGate: count,
+          medianSecondsToDeliveryGate: nullableCount,
+          nanoAiu,
+          medianNanoAiu: nullable(nanoAiu),
+          ciFixes: count,
+          reworkRounds: count,
+          findings: count,
+          sessionRuns: count,
+        })
+      )
     ),
     waits: arrayOf(
       shape<Item<MetricsReport['waits']>>({

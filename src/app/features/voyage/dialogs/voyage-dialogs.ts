@@ -17,6 +17,7 @@ import {
   ChangeModelsDialog,
   type ChangeModelsData,
 } from '../tabs/models/change-models-dialog';
+import { ChangeImplementationModeDialog } from '../tabs/models/change-implementation-mode-dialog';
 import {
   ChangePlanningModeDialog,
   type ChangePlanningModeData,
@@ -232,6 +233,20 @@ export class VoyageDialogs {
       ChangePlanningModeDialog
     >(ChangePlanningModeDialog, {
       data: { context, planners },
+      width: '640px',
+    });
+  }
+
+  /** "Implementation": one run per work package or one session, from the next implementation dispatch. Closes with the story. */
+  implementationMode(
+    context: VoyageContext
+  ): DialogRef<Story, ChangeImplementationModeDialog> {
+    return this.dialogs.open<
+      Story,
+      VoyageDialogData,
+      ChangeImplementationModeDialog
+    >(ChangeImplementationModeDialog, {
+      data: { context },
       width: '640px',
     });
   }

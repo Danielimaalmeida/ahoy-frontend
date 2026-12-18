@@ -174,13 +174,19 @@ paths:
         at a ceiling, with its diagnosis, when it ended and what ended it (`endedBy`). `gates`: every automated gate
         verdict. `errors`: the grouped errors; a poll of a pull request whose CI is still running is not one. `waits`:
         every wait on a person (answers, a human gate's decision, a halt to end) with its start, end, outcome and
-        seconds. Same period and filters as `GET /metrics`. No story text or agent output is exported; messages are
+        seconds. `implementation`: each story whose implementation started in the period, with its mode (D27) and its
+        time to the delivery gate, spend, CI fixes, rework rounds and review findings until then. Same period and
+        filters as `GET /metrics`. No story text or agent output is exported; messages are
         untrusted text.
       parameters:
         - name: table
           in: query
           required: true
-          schema: { type: string, enum: [runs, halts, gates, errors, waits] }
+          schema:
+            {
+              type: string,
+              enum: [runs, halts, gates, errors, waits, implementation],
+            }
         - name: format
           in: query
           schema: { type: string, enum: [csv, json], default: csv }
@@ -895,6 +901,38 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/SetStoryPlanningModeRequest' }
+      responses:
+        '202':
+          description: The story, at its new version.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Story' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /stories/{key}/implementation-mode:
+    parameters:
+      - $ref: '#/components/parameters/StoryKey'
+    post:
+      operationId: setStoryImplementationMode
+      tags: [stories]
+      summary: 'Choose how the story is implemented: one run per work package, or one session for all of them.'
+      description: |
+        `standard` implements each work package in a run of its own, in its own repository, as before. `session`
+        implements every package that is not delivered in one run: a lead agent checks out every repository of the
+        plan, settles the contract between them first and hands each package to its repository's implementer (design
+        D27, §6 "Implementation session"). Rework and CI fixes are one run per package in either mode.
+
+        Takes effect when the reconciler next dispatches an implementation run: an active run keeps what it started
+        with. Status and phase do not change. Also chosen when the story starts (`startStory`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              { $ref: '#/components/schemas/SetStoryImplementationModeRequest' }
       responses:
         '202':
           description: The story, at its new version.
@@ -5765,6 +5803,11 @@ components:
           description: >-
             How the story is planned. Always sent by this server; a server older than the plan panel sends none, which
             is `standard`.
+        implementationMode:
+          $ref: '#/components/schemas/ImplementationMode'
+          description: >-
+            How the story is implemented. Always sent by this server; a server older than the implementation session
+            sends none, which is `standard`.
         blindJudge:
           type: boolean
           default: false
@@ -5924,6 +5967,12 @@ components:
           type: boolean
           default: false
           description: Have the panel judge plan independently before reading drafts.
+        implementationMode:
+          $ref: '#/components/schemas/ImplementationMode'
+          description: >-
+            How the story is implemented: `standard` (the default) one run per work package, or `session` one run for
+            all of them (`setStoryImplementationMode` describes it). Can be changed later with
+            `setStoryImplementationMode`.
     StopStoryRequest:
       type: object
       required: [expectedVersion, reason]
@@ -6304,6 +6353,7 @@ components:
           description: Hard AIU cap for every run of the follow-up together.
         models: { $ref: '#/components/schemas/ModelPlanRequest' }
         planningMode: { $ref: '#/components/schemas/PlanningMode' }
+        implementationMode: { $ref: '#/components/schemas/ImplementationMode' }
         imageIds:
           type: array
           maxItems: 5
@@ -6753,6 +6803,20 @@ components:
           type: boolean
           default: false
           description: Have the panel judge plan independently before reading drafts.
+        reason: { type: string, minLength: 1, maxLength: 2000 }
+    ImplementationMode:
+      type: string
+      enum: [standard, session]
+      description: >-
+        `standard`: one run per work package. `session`: one run delivers every package not delivered, a lead agent
+        handing each to its repository's implementer (D27).
+    SetStoryImplementationModeRequest:
+      type: object
+      required: [expectedVersion, implementationMode]
+      additionalProperties: false
+      properties:
+        expectedVersion: { $ref: '#/components/schemas/Version' }
+        implementationMode: { $ref: '#/components/schemas/ImplementationMode' }
         reason: { type: string, minLength: 1, maxLength: 2000 }
     PlanPanelSource:
       type: string
@@ -8076,6 +8140,7 @@ components:
           reworkRounds,
           followUps,
           runKinds,
+          implementationModes,
           waits,
           insights,
         ]
@@ -8416,6 +8481,43 @@ components:
                   ]
               runs: { $ref: '#/components/schemas/MetricsCount' }
               nanoAiu: { $ref: '#/components/schemas/MetricsCount' }
+        implementationModes:
+          type: array
+          description: >-
+            The two implementation modes side by side (D27's trial): the stories whose first implementation run was
+            created in the period, `session` when at least one session implemented them, measured from that run to their
+            first arrival at the delivery gate (or the end of the period). Spend is the implementation and review runs'
+            in that time; findings are the review's.
+          minItems: 2
+          maxItems: 2
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              [
+                mode,
+                stories,
+                atDeliveryGate,
+                medianSecondsToDeliveryGate,
+                nanoAiu,
+                medianNanoAiu,
+                ciFixes,
+                reworkRounds,
+                findings,
+                sessionRuns,
+              ]
+            properties:
+              mode: { type: string, enum: [standard, session] }
+              stories: { $ref: '#/components/schemas/MetricsCount' }
+              atDeliveryGate: { $ref: '#/components/schemas/MetricsCount' }
+              medianSecondsToDeliveryGate:
+                { type: [integer, 'null'], minimum: 0 }
+              nanoAiu: { $ref: '#/components/schemas/MetricsCount' }
+              medianNanoAiu: { type: [integer, 'null'], minimum: 0 }
+              ciFixes: { $ref: '#/components/schemas/MetricsCount' }
+              reworkRounds: { $ref: '#/components/schemas/MetricsCount' }
+              findings: { $ref: '#/components/schemas/MetricsCount' }
+              sessionRuns: { $ref: '#/components/schemas/MetricsCount' }
         waits:
           type: array
           items:

@@ -33,6 +33,12 @@ import {
   planningModeChoices,
   type PlanningMode,
 } from '@domain/planning-mode';
+import {
+  DEFAULT_IMPLEMENTATION_MODE,
+  IMPLEMENTATION_MODE_CHOICES,
+  IMPLEMENTATION_MODE_PHRASES,
+  type ImplementationMode,
+} from '@domain/implementation-mode';
 import type { ModelSlot } from '@domain/types';
 import { Banner } from '@ui/banner/banner';
 import { Button } from '@ui/button/button';
@@ -339,6 +345,20 @@ function singleText(value: unknown): string | null {
 
           <ah-panel>
             <ah-panel-head
+              heading="Implementation"
+              subtitle="How the work packages are implemented. You can change it later on the voyage's Models tab."
+            />
+            <ah-panel-body>
+              <ah-choice-card-group
+                label="Implementation"
+                [options]="implementationChoices"
+                formControlName="implementationMode"
+              />
+            </ah-panel-body>
+          </ah-panel>
+
+          <ah-panel>
+            <ah-panel-head
               heading="Agents and models"
               subtitle="Optional. Leave a field blank and the server decides."
             />
@@ -392,6 +412,8 @@ function singleText(value: unknown): string | null {
                 <dd>{{ cap() === null ? '—' : cap() + ' AIU' }}</dd>
                 <dt>Planning</dt>
                 <dd>{{ planningSummary() }}</dd>
+                <dt>Implementation</dt>
+                <dd>{{ implementationSummary() }}</dd>
                 <dt>First crew</dt>
                 <dd>Navigator reads the Jira issue</dd>
               </dl>
@@ -498,6 +520,10 @@ export class SetSailPage {
       nonNullable: true,
     }),
     blindJudge: new FormControl(false, { nonNullable: true }),
+    implementationMode: new FormControl<ImplementationMode>(
+      DEFAULT_IMPLEMENTATION_MODE,
+      { nonNullable: true }
+    ),
     models: new FormGroup({
       planning: modelGroup(),
       implementation: modelGroup(),
@@ -561,6 +587,16 @@ export class SetSailPage {
           ? null
           : PLAN_PANEL_ORIGIN_LABELS[panel.source],
     };
+  });
+
+  /** The choices of "Implementation" (D27). */
+  protected readonly implementationChoices = IMPLEMENTATION_MODE_CHOICES;
+
+  /** "Before you sail": how the work packages will be implemented. */
+  protected readonly implementationSummary = computed(() => {
+    const phrase =
+      IMPLEMENTATION_MODE_PHRASES[this.values().implementationMode];
+    return phrase.charAt(0).toUpperCase() + phrase.slice(1);
   });
 
   /** "Before you sail": how the voyage will be planned. */

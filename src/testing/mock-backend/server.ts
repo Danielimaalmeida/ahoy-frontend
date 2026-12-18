@@ -61,6 +61,7 @@ import type {
   SetStoryBudgetRequest,
   SetStoryModelsRequest,
   SetStoryPlanningModeRequest,
+  SetStoryImplementationModeRequest,
   StartStoryRequest,
   StopStoryRequest,
   CancelStoryRequest,
@@ -933,6 +934,8 @@ export class MockAhoyServer {
         return this.setStoryModels(call);
       case 'setStoryPlanningMode':
         return this.setStoryPlanningMode(call);
+      case 'setStoryImplementationMode':
+        return this.setStoryImplementationMode(call);
       case 'listStoryPlanPanels':
         return jsonResponse(200, {
           items: this.voyage(call).panels.map(withoutPlans).reverse(),
@@ -1678,6 +1681,8 @@ export class MockAhoyServer {
     if (body.planningMode !== undefined)
       voyage.story.planningMode = body.planningMode;
     voyage.story.blindJudge = body.blindJudge ?? false;
+    if (body.implementationMode !== undefined)
+      voyage.story.implementationMode = body.implementationMode;
     this.world.voyages.set(body.key, voyage);
     this.world.append(voyage, 'story.started', call.actor, {
       phase: 'intake',
@@ -1950,6 +1955,8 @@ export class MockAhoyServer {
     }
     if (body.planningMode !== undefined)
       voyage.story.planningMode = body.planningMode;
+    if (body.implementationMode !== undefined)
+      voyage.story.implementationMode = body.implementationMode;
     this.world.voyages.set(key, voyage);
     this.world.touch(root);
     this.world.addGateRecord(root, {
@@ -2185,6 +2192,25 @@ export class MockAhoyServer {
     this.world.append(voyage, 'story.planning_mode_changed', call.actor, {
       from,
       to: body.planningMode,
+      runId: story.currentRunId,
+      ...(body.reason !== undefined ? { detail: body.reason } : {}),
+    });
+    return jsonResponse(202, voyage.storyDto());
+  }
+
+  /** `standard` or `session` (D27), from the next implementation dispatch on: an active run keeps what it started with. */
+  private setStoryImplementationMode(call: Call): MockResponse {
+    const body = call.body as SetStoryImplementationModeRequest; // validated
+    const voyage = this.lock(call, body.expectedVersion);
+    const story = voyage.story;
+    if (story.status === 'terminal')
+      throw new MockProblem('invalid_state', `Story ${story.key} is terminal`);
+    const from = story.implementationMode ?? 'standard';
+    story.implementationMode = body.implementationMode;
+    this.world.touch(voyage);
+    this.world.append(voyage, 'story.implementation_mode_changed', call.actor, {
+      from,
+      to: body.implementationMode,
       runId: story.currentRunId,
       ...(body.reason !== undefined ? { detail: body.reason } : {}),
     });

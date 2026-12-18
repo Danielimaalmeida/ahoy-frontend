@@ -394,6 +394,65 @@ describe('the Set sail page', () => {
       expect(TestBed.inject(Router).url).toBe('/voyages/PROJ-145');
     });
   });
+  describe('implementation', () => {
+    /** The radio of the choice whose title starts with `title`, inside the group named "Implementation". */
+    const choice = (
+      root: HTMLElement,
+      title: string
+    ): HTMLInputElement | undefined => {
+      const group = root.querySelector(
+        '[role="radiogroup"][aria-label="Implementation"]'
+      );
+      const label = Array.from(group?.querySelectorAll('label') ?? []).find(
+        (l) => l.textContent?.trim().startsWith(title)
+      );
+      return label?.querySelector('input') ?? undefined;
+    };
+
+    it('offers one run per work package, preselected, and one session, under a group named Implementation', async () => {
+      const page = await openPage();
+      expect(choice(page.root, 'Standard')?.checked).toBe(true);
+      expect(choice(page.root, 'Session')?.checked).toBe(false);
+      expect(page.fact('Implementation')).toBe('One run per work package');
+    });
+
+    it('sends implementationMode "session" when the session is chosen, and the voyage starts as a session story', async () => {
+      const page = await openPage();
+      page.type(page.labelled('Jira key'), 'PROJ-145');
+      page.type(page.labelled('Total budget'), '25');
+      choice(page.root, 'Session')!.click();
+      page.harness.detectChanges();
+      expect(page.fact('Implementation')).toBe(
+        'One session for every work package'
+      );
+
+      page.submit().click();
+      await page.settle();
+
+      expect(page.wire.posts[0]?.body).toStrictEqual({
+        key: 'PROJ-145',
+        budgetNanoAiu: 25_000_000_000,
+        implementationMode: 'session',
+      });
+      expect(
+        TestBed.inject(StoriesStore).find('PROJ-145')?.implementationMode
+      ).toBe('session');
+    });
+
+    it('sends no implementationMode when the user goes back to one run per package', async () => {
+      const page = await openPage();
+      page.type(page.labelled('Jira key'), 'PROJ-145');
+      page.type(page.labelled('Total budget'), '25');
+      choice(page.root, 'Session')!.click();
+      choice(page.root, 'Standard')!.click();
+      page.harness.detectChanges();
+
+      page.submit().click();
+      await page.settle();
+
+      expect(page.wire.posts[0]?.body).not.toHaveProperty('implementationMode');
+    });
+  });
   describe('planning', () => {
     /** The radio of the choice whose title starts with `title`, inside the group named "Planning". */
     const choice = (

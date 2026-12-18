@@ -573,6 +573,116 @@ describe('ModelsTab on the mock backend', () => {
     });
   });
 
+  describe('Implementation', () => {
+    /** The radio of the choice whose title starts with `title`, in the open dialog. */
+    function implementationChoice(title: string): HTMLInputElement {
+      const label = [...dialog().querySelectorAll('label')].find((l) =>
+        text(l).startsWith(title)
+      );
+      const input = label?.querySelector('input');
+      if (!input) throw new Error(`no choice ${title}`);
+      return input;
+    }
+
+    function section(page: Page): Element | null {
+      return page.root.querySelector('ah-models-tab .models__implementation');
+    }
+
+    it('says a voyage without a mode is implemented one run per work package', async () => {
+      const page = await open('/voyages/PROJ-118/models');
+      expect(text(section(page)?.querySelector('.models__mode'))).toBe(
+        'Standard Each work package is implemented in a run of its own.'
+      );
+      expect(text(section(page))).not.toContain(
+        'A session still runs one package at a time'
+      );
+    });
+
+    it('opens the dialog on the voyage’s own choice, and cannot save until it changes: no request', async () => {
+      const page = await open('/voyages/PROJ-118/models');
+      buttonNamed(page.root, 'Change implementation').click();
+      await flush(page);
+      expect(
+        text(dialog().querySelector('h2, h3, [role="heading"]'))
+      ).toContain('Implementation');
+      expect(implementationChoice('Standard').checked).toBe(true);
+      expect(implementationChoice('Session').checked).toBe(false);
+      expect(buttonNamed(dialog(), 'Save implementation').disabled).toBe(true);
+      expect(commands(page)).toHaveLength(0);
+    });
+
+    it('sends the session with the version the user saw and a reason, and shows it at once', async () => {
+      const page = await open('/voyages/PROJ-118/models');
+      buttonNamed(page.root, 'Change implementation').click();
+      await flush(page);
+      implementationChoice('Session').click();
+      type(dialog().querySelector('textarea'), '  Try one session  ');
+      await flush(page);
+      buttonNamed(dialog(), 'Save implementation').click();
+      await flush(page);
+
+      const [sent] = commands(page);
+      expect(commands(page)).toHaveLength(1);
+      expect(sent?.path).toBe('/stories/PROJ-118/implementation-mode');
+      expect(sent?.body).toMatchObject({
+        implementationMode: 'session',
+        reason: 'Try one session',
+      });
+      expect(Object.keys(sent?.body as object).sort()).toEqual(
+        ['expectedVersion', 'implementationMode', 'reason'].sort()
+      );
+      expect(hasDialog()).toBe(false);
+      expect(text(section(page)?.querySelector('.models__mode'))).toContain(
+        'Session'
+      );
+      expect(text(section(page))).toContain(
+        'A session still runs one package at a time'
+      );
+      expect(
+        TestBed.inject(ToastService)
+          .toasts()
+          .map((t) => t.text)
+      ).toContain(
+        'Implementation is now one session for every work package. Applies from the next implementation run.'
+      );
+    });
+
+    it('keeps the choice when the voyage changed meanwhile, and sends again with the new version', async () => {
+      const page = await open('/voyages/PROJ-118/models');
+      buttonNamed(page.root, 'Change implementation').click();
+      await flush(page);
+      implementationChoice('Session').click();
+      await flush(page);
+      page.server.switches.conflictNext = 'stale_version';
+      buttonNamed(dialog(), 'Save implementation').click();
+      await flush(page);
+
+      expect(hasDialog()).toBe(true);
+      expect(text(dialog().querySelector('.ah-banner'))).toContain(
+        'This voyage changed since you opened it'
+      );
+      expect(implementationChoice('Session').checked).toBe(true);
+      buttonNamed(dialog(), 'Save implementation').click();
+      await flush(page);
+      expect(commands(page)).toHaveLength(2);
+      expect(hasDialog()).toBe(false);
+    });
+
+    it('says why when the API refuses, on a voyage that has ended, and keeps the dialog open', async () => {
+      const page = await open('/voyages/PROJ-097/models');
+      buttonNamed(page.root, 'Change implementation').click();
+      await flush(page);
+      implementationChoice('Session').click();
+      await flush(page);
+      buttonNamed(dialog(), 'Save implementation').click();
+      await flush(page);
+      expect(hasDialog()).toBe(true);
+      expect(text(dialog().querySelector('.ah-banner'))).toContain(
+        'Story PROJ-097 is terminal'
+      );
+    });
+  });
+
   it('says it could not read the models, and tries again', async () => {
     let failed = false;
     const page = await open('/voyages/PROJ-118/models', (request, server) => {
