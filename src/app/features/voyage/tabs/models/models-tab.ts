@@ -19,6 +19,7 @@ import {
 import {
   IMPLEMENTATION_MODE_LABELS,
   IMPLEMENTATION_MODE_SUMMARIES,
+  IMPLEMENTATION_SESSION_FALLBACKS,
   implementationModeOf,
 } from '@domain/implementation-mode';
 import { CREW } from '@domain/models';
@@ -362,9 +363,7 @@ const SKELETON_COLUMNS: readonly SkeletonColumn[] = [
           </p>
           @if (i.mode === 'session') {
             <p class="ah-hint models__note">
-              Rework, CI fixes, a single package left and more than four
-              repositories still run one package at a time; the run's log says
-              why.
+              {{ fallbacks }}
             </p>
           }
         } @else {
@@ -428,6 +427,9 @@ export class ModelsTab {
             },
     };
   });
+
+  /** When a session still runs one package at a time. */
+  protected readonly fallbacks = IMPLEMENTATION_SESSION_FALLBACKS;
 
   /** How the voyage is implemented (D27); null until the voyage is read. */
   protected readonly implementation = computed(() => {

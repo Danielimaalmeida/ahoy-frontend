@@ -5,6 +5,8 @@ import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import type { Story } from '@core/api/types';
 import {
   IMPLEMENTATION_MODE_CHOICES,
+  IMPLEMENTATION_MODE_PHRASES,
+  IMPLEMENTATION_SESSION_FALLBACKS,
   implementationModeOf,
   type ImplementationMode,
 } from '@domain/implementation-mode';
@@ -83,6 +85,7 @@ import {
         A session needs its repositories set up for it (the session workflow,
         the caller's session job and the team's GitHub App); without that, the
         voyage runs one package at a time and its log says why.
+        {{ fallbacks }}
       </p>
     </ah-dialog>
   `,
@@ -92,6 +95,7 @@ export class ChangeImplementationModeDialog {
   private readonly context = this.data.context;
   private readonly ref = inject<DialogRef<Story>>(DialogRef);
   private readonly toasts = inject(ToastService);
+  protected readonly fallbacks = IMPLEMENTATION_SESSION_FALLBACKS;
   private readonly command = new CommandState<Story>();
 
   /** What the voyage has now: the choice starts there. */
@@ -135,9 +139,7 @@ export class ChangeImplementationModeDialog {
     );
     if (story === null) return;
     this.toasts.show(
-      mode === 'session'
-        ? 'Implementation is now one session. Applies from the next implementation run.'
-        : 'Implementation is now one run per work package. Applies from the next implementation run.'
+      `Implementation is now ${IMPLEMENTATION_MODE_PHRASES[mode]}. Applies from the next implementation run.`
     );
     this.ref.close(story);
   }

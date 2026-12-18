@@ -4,7 +4,9 @@ import {
   IMPLEMENTATION_MODES,
   IMPLEMENTATION_MODE_CHOICES,
   IMPLEMENTATION_MODE_LABELS,
+  IMPLEMENTATION_MODE_PHRASES,
   IMPLEMENTATION_MODE_SUMMARIES,
+  IMPLEMENTATION_SESSION_FALLBACKS,
   implementationModeOf,
   isImplementationMode,
 } from './implementation-mode';
@@ -46,8 +48,16 @@ describe('isImplementationMode', () => {
     const session = IMPLEMENTATION_MODE_CHOICES.find(
       (c) => c.value === 'session'
     );
-    expect(session?.description).toMatch(
-      /Rework, CI fixes, a single package and more than four repositories/
+    expect(session?.description).toMatch(/Rework and CI fixes still run one/);
+    expect(IMPLEMENTATION_SESSION_FALLBACKS).toMatch(
+      /rework.*more than 12.*two branches.*more than four repositories/
     );
+  });
+
+  it('words each mode so it finishes "Implementation is now …"', () => {
+    expect(IMPLEMENTATION_MODE_PHRASES).toEqual({
+      standard: 'one run per work package',
+      session: 'one session for every work package',
+    });
   });
 });

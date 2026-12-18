@@ -36,6 +36,7 @@ import {
 import {
   DEFAULT_IMPLEMENTATION_MODE,
   IMPLEMENTATION_MODE_CHOICES,
+  IMPLEMENTATION_MODE_PHRASES,
   type ImplementationMode,
 } from '@domain/implementation-mode';
 import type { ModelSlot } from '@domain/types';
@@ -592,11 +593,11 @@ export class SetSailPage {
   protected readonly implementationChoices = IMPLEMENTATION_MODE_CHOICES;
 
   /** "Before you sail": how the work packages will be implemented. */
-  protected readonly implementationSummary = computed(() =>
-    this.values().implementationMode === 'session'
-      ? 'One session for every work package'
-      : 'One run per work package'
-  );
+  protected readonly implementationSummary = computed(() => {
+    const phrase =
+      IMPLEMENTATION_MODE_PHRASES[this.values().implementationMode];
+    return phrase.charAt(0).toUpperCase() + phrase.slice(1);
+  });
 
   /** "Before you sail": how the voyage will be planned. */
   protected readonly planningSummary = computed(() =>

@@ -593,7 +593,9 @@ describe('ModelsTab on the mock backend', () => {
       expect(text(section(page)?.querySelector('.models__mode'))).toBe(
         'Standard Each work package is implemented in a run of its own.'
       );
-      expect(text(section(page))).not.toContain('Rework, CI fixes');
+      expect(text(section(page))).not.toContain(
+        'A session still runs one package at a time'
+      );
     });
 
     it('opens the dialog on the voyage’s own choice, and cannot save until it changes: no request', async () => {
@@ -633,13 +635,15 @@ describe('ModelsTab on the mock backend', () => {
       expect(text(section(page)?.querySelector('.models__mode'))).toContain(
         'Session'
       );
-      expect(text(section(page))).toContain('Rework, CI fixes');
+      expect(text(section(page))).toContain(
+        'A session still runs one package at a time'
+      );
       expect(
         TestBed.inject(ToastService)
           .toasts()
           .map((t) => t.text)
       ).toContain(
-        'Implementation is now one session. Applies from the next implementation run.'
+        'Implementation is now one session for every work package. Applies from the next implementation run.'
       );
     });
 
