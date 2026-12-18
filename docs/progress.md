@@ -1,6 +1,6 @@
 # Ahoy frontend · progress
 
-Updated 2026-12-14. The one status page: what is proven and how, what is not, and what comes next. Replace it after
+Updated 2026-12-16. The one status page: what is proven and how, what is not, and what comes next. Replace it after
 each item; never append to it. The detail of a change (its checks, test counts and screenshots) goes in its commit and
 pull request, and git history keeps every earlier version of this page (`git show cbb8f39:docs/progress.md` is the last
 long one, with an entry per branch since 2026-10-30). The review of both repositories, with its proposals (not yet
@@ -35,7 +35,16 @@ agreed), is `ahoy-hosted`'s `docs/harness-review-2026-10-20.md`; the user kept M
   widths, centring and absence of page overflow were checked in local Chromium at 390, 1512, 1920 and 3440px,
   with intercepted API fixtures only; Product's mobile stacking and fixed desktop sidebar were preserved.
   Build, typecheck, lint, all 4,486 tests and format pass on Node 24 with the real dependencies.
-  No API or TEST was contacted for these checks. On 2026-11-07 every page was opened in Chromium on `ng serve` against a local
+  No live API or TEST was contacted. On 2026-12-16, Chromium loaded Product › Stakeholder feedback, added a topic and
+  uploaded and downloaded a screenshot against the standalone HTTP mock (`npm run mock:api` + `npm run start:local`).
+  The same day it ran against a local `ahoy-hosted` from `product-feedback-backend` (`fe1d6de`, `AHOY_AUTH=dev`, a
+  throwaway Postgres): as an admin and as a stakeholder the page loaded the board, a stakeholder added a topic with a
+  screenshot, and the raw API checks passed (stakeholder 403s on sections, triage and Conversations; pin and unpin of
+  a topic; Jira 503 when unconfigured; archived and non-empty sections refused). Not run on TEST. A topic's Jira
+  issue is now drafted by the agent as in Meetings (contract synced from backend `8b0260f`): the row asks for a
+  defect or story draft (AIU cap, `confirmSpend`), polls while it is written, and "Review draft" opens it for inline
+  edits, project/type, rewrite or discard before an explicit Create in Jira; "Already in Jira: link it…" is unchanged.
+  Covered by mock and UI tests only (4,528 tests pass); not yet run against a local API. On 2026-11-07 every page was opened in Chromium on `ng serve` against a local
   `ahoy-hosted` with fictional data, for layout only; the inline story edit was seen in Chromium against a local API at
   1280px and 390px, in light and dark, with the keyboard path. No flow (a voyage to `done`, a gate, a Teams, Figma,
   Jira or Confluence call) has run against `npm run dev -- --simulate` end to end, a live API or TEST, and no
@@ -95,6 +104,9 @@ agreed), is `ahoy-hosted`'s `docs/harness-review-2026-10-20.md`; the user kept M
 ## Not checked yet
 
 What each feature still needs beyond the tests above. Its pull request has the detail.
+
+- **Manual TEST release:** verify the first authorized run from `main` publishes the tagged commit and updates the
+  TEST Helm values on fio-ops `develop`. No remote release has been run.
 
 | Feature                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Not checked yet                                                                                                                                           |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |

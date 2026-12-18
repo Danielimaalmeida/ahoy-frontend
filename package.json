@@ -1,6 +1,6 @@
 {
   "name": "ahoy-frontend",
-  "version": "0.0.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -11,6 +11,7 @@
     "start": "ng serve",
     "start:test": "ng serve --configuration local-test",
     "start:local": "ng serve --configuration local",
+    "mock:api": "node --experimental-transform-types scripts/mock-api.mjs",
     "build": "ng build",
     "build:test": "ng build --configuration test",
     "build:stats": "ng build --stats-json && npm run analyze",

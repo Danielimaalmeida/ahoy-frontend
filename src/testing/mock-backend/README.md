@@ -6,13 +6,12 @@ own answers against the contract before giving it (status, media type and schema
 internal_error` naming the difference), and `conformance.spec.ts` checks every answer and event against the YAML with Ajv
 (the 2A helper `src/testing/fixtures/contract.ts`). All data is fictional.
 
-The same `MockAhoyServer` runs in three places, never as two mocks:
+The same `MockAhoyServer` runs as a standalone HTTP server and in specs:
 
-| Where                | How                                                                                                                                                  |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run start:mock` | `src/environments/environment.mock.ts` calls `installMockBackend()` (`src/app/core/mock/install.ts`), which puts the mock behind the page's `fetch`. |
-| `npm run mock:api`   | `scripts/mock-api.mjs` serves it over `node:http` on `127.0.0.1:8080`; `npm start` beside it goes through the real dev proxy.                        |
-| Specs                | `testServer()` (`spec-helpers.ts`) on a `ManualClock`; `provideMockBackend(server)` and `mockBackendInterceptor` for `TestBed`.                      |
+| Where              | How                                                                                                                               |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run mock:api` | `scripts/mock-api.mjs` serves it over `node:http` on `127.0.0.1:8080`; `npm run start:local` uses the dev proxy and skips WebEAM. |
+| Specs              | `testServer()` (`spec-helpers.ts`) on a `ManualClock`; `provideMockBackend(server)` and `mockBackendInterceptor` for `TestBed`.   |
 
 ## What it does
 
@@ -50,17 +49,14 @@ The same `MockAhoyServer` runs in three places, never as two mocks:
 
 ## Switches
 
-In the browser: the query string (`?ahoy.mock.latencyMs=300`) or `localStorage` (`localStorage.setItem("ahoy.mock.failNext",
-"503")`, read before each request); `ahoyMock` in the console is the server. On `mock:api`:
-`curl 'localhost:8080/__mock/switches?failNext=503'` and `curl localhost:8080/__mock/reset`.
+On `mock:api`: `curl 'localhost:8080/__mock/switches?failNext=503'` and `curl localhost:8080/__mock/reset`.
 
-| Name           | Value                | Effect                                                            |
-| -------------- | -------------------- | ----------------------------------------------------------------- |
-| `latencyMs`    | 0 to 60000           | every answer waits that long (stays set)                          |
-| `failNext`     | 400 to 599           | the next request answers that status (502 and 504: an HTML page)  |
-| `conflictNext` | a 409 code, or `1`   | the next valid command answers `409` (`stale_version` by default) |
-| `dropStream`   | anything             | open event streams break; clients resume with `Last-Event-ID`     |
-| `actor`        | an id (browser only) | the `X-Ahoy-Actor` the page sends (default `dev@example.com`)     |
+| Name           | Value              | Effect                                                            |
+| -------------- | ------------------ | ----------------------------------------------------------------- |
+| `latencyMs`    | 0 to 60000         | every answer waits that long (stays set)                          |
+| `failNext`     | 400 to 599         | the next request answers that status (502 and 504: an HTML page)  |
+| `conflictNext` | a 409 code, or `1` | the next valid command answers `409` (`stale_version` by default) |
+| `dropStream`   | anything           | open event streams break; clients resume with `Last-Event-ID`     |
 
 ## Rules for this directory
 

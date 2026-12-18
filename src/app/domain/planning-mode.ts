@@ -7,14 +7,11 @@
 /** The ways a story can be planned, in the order the choices are shown. */
 export const PLANNING_MODES = ['standard', 'panel'] as const;
 
-/** `standard`: one planner writes the plan. `panel`: planners write drafts on their own and a judge writes the plan. */
+/** `standard`: one planner writes the plan. `panel`: planners write drafts and a judge reads them before the final plan. */
 export type PlanningMode = (typeof PLANNING_MODES)[number];
 
 /** What a story without a planning mode is planned by: a server older than the plan panel sends none. */
 export const DEFAULT_PLANNING_MODE: PlanningMode = 'standard';
-
-export const BLIND_JUDGE_HELP =
-  'When checked, the judge writes its own plan first, then reviews the planners’ drafts and adjusts it in a second pass. Otherwise, the judge writes one plan after reading the drafts.';
 
 /** The mode in words. */
 export const PLANNING_MODE_LABELS: Readonly<Record<PlanningMode, string>> = {
@@ -72,8 +69,8 @@ export function planningModeChoices(
       value: 'panel',
       title: `Panel · ${plannersLabel(planners).toLowerCase()} and a judge`,
       description:
-        `${plannersLabel(planners)} each write their own plan in parallel; then a judge writes the final plan from the ` +
-        'best of each and rates every draft from 1 to 10. A panel costs more AIU than one planner.',
+        `${plannersLabel(planners)} each write their own plan in parallel; then the judge reads every draft before writing ` +
+        'the final plan and rates each from 1 to 10. A panel costs more AIU than one planner.',
     },
   ];
 }

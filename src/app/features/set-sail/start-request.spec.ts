@@ -27,7 +27,6 @@ function values(
     title: '',
     budget: '25',
     planningMode: 'standard',
-    blindJudge: false,
     models: {
       planning: BLANK,
       implementation: BLANK,
@@ -156,7 +155,6 @@ describe('the request the form sends', () => {
       key: 'PROJ-145',
       budgetNanoAiu: 25_000_000_000,
       planningMode: 'panel',
-      blindJudge: false,
     });
     expect(
       buildStartRequest(
@@ -170,17 +168,7 @@ describe('the request the form sends', () => {
       budgetNanoAiu: 25_000_000_000,
       models: { review: { model: 'gpt-5.6-terra' } },
       planningMode: 'panel',
-      blindJudge: false,
     });
-  });
-
-  it('sends the blind option only for panel planning', () => {
-    expect(
-      buildStartRequest(values({ planningMode: 'panel', blindJudge: true }))
-    ).toMatchObject({ planningMode: 'panel', blindJudge: true });
-    expect(
-      buildStartRequest(values({ planningMode: 'standard', blindJudge: true }))
-    ).not.toHaveProperty('blindJudge');
   });
 
   it('still refuses a form with a bad key, whatever the planning mode', () => {

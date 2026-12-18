@@ -115,6 +115,11 @@
   }
 }
 
+// Crew and Team settings are one group: only the first link draws the divider under the identity block.
+.account__item + .account__item {
+  border-top: 0;
+}
+
 .account button:focus-visible,
 .account__item:focus-visible {
   outline: 2px solid var(--accent);
@@ -248,7 +253,7 @@
   stroke-width: 1.6;
   opacity: 0.7;
 
-  // The flakes drift in the empty gap between the last destination (Crew) and the search box.
+  // The flakes drift in the empty gap between the last destination (Metrics) and the search box.
   &--1 {
     top: 6px;
     left: 650px;

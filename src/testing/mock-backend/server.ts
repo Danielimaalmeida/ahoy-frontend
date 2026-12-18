@@ -13,6 +13,17 @@
  * (`npm run mock:api`): never two mocks.
  */
 import type {
+  CreateFeedbackJiraIssueRequest,
+  FeedbackJiraDraftRequest,
+  UpdateFeedbackJiraDraftRequest,
+  CreateFeedbackLabelRequest,
+  CreateFeedbackSectionRequest,
+  CreateFeedbackTopicRequest,
+  AddFeedbackToMeetingRequest,
+  SetFeedbackOutcomeRequest,
+  UpdateFeedbackLabelRequest,
+  UpdateFeedbackSectionRequest,
+  UpdateFeedbackTopicRequest,
   ConversationChange,
   ConversationContextChange,
   ConversationTurnRequest,
@@ -110,6 +121,7 @@ import {
   type MockResponse,
 } from './http';
 import { ConversationDesk } from './conversations';
+import { FeedbackDesk } from './feedback';
 import { KnowledgeDesk } from './knowledge';
 import { MeetingDesk } from './meetings';
 import { RefinementDesk } from './refinements';
@@ -290,16 +302,22 @@ export class MockAhoyServer {
   private followUpImages: FollowUpImages;
   private decisionImages: DecisionImages;
   private followUpGrills: FollowUpGrills;
+  private feedback: FeedbackDesk;
   private conversations: ConversationDesk;
   /** Team settings › Meetings: the names of the two sides, as saved. */
   private meetingLabels = { usLabel: 'Us', themLabel: 'Stakeholders' };
   private meetingLabelsVersion: number | null = null;
   /** The Product settings' version; null until saved. */
   private productVersion: number | null = null;
-  /** The signed-in person's name, and the side of a meeting they are on (Team settings › People). */
-  private me: { readonly name: string | null; readonly side: MemberSide } = {
+  /** The signed-in person's name, side, and admin role (Team settings › People). */
+  private me: {
+    readonly name: string | null;
+    readonly side: MemberSide;
+    readonly admin: boolean;
+  } = {
     name: null,
     side: 'us',
+    admin: true,
   };
   /**
    * Team settings › Phases, as far as the mock simulates them: the plan panel an admin saved (null: the built-in one)
@@ -339,6 +357,7 @@ export class MockAhoyServer {
     this.followUpImages = new FollowUpImages(() => this.world.nowIso());
     this.decisionImages = new DecisionImages(() => this.world.nowIso());
     this.followUpGrills = new FollowUpGrills(this.clock);
+    this.feedback = this.newFeedback();
     this.conversations = this.newConversations();
     this.load();
   }
@@ -373,7 +392,33 @@ export class MockAhoyServer {
     return this.conversations;
   }
 
-  /** A desk for the conversations of this world, which pins the open topics of its meetings. */
+  /** The Product page's stakeholder feedback board, for specs that look inside. */
+  get feedbackDesk(): FeedbackDesk {
+    return this.feedback;
+  }
+
+  /** A desk for stakeholder feedback, wired to add topics onto this world's meetings. */
+  private newFeedback(): FeedbackDesk {
+    return new FeedbackDesk(
+      this.clock,
+      (actor, meetingId, title, note) => {
+        const topic = this.meetings.addTopic(actor, meetingId, {
+          title,
+          raisedBy: 'them',
+        });
+        this.meetings.addNote(actor, topic.id, { text: note });
+        const meeting = this.meetings.get(meetingId);
+        return {
+          topicId: topic.id,
+          meetingTitle: meeting.title,
+          meetingStartsAt: meeting.startsAt,
+        };
+      },
+      (viewer, topicId) => this.conversations.feedbackLinks(viewer, topicId)
+    );
+  }
+
+  /** A desk for the conversations of this world, which pins the open topics of its meetings and feedback items. */
   private newConversations(): ConversationDesk {
     return new ConversationDesk(
       this.clock,
@@ -388,7 +433,9 @@ export class MockAhoyServer {
           topicId: topic.id,
           meetingTitle: this.meetings.get(meetingId).title,
         };
-      }
+      },
+      (id) => this.feedback.topicTitle(id),
+      (id) => this.feedback.sectionName(id)
     );
   }
 
@@ -442,6 +489,7 @@ export class MockAhoyServer {
     this.followUpImages = new FollowUpImages(() => this.world.nowIso());
     this.decisionImages = new DecisionImages(() => this.world.nowIso());
     this.followUpGrills = new FollowUpGrills(this.clock);
+    this.feedback = this.newFeedback();
     this.conversations = this.newConversations();
     this.productVersion = null;
     this.phasePanel = null;
@@ -503,8 +551,24 @@ export class MockAhoyServer {
       this.simulator,
       this.options.seedAt ?? this.clock.now()
     );
-    this.meetings.seed(this.options.seedAt ?? this.clock.now());
-    this.conversations.seed(this.options.seedAt ?? this.clock.now());
+    const seedAt = this.options.seedAt ?? this.clock.now();
+    this.meetings.seed(seedAt);
+    this.conversations.seed(seedAt);
+    const firstConv = this.conversations.list('sam@example.com')[0];
+    const firstMeeting =
+      this.meetings.list('planned')[0] ?? this.meetings.list()[0];
+    const firstMeetingDetail =
+      firstMeeting === undefined
+        ? undefined
+        : this.meetings.get(firstMeeting.id);
+    const { pinnedTopicId } = this.feedback.seed(seedAt, {
+      meetingId: firstMeetingDetail?.id,
+      meetingTitle: firstMeetingDetail?.title,
+      meetingStartsAt: firstMeetingDetail?.startsAt,
+      meetingTopicId: firstMeetingDetail?.topics[0]?.id,
+    });
+    if (firstConv !== undefined)
+      this.conversations.pinFeedbackTopicForSeed(firstConv.id, pinnedTopicId);
   }
 
   private takeFailNext(request: MockRequest): MockResponse | null {
@@ -997,7 +1061,7 @@ export class MockAhoyServer {
       case 'getMe':
         return jsonResponse(
           200,
-          { actor: call.actor, admin: true, ...this.me },
+          { actor: call.actor, ...this.me },
           { 'Cache-Control': 'no-store' }
         );
       case 'getProductSettings':
@@ -1278,9 +1342,13 @@ export class MockAhoyServer {
           200,
           this.meetings.createIssue(call.actor, call.path['draftId'] ?? '')
         );
-      // Setup as the fixture has it: the person is an admin (`canEdit`), so the admin-only pages open on the mock.
+      // Setup as the fixture has it, respecting `this.me.admin` so specs can rehearse stakeholder view.
       case 'getSetup':
-        return jsonResponse(200, getSetup, { 'Cache-Control': 'no-store' });
+        return jsonResponse(
+          200,
+          { ...getSetup, canEdit: this.me.admin },
+          { 'Cache-Control': 'no-store' }
+        );
       case 'listConversations':
         return jsonResponse(200, {
           items: this.conversations.list(call.actor),
@@ -1379,6 +1447,171 @@ export class MockAhoyServer {
             call.path['conversationId'] ?? ''
           )
         );
+      case 'getFeedbackBoard':
+        return jsonResponse(
+          200,
+          this.feedback.board(call.actor, this.me.admin),
+          {
+            'Cache-Control': 'no-store',
+          }
+        );
+      case 'createFeedbackSection':
+        return jsonResponse(
+          201,
+          this.feedback.createSection(
+            call.actor,
+            this.me.admin,
+            call.body as CreateFeedbackSectionRequest // validated
+          )
+        );
+      case 'updateFeedbackSection':
+        return jsonResponse(
+          200,
+          this.feedback.updateSection(
+            this.me.admin,
+            call.path['sectionId'] ?? '',
+            call.body as UpdateFeedbackSectionRequest // validated
+          )
+        );
+      case 'deleteFeedbackSection':
+        this.feedback.deleteSection(
+          this.me.admin,
+          call.path['sectionId'] ?? ''
+        );
+        return { kind: 'empty', status: 204, headers: {} };
+      case 'createFeedbackLabel':
+        return jsonResponse(
+          201,
+          this.feedback.createLabel(
+            this.me.admin,
+            call.body as CreateFeedbackLabelRequest // validated
+          )
+        );
+      case 'updateFeedbackLabel':
+        return jsonResponse(
+          200,
+          this.feedback.updateLabel(
+            this.me.admin,
+            call.path['labelId'] ?? '',
+            call.body as UpdateFeedbackLabelRequest // validated
+          )
+        );
+      case 'deleteFeedbackLabel':
+        this.feedback.deleteLabel(this.me.admin, call.path['labelId'] ?? '');
+        return { kind: 'empty', status: 204, headers: {} };
+      case 'createFeedbackTopic':
+        return jsonResponse(
+          201,
+          this.feedback.createTopic(
+            call.actor,
+            this.me.admin,
+            call.path['sectionId'] ?? '',
+            call.body as CreateFeedbackTopicRequest // validated
+          )
+        );
+      case 'updateFeedbackTopic':
+        return jsonResponse(
+          200,
+          this.feedback.updateTopic(
+            call.actor,
+            this.me.admin,
+            call.path['topicId'] ?? '',
+            call.body as UpdateFeedbackTopicRequest // validated
+          )
+        );
+      case 'deleteFeedbackTopic':
+        this.feedback.deleteTopic(
+          call.actor,
+          this.me.admin,
+          call.path['topicId'] ?? ''
+        );
+        return { kind: 'empty', status: 204, headers: {} };
+      case 'setFeedbackTopicOutcome':
+        return jsonResponse(
+          200,
+          this.feedback.setOutcome(
+            call.actor,
+            this.me.admin,
+            call.path['topicId'] ?? '',
+            call.body as SetFeedbackOutcomeRequest // validated
+          )
+        );
+      case 'createFeedbackJiraIssue':
+        return jsonResponse(
+          201,
+          this.feedback.createJiraIssue(
+            call.actor,
+            this.me.admin,
+            call.path['topicId'] ?? '',
+            call.body as CreateFeedbackJiraIssueRequest // validated
+          )
+        );
+      case 'requestFeedbackJiraDraft':
+        return jsonResponse(
+          202,
+          this.feedback.requestDraft(
+            call.actor,
+            this.me.admin,
+            call.path['topicId'] ?? '',
+            call.body as FeedbackJiraDraftRequest // validated
+          )
+        );
+      case 'getFeedbackJiraDraft':
+        return jsonResponse(
+          200,
+          this.feedback.getDraft(this.me.admin, call.path['draftId'] ?? '')
+        );
+      case 'updateFeedbackJiraDraft':
+        return jsonResponse(
+          200,
+          this.feedback.updateDraft(
+            call.actor,
+            this.me.admin,
+            call.path['draftId'] ?? '',
+            call.body as UpdateFeedbackJiraDraftRequest // validated
+          )
+        );
+      case 'discardFeedbackJiraDraft':
+        this.feedback.discardDraft(this.me.admin, call.path['draftId'] ?? '');
+        return { kind: 'empty', status: 204, headers: {} };
+      case 'createFeedbackJiraDraftIssue':
+        return jsonResponse(
+          200,
+          this.feedback.createDraftIssue(
+            call.actor,
+            this.me.admin,
+            call.path['draftId'] ?? ''
+          )
+        );
+      case 'addFeedbackTopicToMeeting':
+        return jsonResponse(
+          201,
+          this.feedback.addToMeeting(
+            call.actor,
+            this.me.admin,
+            call.path['topicId'] ?? '',
+            (call.body as AddFeedbackToMeetingRequest).meetingId // validated
+          )
+        );
+      case 'addFeedbackTopicImage':
+        return jsonResponse(
+          201,
+          this.feedback.addImage(
+            call.actor,
+            this.me.admin,
+            call.path['topicId'] ?? '',
+            call.body as Uint8Array // validated
+          )
+        );
+      case 'getFeedbackImage':
+        return this.feedbackImage(call);
+      case 'deleteFeedbackImage':
+        this.feedback.deleteImage(
+          call.actor,
+          this.me.admin,
+          call.path['imageId'] ?? ''
+        );
+        return { kind: 'empty', status: 204, headers: {} };
       case 'getMetrics':
         return jsonResponse(200, this.metrics(call), {
           'Cache-Control': 'no-store',
@@ -1401,9 +1634,9 @@ export class MockAhoyServer {
     }
   }
 
-  /** Names the signed-in person and puts them on a side of a meeting, as an admin would in Team settings › People. */
-  setMe(name: string | null, side: MemberSide): void {
-    this.me = { name, side };
+  /** Names the signed-in person and puts them on a side of a meeting (and admin role), as Team settings › People would. */
+  setMe(name: string | null, side: MemberSide, admin = true): void {
+    this.me = { name, side, admin };
   }
 
   /** The most a question may cap a conversation session at, as the API's `AHOY_MAX_PHASE_BUDGET_AIU` sets it. */
@@ -1677,7 +1910,6 @@ export class MockAhoyServer {
     voyage.chosen = chosen;
     if (body.planningMode !== undefined)
       voyage.story.planningMode = body.planningMode;
-    voyage.story.blindJudge = body.blindJudge ?? false;
     this.world.voyages.set(body.key, voyage);
     this.world.append(voyage, 'story.started', call.actor, {
       phase: 'intake',
@@ -2180,7 +2412,6 @@ export class MockAhoyServer {
       throw new MockProblem('invalid_state', `Story ${story.key} is terminal`);
     const from = story.planningMode ?? 'standard';
     story.planningMode = body.planningMode;
-    story.blindJudge = body.blindJudge ?? false;
     this.world.touch(voyage);
     this.world.append(voyage, 'story.planning_mode_changed', call.actor, {
       from,
@@ -2446,6 +2677,22 @@ export class MockAhoyServer {
   private noteImage(call: Call): MockResponse {
     const id = call.path['imageId'] ?? '';
     const image = this.meetings.noteImage(id);
+    const etag = `"${id}"`;
+    const headers = {
+      'Content-Type': image.mediaType,
+      ETag: etag,
+      'Cache-Control': 'private, max-age=31536000, immutable',
+      'X-Content-Type-Options': 'nosniff',
+    };
+    if (call.headers['if-none-match'] === etag)
+      return { kind: 'empty', status: 304, headers };
+    return { kind: 'bytes', status: 200, headers, body: image.bytes };
+  }
+
+  /** A stakeholder feedback screenshot, served identically to meeting note images. */
+  private feedbackImage(call: Call): MockResponse {
+    const id = call.path['imageId'] ?? '';
+    const image = this.feedback.image(id);
     const etag = `"${id}"`;
     const headers = {
       'Content-Type': image.mediaType,

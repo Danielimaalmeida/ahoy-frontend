@@ -125,7 +125,6 @@ function planned(
     title: 'Show the due date',
     budgetNanoAiu: 40 * AIU,
     planningMode: mode,
-    blindJudge: mode === 'panel',
   });
   advanceUntil(mock, key, (s) => s['status'] === 'awaiting_input');
   if (until === 'asked') return;
@@ -142,6 +141,24 @@ function planned(
     key,
     (s) => s['phase'] === 'plan_review' && s['status'] === 'awaiting_decision'
   );
+}
+
+/** Adds legacy-only judge fields to a panel so compatibility tests use response data, not a current request option. */
+function historicalJudgePlan(
+  mock: TestServer,
+  key: string,
+  overrides: Partial<PlanPanel> = {}
+): void {
+  const voyage = mock.server.state.voyages.get(key)!;
+  const latest = voyage.panels.at(-1)!;
+  voyage.panels[voyage.panels.length - 1] = {
+    ...latest,
+    summary: 'Simulated judge: the drafts changed nothing in its own plan.',
+    planChanged: false,
+    changes: null,
+    judgeFirstPlan: '# Own plan (simulated)\n',
+    ...overrides,
+  };
 }
 
 /** The section's panel, or null when the tab shows none. */
@@ -216,6 +233,7 @@ describe('the Plan tab: Plan panel', () => {
   it('shows the latest panel of a panel voyage: the judge, and the drafts best first with their scores', async () => {
     const mock = testServer();
     planned(mock, 'PANEL-1', 'panel', 'review');
+    historicalJudgePlan(mock, 'PANEL-1');
     const page = await open('/voyages/PANEL-1/plan', mock);
 
     const panel = section(page)!;
@@ -307,6 +325,7 @@ describe('the Plan tab: Plan panel', () => {
   it('lazily reads and toggles the judge’s initial plan, sharing the detail with drafts', async () => {
     const mock = testServer();
     planned(mock, 'PANEL-1', 'panel', 'review');
+    historicalJudgePlan(mock, 'PANEL-1');
     const page = await open('/voyages/PANEL-1/plan', mock);
     expect(panelPlanRequests(page)).toHaveLength(0);
     expect(text(judgePlanButton(page))).toBe('Check for judge’s initial plan');
@@ -332,13 +351,11 @@ describe('the Plan tab: Plan panel', () => {
   it('handles a missing initial plan without a toggle and reuses a draft detail read', async () => {
     const mock = testServer();
     planned(mock, 'PANEL-1', 'panel', 'review');
-    const voyage = mock.server.state.voyages.get('PANEL-1')!;
-    const latest = voyage.panels.at(-1)!;
-    voyage.panels[voyage.panels.length - 1] = {
-      ...latest,
+    historicalJudgePlan(mock, 'PANEL-1', {
       judgeFirstPlan: null,
       planChanged: null,
-    };
+      changes: null,
+    });
     const page = await open('/voyages/PANEL-1/plan', mock);
     showPlan(cards(page)[0]!).click();
     await flush(page);
@@ -357,12 +374,7 @@ describe('the Plan tab: Plan panel', () => {
   it('retries a failed judge plan read and reports an absent plan', async () => {
     const mock = testServer();
     planned(mock, 'PANEL-1', 'panel', 'review');
-    const voyage = mock.server.state.voyages.get('PANEL-1')!;
-    const latest = voyage.panels.at(-1)!;
-    voyage.panels[voyage.panels.length - 1] = {
-      ...latest,
-      judgeFirstPlan: null,
-    };
+    historicalJudgePlan(mock, 'PANEL-1', { judgeFirstPlan: null });
     const page = await open('/voyages/PANEL-1/plan', mock);
     mock.server.switches.failNext = 503;
     judgePlanButton(page)!.click();
@@ -388,9 +400,7 @@ describe('the Plan tab: Plan panel', () => {
     async (judgeAsked, expected) => {
       const mock = testServer();
       planned(mock, 'PANEL-1', 'panel', 'review');
-      const voyage = mock.server.state.voyages.get('PANEL-1')!;
-      const latest = voyage.panels.at(-1)!;
-      voyage.panels[voyage.panels.length - 1] = { ...latest, judgeAsked };
+      historicalJudgePlan(mock, 'PANEL-1', { judgeAsked });
       const page = await open('/voyages/PANEL-1/plan', mock);
       expect(text(section(page)!.querySelector('.panel__asked'))).toBe(
         expected
@@ -436,13 +446,11 @@ describe('the Plan tab: Plan panel', () => {
   it('can show an initial plan when the judge paused after reading drafts without a judge summary', async () => {
     const mock = testServer();
     planned(mock, 'PANEL-1', 'panel', 'review');
-    const voyage = mock.server.state.voyages.get('PANEL-1')!;
-    const latest = voyage.panels.at(-1)!;
-    voyage.panels[voyage.panels.length - 1] = {
-      ...latest,
+    historicalJudgePlan(mock, 'PANEL-1', {
       judge: null,
       judgeAsked: 'compare',
-    };
+      summary: null,
+    });
     const page = await open('/voyages/PANEL-1/plan', mock);
     expect(text(section(page)!.querySelector('.panel__judge'))).toContain(
       'Judge paused to ask questions.'
@@ -692,12 +700,9 @@ describe('the Plan tab: Plan panel', () => {
     it('renders the judge’s initial plan as untrusted markdown', async () => {
       const mock = testServer();
       planned(mock, 'PANEL-1', 'panel', 'review');
-      const voyage = mock.server.state.voyages.get('PANEL-1')!;
-      const latest = voyage.panels.at(-1)!;
-      voyage.panels[voyage.panels.length - 1] = {
-        ...latest,
+      historicalJudgePlan(mock, 'PANEL-1', {
         judgeFirstPlan: `# Judge plan\n\n${hostile}\n\n[a link](javascript:alert(1))`,
-      };
+      });
       const page = await open('/voyages/PANEL-1/plan', mock);
       judgePlanButton(page)!.click();
       await flush(page);

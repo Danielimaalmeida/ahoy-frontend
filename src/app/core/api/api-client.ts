@@ -125,6 +125,11 @@ import {
   isStoryStateDocument,
   isConversation,
   isConversationList,
+  isFeedbackBoard,
+  isFeedbackLabel,
+  isFeedbackSection,
+  isFeedbackJiraDraft,
+  isFeedbackTopic,
 } from './guards';
 import type {
   DeployRequest,
@@ -325,6 +330,22 @@ import type {
   NewConversation,
   ProposalIssueRequest,
   ProposalTopicRequest,
+  AddFeedbackToMeetingRequest,
+  CreateFeedbackJiraIssueRequest,
+  FeedbackJiraDraft,
+  FeedbackJiraDraftRequest,
+  UpdateFeedbackJiraDraftRequest,
+  CreateFeedbackLabelRequest,
+  CreateFeedbackSectionRequest,
+  CreateFeedbackTopicRequest,
+  FeedbackBoard,
+  FeedbackLabel,
+  FeedbackSection,
+  FeedbackTopic,
+  SetFeedbackOutcomeRequest,
+  UpdateFeedbackLabelRequest,
+  UpdateFeedbackSectionRequest,
+  UpdateFeedbackTopicRequest,
 } from './types';
 import { MEETING_NOTE_IMAGE_TYPES } from './types';
 import type { EvidenceFile } from '@domain/browser-runs';
@@ -1985,6 +2006,279 @@ export class ApiClient {
       `/conversation-proposals/${segment(proposalId)}/meeting-topic`,
       body,
       isConversation
+    );
+  }
+
+  /** All stakeholder feedback sections and topics. 0 AIU. */
+  getFeedbackBoard(): Promise<ApiResult<FeedbackBoard>> {
+    return this.get('getFeedbackBoard', '/feedback', isFeedbackBoard);
+  }
+
+  /** Creates a new stakeholder feedback section (Product team only). 0 AIU. */
+  createFeedbackSection(
+    body: CreateFeedbackSectionRequest
+  ): Promise<ApiResult<FeedbackSection>> {
+    return this.post(
+      'createFeedbackSection',
+      '/feedback/sections',
+      body,
+      isFeedbackSection
+    );
+  }
+
+  /** Renames or archives/unarchives a feedback section (Product team only). 0 AIU. */
+  updateFeedbackSection(
+    sectionId: string,
+    body: UpdateFeedbackSectionRequest
+  ): Promise<ApiResult<FeedbackSection>> {
+    return this.send(
+      'updateFeedbackSection',
+      isFeedbackSection,
+      this.http.patch<unknown>(
+        this.url(`/feedback/sections/${segment(sectionId)}`),
+        body,
+        { observe: 'response', timeout: REQUEST_TIMEOUT_MS }
+      )
+    );
+  }
+
+  /** Deletes an empty feedback section (Product team only). 0 AIU. */
+  deleteFeedbackSection(sectionId: string): Promise<ApiResult<null>> {
+    return this.delete(
+      'deleteFeedbackSection',
+      `/feedback/sections/${segment(sectionId)}`
+    );
+  }
+
+  /** Adds a label topics can be given (Product team only). 0 AIU. */
+  createFeedbackLabel(
+    body: CreateFeedbackLabelRequest
+  ): Promise<ApiResult<FeedbackLabel>> {
+    return this.post(
+      'createFeedbackLabel',
+      '/feedback/labels',
+      body,
+      isFeedbackLabel
+    );
+  }
+
+  /** Renames a feedback label; its topics keep it (Product team only). 0 AIU. */
+  updateFeedbackLabel(
+    labelId: string,
+    body: UpdateFeedbackLabelRequest
+  ): Promise<ApiResult<FeedbackLabel>> {
+    return this.send(
+      'updateFeedbackLabel',
+      isFeedbackLabel,
+      this.http.patch<unknown>(
+        this.url(`/feedback/labels/${segment(labelId)}`),
+        body,
+        { observe: 'response', timeout: REQUEST_TIMEOUT_MS }
+      )
+    );
+  }
+
+  /** Deletes a feedback label; its topics are left without one (Product team only). 0 AIU. */
+  deleteFeedbackLabel(labelId: string): Promise<ApiResult<null>> {
+    return this.delete(
+      'deleteFeedbackLabel',
+      `/feedback/labels/${segment(labelId)}`
+    );
+  }
+
+  /** Adds a new stakeholder feedback topic inside an active section. 0 AIU. */
+  createFeedbackTopic(
+    sectionId: string,
+    body: CreateFeedbackTopicRequest
+  ): Promise<ApiResult<FeedbackTopic>> {
+    return this.post(
+      'createFeedbackTopic',
+      `/feedback/sections/${segment(sectionId)}/topics`,
+      body,
+      isFeedbackTopic
+    );
+  }
+
+  /** Edits a feedback topic, reclassifies its type, or moves it to another active section. 0 AIU. */
+  updateFeedbackTopic(
+    topicId: string,
+    body: UpdateFeedbackTopicRequest
+  ): Promise<ApiResult<FeedbackTopic>> {
+    return this.send(
+      'updateFeedbackTopic',
+      isFeedbackTopic,
+      this.http.patch<unknown>(
+        this.url(`/feedback/topics/${segment(topicId)}`),
+        body,
+        { observe: 'response', timeout: REQUEST_TIMEOUT_MS }
+      )
+    );
+  }
+
+  /** Deletes a feedback topic. 0 AIU. */
+  deleteFeedbackTopic(topicId: string): Promise<ApiResult<null>> {
+    return this.delete(
+      'deleteFeedbackTopic',
+      `/feedback/topics/${segment(topicId)}`
+    );
+  }
+
+  /** Moves a feedback topic between `to_look` and `looked` with an outcome (Product team only). 0 AIU. */
+  setFeedbackTopicOutcome(
+    topicId: string,
+    body: SetFeedbackOutcomeRequest
+  ): Promise<ApiResult<FeedbackTopic>> {
+    return this.send(
+      'setFeedbackTopicOutcome',
+      isFeedbackTopic,
+      this.http.put<unknown>(
+        this.url(`/feedback/topics/${segment(topicId)}/outcome`),
+        body,
+        { observe: 'response', timeout: REQUEST_TIMEOUT_MS }
+      )
+    );
+  }
+
+  /** Creates a Jira issue from a feedback topic and moves the topic to `looked` (Product team only). 0 AIU. */
+  createFeedbackJiraIssue(
+    topicId: string,
+    body: CreateFeedbackJiraIssueRequest
+  ): Promise<ApiResult<FeedbackTopic>> {
+    return this.post(
+      'createFeedbackJiraIssue',
+      `/feedback/topics/${segment(topicId)}/jira-issue`,
+      body,
+      isFeedbackTopic
+    );
+  }
+
+  /**
+   * Asks the agent to draft a feedback topic's Jira issue: a defect report for a Bug, a story for a Story or a Task
+   * (Product team only). May spend AIU: needs `confirmSpend`. The answer is 202.
+   */
+  requestFeedbackJiraDraft(
+    topicId: string,
+    body: FeedbackJiraDraftRequest
+  ): Promise<ApiResult<FeedbackJiraDraft>> {
+    return this.post(
+      'requestFeedbackJiraDraft',
+      `/feedback/topics/${segment(topicId)}/jira-draft`,
+      body,
+      isFeedbackJiraDraft
+    );
+  }
+
+  /** One feedback Jira draft, with its story or defect once the agent has written it. */
+  getFeedbackJiraDraft(draftId: string): Promise<ApiResult<FeedbackJiraDraft>> {
+    return this.get(
+      'getFeedbackJiraDraft',
+      `/feedback/drafts/${segment(draftId)}`,
+      isFeedbackJiraDraft
+    );
+  }
+
+  /** Saves a person's edit of a ready draft: its project, issue type, story or defect. 0 AIU. */
+  updateFeedbackJiraDraft(
+    draftId: string,
+    body: UpdateFeedbackJiraDraftRequest
+  ): Promise<ApiResult<FeedbackJiraDraft>> {
+    return this.send(
+      'updateFeedbackJiraDraft',
+      isFeedbackJiraDraft,
+      this.http.patch<unknown>(
+        this.url(`/feedback/drafts/${segment(draftId)}`),
+        body,
+        { observe: 'response', timeout: REQUEST_TIMEOUT_MS }
+      )
+    );
+  }
+
+  /** Discards a draft not yet in Jira, stopping its run ("Write it again" then asks for a new one). The answer is 204. */
+  discardFeedbackJiraDraft(draftId: string): Promise<ApiResult<null>> {
+    return this.delete(
+      'discardFeedbackJiraDraft',
+      `/feedback/drafts/${segment(draftId)}`
+    );
+  }
+
+  /** Creates a ready draft in Jira and moves its topic to `looked`. Writes to Jira; a second call creates nothing. */
+  createFeedbackJiraDraftIssue(
+    draftId: string
+  ): Promise<ApiResult<FeedbackJiraDraft>> {
+    return this.post(
+      'createFeedbackJiraDraftIssue',
+      `/feedback/drafts/${segment(draftId)}/jira-issue`,
+      null,
+      isFeedbackJiraDraft
+    );
+  }
+
+  /** Adds a feedback topic to a planned or running meeting's agenda (stays in `to_look`). 0 AIU. */
+  addFeedbackTopicToMeeting(
+    topicId: string,
+    body: AddFeedbackToMeetingRequest
+  ): Promise<ApiResult<FeedbackTopic>> {
+    return this.post(
+      'addFeedbackTopicToMeeting',
+      `/feedback/topics/${segment(topicId)}/meeting`,
+      body,
+      isFeedbackTopic
+    );
+  }
+
+  /** Uploads a screenshot (PNG, JPEG, WebP or GIF, at most 5 MiB) onto a feedback topic. 0 AIU. */
+  addFeedbackTopicImage(
+    topicId: string,
+    image: Blob
+  ): Promise<ApiResult<FeedbackTopic>> {
+    return this.send(
+      'addFeedbackTopicImage',
+      isFeedbackTopic,
+      this.http.post<unknown>(
+        this.url(`/feedback/topics/${segment(topicId)}/images`),
+        image,
+        {
+          observe: 'response',
+          timeout: IMAGE_TIMEOUT_MS,
+          headers: new HttpHeaders({ 'Content-Type': image.type }),
+        }
+      )
+    );
+  }
+
+  /** Reads the bytes of a feedback topic image, to display through an object URL. 0 AIU. */
+  async getFeedbackImage(imageId: string): Promise<ApiResult<Blob>> {
+    const op = 'getFeedbackImage';
+    try {
+      const response = await firstValueFrom(
+        this.http.get(this.url(`/feedback/images/${segment(imageId)}`), {
+          observe: 'response',
+          responseType: 'blob',
+          timeout: IMAGE_TIMEOUT_MS,
+        })
+      );
+      const [type = ''] = (response.headers.get('Content-Type') ?? '').split(
+        ';'
+      );
+      const known = MEETING_NOTE_IMAGE_TYPES.find((t) => t === type.trim());
+      if (response.body === null || known === undefined)
+        return fail(
+          invalidResponse(
+            op,
+            `the answer is not an image (${type || 'no type'})`
+          )
+        );
+      return ok(new Blob([response.body], { type: known }));
+    } catch (thrown: unknown) {
+      return fail(toApiError(op, await withTextError(thrown)));
+    }
+  }
+
+  /** Removes an image from a feedback topic. 0 AIU. */
+  deleteFeedbackImage(imageId: string): Promise<ApiResult<null>> {
+    return this.delete(
+      'deleteFeedbackImage',
+      `/feedback/images/${segment(imageId)}`
     );
   }
 

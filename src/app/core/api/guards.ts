@@ -236,6 +236,24 @@ import {
   type JiraBacklogIssue,
   type KnowledgeReview,
   type KnowledgeReviewList,
+  FEEDBACK_BUCKETS,
+  FEEDBACK_JIRA_DRAFT_STATUSES,
+  FEEDBACK_JIRA_DRAFT_TEMPLATES,
+  FEEDBACK_JIRA_ISSUE_TYPES,
+  FEEDBACK_OUTCOME_KINDS,
+  FEEDBACK_TOPIC_TYPES,
+  type DefectScreenshot,
+  type DefectTemplate,
+  type FeedbackBoard,
+  type FeedbackConversationLink,
+  type FeedbackImage,
+  type FeedbackJiraDraft,
+  type FeedbackJiraDraftSummary,
+  type FeedbackMeetingLink,
+  type FeedbackLabel,
+  type FeedbackOutcome,
+  type FeedbackSection,
+  type FeedbackTopic,
   PR_COMMENT_KINDS,
   PR_COMMENT_REPLY_STATUSES,
   PR_COMMENT_RULINGS,
@@ -3350,4 +3368,200 @@ export const isFlowBoard = guard<FlowBoard>(
     truncated: flag,
     items: arrayOf(flowItem),
   })
+);
+
+const feedbackImage = shape<FeedbackImage>({
+  id: uuid,
+  mediaType: oneOf(MEETING_NOTE_IMAGE_TYPES),
+  byteSize: positive,
+  createdAt: timestamp,
+});
+
+const feedbackConversationLink = shape<FeedbackConversationLink>({
+  id: uuid,
+  key: patterned('a conversation key like CONV-1', /^CONV-[1-9][0-9]*$/, 60),
+  title: text,
+  summary: nullable(text),
+  updatedAt: timestamp,
+});
+
+const feedbackMeetingLink = shape<FeedbackMeetingLink>({
+  meetingId: uuid,
+  meetingTitle: text,
+  meetingStartsAt: timestamp,
+  topicId: uuid,
+});
+
+const feedbackOutcome = shape<FeedbackOutcome>({
+  kind: oneOf(FEEDBACK_OUTCOME_KINDS),
+  jiraKey: nullable(text),
+  jiraStatus: nullable(text),
+  jiraStatusDone: flag,
+  decidedAt: timestamp,
+  decidedBy: actor,
+  decidedByName: nullable(text),
+});
+
+const feedbackJiraDraftSummary = shape<FeedbackJiraDraftSummary>({
+  id: uuid,
+  status: oneOf(FEEDBACK_JIRA_DRAFT_STATUSES),
+  issueType: oneOf(FEEDBACK_JIRA_ISSUE_TYPES),
+});
+
+const feedbackTopic = shape<FeedbackTopic>({
+  id: uuid,
+  sectionId: uuid,
+  title: nonEmptyText,
+  description: text,
+  stakeholderType: oneOf(FEEDBACK_TOPIC_TYPES),
+  type: oneOf(FEEDBACK_TOPIC_TYPES),
+  labelId: nullable(uuid),
+  bucket: oneOf(FEEDBACK_BUCKETS),
+  outcome: nullable(feedbackOutcome),
+  images: arrayOf(feedbackImage),
+  conversations: arrayOf(feedbackConversationLink),
+  meetings: arrayOf(feedbackMeetingLink),
+  jiraDraft: nullable(feedbackJiraDraftSummary),
+  createdBy: actor,
+  createdByName: nullable(text),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+});
+
+const feedbackSection = shape<FeedbackSection>({
+  id: uuid,
+  name: nonEmptyText,
+  position: count,
+  archivedAt: nullable(timestamp),
+  createdBy: actor,
+  createdAt: timestamp,
+  toLookCount: count,
+  lookedCount: count,
+});
+
+const feedbackLabel = shape<FeedbackLabel>({
+  id: uuid,
+  name: nonEmptyText,
+  createdAt: timestamp,
+});
+
+/** One feedback label, as `createFeedbackLabel` and `updateFeedbackLabel` answer it. */
+export const isFeedbackLabel = guard<FeedbackLabel>(
+  'FeedbackLabel',
+  feedbackLabel
+);
+
+/** One stakeholder feedback section, as `createFeedbackSection` and `updateFeedbackSection` answer it. */
+export const isFeedbackSection = guard<FeedbackSection>(
+  'FeedbackSection',
+  feedbackSection
+);
+
+/** One stakeholder feedback topic, as feedback topic mutations answer it. */
+export const isFeedbackTopic = guard<FeedbackTopic>(
+  'FeedbackTopic',
+  feedbackTopic
+);
+
+/** The full Stakeholder feedback board, as `getFeedbackBoard` answers it. */
+export const isFeedbackBoard = guard<FeedbackBoard>(
+  'FeedbackBoard',
+  shape<FeedbackBoard>({
+    sections: arrayOf(feedbackSection),
+    labels: arrayOf(feedbackLabel),
+    topics: arrayOf(feedbackTopic),
+    totalToLookCount: count,
+    defaultJiraProject: nullable(text),
+  })
+);
+
+const defectScreenshot = shape<DefectScreenshot>({
+  image: wholeNumber('a screenshot position from 1 to 10', 1, 10),
+  shows: boundedText('text of 1 to 500 characters', 1, 500),
+});
+
+const boundedList = (item: Check, min: number, max: number): Check => {
+  const items = arrayOf(item);
+  return (value, at) =>
+    items(value, at) ??
+    (Array.isArray(value) && (value.length < min || value.length > max)
+      ? `${at} must hold ${min} to ${max} items`
+      : null);
+};
+
+/** A defect report in its template: every field present, each text within its length, 1 to 20 steps. */
+const defectTemplate = shape<DefectTemplate>({
+  title: boundedText('a title of 1 to 255 characters', 1, 255),
+  summary: storySection,
+  stepsToReproduce: boundedList(storyText, 1, 20),
+  expected: storyText,
+  actual: storyText,
+  environment: nullable(storyText),
+  screenshots: boundedList(defectScreenshot, 0, 10),
+  openQuestions: boundedList(storyText, 0, 20),
+});
+
+/**
+ * A draft holds only its own template's content: a ready one has it, a drafting or failed one has none, and a
+ * created one keeps it when it still reads. A failed one says why; a created one has its issue; an edit names who and
+ * when.
+ */
+const feedbackDraftConsistency: Check = (value, at) => {
+  if (!isRecord(value)) return null;
+  const status = value['status'];
+  const own = value['template'] === 'defect' ? 'defect' : 'story';
+  const other = own === 'defect' ? 'story' : 'defect';
+  if ((value['editedBy'] === null) !== (value['editedAt'] === null))
+    return `${at}.editedBy and editedAt must be set together`;
+  if (value[other] !== null)
+    return `${at}.${other} must be null for a ${own} draft`;
+  if (status === 'ready' && value[own] === null)
+    return `${at}.${own} must be set for a ready draft`;
+  if ((status === 'drafting' || status === 'failed') && value[own] !== null)
+    return `${at}.${own} must be null while the draft is ${String(status)}`;
+  if ((status === 'failed') !== (value['failure'] !== null))
+    return `${at}.failure must be set exactly when the draft failed`;
+  if ((status === 'created') !== (value['jiraKey'] !== null))
+    return `${at}.jiraKey must be set exactly when the draft was created`;
+  return null;
+};
+
+/**
+ * A feedback topic's Jira draft, as `requestFeedbackJiraDraft`, `getFeedbackJiraDraft`, `updateFeedbackJiraDraft` and
+ * `createFeedbackJiraDraftIssue` answer it.
+ */
+export const isFeedbackJiraDraft = guard<FeedbackJiraDraft>(
+  'FeedbackJiraDraft',
+  (value, at) =>
+    shape<FeedbackJiraDraft>({
+      id: uuid,
+      topicId: uuid,
+      topicTitle: text,
+      issueType: oneOf(FEEDBACK_JIRA_ISSUE_TYPES),
+      template: oneOf(FEEDBACK_JIRA_DRAFT_TEMPLATES),
+      projectKey: nullable(nonEmptyText),
+      status: oneOf(FEEDBACK_JIRA_DRAFT_STATUSES),
+      story: nullable(storyTemplate),
+      defect: nullable(defectTemplate),
+      failure: nullable(text),
+      editedBy: nullable(actor),
+      editedAt: nullable(timestamp),
+      spentNanoAiu: nanoAiu,
+      jiraKey: nullable(
+        patterned('a Jira key like FIN-12', /^[A-Z][A-Z0-9_]*-[0-9]+$/, 60)
+      ),
+      jiraUrl: nullable(patterned('an https URL', /^https:\/\/\S+$/, 2000)),
+      jiraCreatedBy: nullable(actor),
+      jiraCreatedAt: nullable(timestamp),
+      run: nullable(
+        shape<NonNullable<FeedbackJiraDraft['run']>>({
+          status: text,
+          budgetNanoAiu: positive,
+          nanoAiu,
+          cancelRequested: flag,
+        })
+      ),
+      createdBy: actor,
+      createdAt: timestamp,
+    })(value, at) ?? feedbackDraftConsistency(value, at)
 );

@@ -627,7 +627,7 @@ export type SetStoryPlanningModeRequest =
  */
 export type PlanPanelMember = Schemas['PlanPanelMember'];
 
-/** One panel run; `judgeAsked` is in summaries, while `judgeFirstPlan` is only in `getRunPlanPanel`. */
+/** One panel run; legacy `judgeFirstPlan` details are only in `getRunPlanPanel`. */
 export type PlanPanel = Schemas['PlanPanel'];
 
 /** Answer of `listStoryPlanPanels`: newest first, without draft plans or the judge's initial plan. */
@@ -1657,6 +1657,8 @@ export const CONVERSATION_CONTEXT_KINDS = listOf<ConversationContextKind>()([
   'defect',
   'figma',
   'repository',
+  'feedback_item',
+  'feedback_section',
 ]);
 
 /** One pinned item, with what the page shows for it. */
@@ -1714,3 +1716,76 @@ export type ConversationContextChange = Schemas['ConversationContextChange'];
 
 /** Body of `askConversation`; it may start a session that spends AIU, so `confirmSpend` is required. */
 export type ConversationTurnRequest = Schemas['ConversationTurnRequest'];
+
+/** How a stakeholder feedback topic is classified. */
+export type FeedbackTopicType = Schemas['FeedbackTopicType'];
+export const FEEDBACK_TOPIC_TYPES = listOf<FeedbackTopicType>()([
+  'defect',
+  'feature',
+  'unsure',
+]);
+
+/** Which triage bucket a stakeholder feedback topic is in. */
+export type FeedbackBucket = Schemas['FeedbackBucket'];
+export const FEEDBACK_BUCKETS = listOf<FeedbackBucket>()(['to_look', 'looked']);
+
+/** How a stakeholder feedback topic reached `looked`. */
+export type FeedbackOutcomeKind = Schemas['FeedbackOutcomeKind'];
+export const FEEDBACK_OUTCOME_KINDS = listOf<FeedbackOutcomeKind>()([
+  'jira',
+  'looked_at',
+  'resolved',
+  'not_now',
+]);
+
+/** Jira issue type when creating a ticket from a feedback topic. */
+export type FeedbackJiraIssueType = Schemas['FeedbackJiraIssueType'];
+export const FEEDBACK_JIRA_ISSUE_TYPES = listOf<FeedbackJiraIssueType>()([
+  'Bug',
+  'Story',
+  'Task',
+]);
+
+export type FeedbackImage = Schemas['FeedbackImage'];
+export type FeedbackConversationLink = Schemas['FeedbackConversationLink'];
+export type FeedbackMeetingLink = Schemas['FeedbackMeetingLink'];
+export type FeedbackOutcome = Schemas['FeedbackOutcome'];
+export type FeedbackTopic = Schemas['FeedbackTopic'];
+export type FeedbackSection = Schemas['FeedbackSection'];
+export type FeedbackLabel = Schemas['FeedbackLabel'];
+export type CreateFeedbackLabelRequest = Schemas['CreateFeedbackLabelRequest'];
+export type UpdateFeedbackLabelRequest = Schemas['UpdateFeedbackLabelRequest'];
+export type FeedbackBoard = Schemas['FeedbackBoard'];
+export type CreateFeedbackSectionRequest =
+  Schemas['CreateFeedbackSectionRequest'];
+export type UpdateFeedbackSectionRequest =
+  Schemas['UpdateFeedbackSectionRequest'];
+export type CreateFeedbackTopicRequest = Schemas['CreateFeedbackTopicRequest'];
+export type UpdateFeedbackTopicRequest = Schemas['UpdateFeedbackTopicRequest'];
+export type SetFeedbackOutcomeRequest = Schemas['SetFeedbackOutcomeRequest'];
+export type CreateFeedbackJiraIssueRequest =
+  Schemas['CreateFeedbackJiraIssueRequest'];
+export type AddFeedbackToMeetingRequest =
+  Schemas['AddFeedbackToMeetingRequest'];
+
+/** Where an agent's Jira draft of a feedback topic is: being written, ready to review, failed, or in Jira. */
+export type FeedbackJiraDraftStatus = Schemas['FeedbackJiraDraftStatus'];
+export const FEEDBACK_JIRA_DRAFT_STATUSES = listOf<FeedbackJiraDraftStatus>()([
+  'drafting',
+  'ready',
+  'failed',
+  'created',
+]);
+
+/** Which template a draft is written in: `story` for a Story or Task, `defect` for a Bug. */
+export type FeedbackJiraDraftTemplate = Schemas['FeedbackJiraDraftTemplate'];
+export const FEEDBACK_JIRA_DRAFT_TEMPLATES =
+  listOf<FeedbackJiraDraftTemplate>()(['story', 'defect']);
+
+export type DefectScreenshot = Schemas['DefectScreenshot'];
+export type DefectTemplate = Schemas['DefectTemplate'];
+export type FeedbackJiraDraftSummary = Schemas['FeedbackJiraDraftSummary'];
+export type FeedbackJiraDraft = Schemas['FeedbackJiraDraft'];
+export type FeedbackJiraDraftRequest = Schemas['FeedbackJiraDraftRequest'];
+export type UpdateFeedbackJiraDraftRequest =
+  Schemas['UpdateFeedbackJiraDraftRequest'];

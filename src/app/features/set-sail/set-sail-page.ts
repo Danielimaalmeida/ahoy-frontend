@@ -27,7 +27,6 @@ import {
   PLAN_PANEL_ORIGIN_LABELS,
 } from '@domain/plan-panel';
 import {
-  BLIND_JUDGE_HELP,
   DEFAULT_PLANNING_MODE,
   plannersLabel,
   planningModeChoices,
@@ -297,19 +296,6 @@ function singleText(value: unknown): string | null {
                 [options]="planningChoices()"
                 formControlName="planningMode"
               />
-              @if (values().planningMode === 'panel') {
-                <label>
-                  <input
-                    type="checkbox"
-                    formControlName="blindJudge"
-                    aria-describedby="set-sail-blind-help"
-                  />
-                  Blind judge
-                </label>
-                <span class="ah-hint" id="set-sail-blind-help">{{
-                  blindJudgeHelp
-                }}</span>
-              }
               @if (panelModels(); as panel) {
                 <dl class="set-sail__facts">
                   <dt>Panel planners</dt>
@@ -497,7 +483,6 @@ export class SetSailPage {
     planningMode: new FormControl<PlanningMode>(DEFAULT_PLANNING_MODE, {
       nonNullable: true,
     }),
-    blindJudge: new FormControl(false, { nonNullable: true }),
     models: new FormGroup({
       planning: modelGroup(),
       implementation: modelGroup(),
@@ -545,8 +530,6 @@ export class SetSailPage {
   protected readonly planningChoices = computed(() =>
     planningModeChoices(this.catalog()?.planPanel?.panelists.length ?? null)
   );
-  protected readonly blindJudgeHelp = BLIND_JUDGE_HELP;
-
   /** The panel's planners and judge in the catalogue's words; null while the catalogue is not read or lists no panel. */
   protected readonly panelModels = computed(() => {
     const catalog = this.catalog();
@@ -566,7 +549,7 @@ export class SetSailPage {
   /** "Before you sail": how the voyage will be planned. */
   protected readonly planningSummary = computed(() =>
     this.values().planningMode === 'panel'
-      ? `A panel, ${plannersLabel(this.catalog()?.planPanel?.panelists.length ?? null).toLowerCase()} and a judge${this.values().blindJudge ? ' · blind judge' : ''}`
+      ? `A panel, ${plannersLabel(this.catalog()?.planPanel?.panelists.length ?? null).toLowerCase()} and a judge who sees their plans before writing the final plan`
       : 'One planner'
   );
 

@@ -205,10 +205,11 @@ export interface paths {
      * @description Every story that is not `terminal` or `cancelled`, and the ones that reached `done` in the last `doneDays`
      *     days, most recently changed first, at most 200 (`truncated` says the list was cut). Each comes with when it
      *     entered its phase (its newest `story.phase_changed` event, else its creation), its questions waiting for an
-     *     answer, its work packages counted by status, its pull requests as the gates last saw them (`unknown` before a
-     *     gate read one), the slot lease it holds, its newest release to TEST for each repository and its newest
+     *     answer, its work packages counted by status, its pull requests as GitHub last reported them (`unknown` before a
+     *     gate or the reconciler read one), the slot lease it holds, its newest release to TEST for each repository and its newest
      *     acceptance evaluation. Jira items not started in Ahoy are not here: the page reads them from `/jira/backlog`,
-     *     keeping those whose status is one of the Jira settings' `readyStatuses`. Read-only and 0 AIU.
+     *     keeping those whose status is one of the Jira settings' `readyStatuses`. The reconciler refreshes PR states
+     *     alongside its five-minute comment count at the delivery gate and after Done. Read-only and 0 AIU.
      */
     readonly get: operations['getFlow'];
     readonly put?: never;
@@ -681,8 +682,8 @@ export interface paths {
      * @description `standard` plans the story with one planner, as before. `panel` has three cheaper planners (the models
      *     `GET /models` lists under `planPanel.panelists`) each plan it on their own and in parallel, then a judge (the
      *     first of `planPanel.judge.models` the owner's Copilot account may use) reads and rates the drafts from 1 to 10
-     *     and writes the final plan (`GET /stories/{key}/plan-panels`). With `blindJudge: true`, it first writes its own plan
-     *     without seeing the drafts, then reads them and adjusts its plan. A panel run
+     *     and writes the final plan (`GET /stories/{key}/plan-panels`). The judge reads the drafts before writing its final
+     *     plan. A panel run
      *     costs more than a planner's: its cap and its deadline are the planning phase's times two, and the story's own
      *     budget is still the hard stop. The model chosen for the `planning` slot is not used in panel mode.
      *
@@ -691,7 +692,7 @@ export interface paths {
      *     they asked (a question several of them asked comes once) and asks a person all of it, and the run ends
      *     `awaiting_input`. When the person has answered, the next run has every planner plan again with all the questions
      *     and all the answers, whichever of them asked, and no planner may ask again. The judge sees these answers and may
-     *     ask once after seeing the drafts, never during its blind first plan. The run ends `awaiting_input` with
+     *     ask once after reading the drafts. The run ends `awaiting_input` with
      *     drafts kept, and the judge continues with the answers and drafts. If cached drafts cannot be read, planners run
      *     again. With no questions, the panel plans and the judge judges in one run.
      *
@@ -870,11 +871,12 @@ export interface paths {
       readonly cookie?: never;
     };
     /**
-     * The screenshots of a delivery send-back an implementation run was seeded with, for the implementation workflow.
+     * The screenshots an implementation run was seeded with for a delivery send-back or a follow-up brief, for the implementation workflow.
      * @description The implementation workflow fetches them before the agent starts, with the runner key, like `getRunDesignTrees`:
      *     the screenshots that did not fit in the run's context (60 000 characters) reach the agent this way, under
-     *     `rework/screenshots/`. Served only while the run is an implementation run that is queued or running; any other
-     *     run is `404`. `401 unauthenticated` without the key, with another, or while none is generated. 0 AIU.
+     *     `rework/screenshots/` (send-back) or `follow-up/screenshots/` (follow-up brief). The endpoint applies no cap of its
+     *     own: the workflow step keeps to 5 MiB per image, 15 images and 12 MiB in all. Served only while the run is an
+     *     implementation run that is queued or running; any other run is `404`. `401 unauthenticated` without the key, with another, or while none is generated. 0 AIU.
      */
     readonly get: operations['getRunDecisionImages'];
     readonly put?: never;
@@ -2661,9 +2663,12 @@ export interface paths {
     /**
      * Replace what the agent reads. Its owner only. 0 AIU.
      * @description At most 12 items, 3 of them repositories and 3 Figma links, none twice: a Jira key, a meeting topic's id, a
-     *     defect of the defect watch (its Jira key), a Figma link, or a repository alias of the content repository's
-     *     routing. Pinning reads nothing; a session reads them when it starts. A warm session read the old context, so it
-     *     is stopped, and the next question starts a new one. `409 invalid_state` while a question waits or is answered.
+     *     defect of the defect watch (its Jira key), a Figma link, a repository alias of the content repository's
+     *     routing, a stakeholder feedback topic's id (`feedback_item`: its text and screenshots) or a feedback section's id
+     *     (`feedback_section`: its topics' text). Pinning reads nothing and starts no session (0 AIU); a session reads
+     *     them when it starts. A pinned feedback topic lists the conversation among its `conversations` for the Product
+     *     team. A warm session read the old context, so it is stopped, and the next question starts a new one.
+     *     `409 invalid_state` while a question waits or is answered.
      */
     readonly put: operations['setConversationContext'];
     readonly post?: never;
@@ -4282,6 +4287,336 @@ export interface paths {
     readonly patch?: never;
     readonly trace?: never;
   };
+  readonly '/feedback': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    /**
+     * Every feedback section and topic for the Product › Stakeholder feedback view.
+     * @description Returns all active and archived sections with their counts and every topic. Linked Product conversations
+     *     (`conversations`) are returned for admins only and omitted (empty array) for stakeholders. A Jira outcome's
+     *     `jiraStatus` is read again from Jira when the last read is a minute old (waiting at most 3 seconds; otherwise the
+     *     last status Jira gave). 0 AIU.
+     */
+    readonly get: operations['getFeedbackBoard'];
+    readonly put?: never;
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/feedback/labels': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /** Add a label topics can be given, e.g. the part of the product they are about (Product team only). */
+    readonly post: operations['createFeedbackLabel'];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/feedback/labels/{labelId}': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly labelId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    readonly post?: never;
+    /** Delete a feedback label; the topics that had it are left without one (Product team only). */
+    readonly delete: operations['deleteFeedbackLabel'];
+    readonly options?: never;
+    readonly head?: never;
+    /** Rename a feedback label; its topics keep it (Product team only). */
+    readonly patch: operations['updateFeedbackLabel'];
+    readonly trace?: never;
+  };
+  readonly '/feedback/sections': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /** Create a new stakeholder feedback section (Product team only). */
+    readonly post: operations['createFeedbackSection'];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/feedback/sections/{sectionId}': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly sectionId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    readonly post?: never;
+    /** Delete an empty feedback section (Product team only). */
+    readonly delete: operations['deleteFeedbackSection'];
+    readonly options?: never;
+    readonly head?: never;
+    /** Rename or archive/unarchive a feedback section (Product team only). */
+    readonly patch: operations['updateFeedbackSection'];
+    readonly trace?: never;
+  };
+  readonly '/feedback/sections/{sectionId}/topics': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly sectionId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /** Add a new topic to an active feedback section. */
+    readonly post: operations['createFeedbackTopic'];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/feedback/topics/{topicId}': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly topicId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    readonly post?: never;
+    /** Delete a feedback topic (Product team, or author while still `to_look`). */
+    readonly delete: operations['deleteFeedbackTopic'];
+    readonly options?: never;
+    readonly head?: never;
+    /** Edit a topic, reclassify its type, or move it to another active section. */
+    readonly patch: operations['updateFeedbackTopic'];
+    readonly trace?: never;
+  };
+  readonly '/feedback/topics/{topicId}/outcome': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly topicId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    /** Move a topic to `looked` with an outcome, or reopen it back to `to_look` (Product team only). */
+    readonly put: operations['setFeedbackTopicOutcome'];
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/feedback/topics/{topicId}/jira-issue': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly topicId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /**
+     * Create a Jira issue from a feedback topic and move the topic to `looked` (Product team only).
+     * @description Creates the issue with the team's Jira settings (summary prefix and fixed fields, as a follow-up's issue takes
+     *     them), labelled `ahoy-feedback`, naming the stakeholder and the section. Once: `409 invalid_state` when the topic
+     *     is already linked to a Jira issue. `503 unavailable` when Jira is not set up or refuses. Writes to Jira; 0 AIU.
+     */
+    readonly post: operations['createFeedbackJiraIssue'];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/feedback/topics/{topicId}/meeting': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly topicId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /** Add a feedback topic to a planned or running meeting's agenda (stays in `to_look`). */
+    readonly post: operations['addFeedbackTopicToMeeting'];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/feedback/topics/{topicId}/images': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly topicId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /** Attach a screenshot (PNG, JPEG, WebP or GIF, at most 5 MiB) to a feedback topic. */
+    readonly post: operations['addFeedbackTopicImage'];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/feedback/images/{imageId}': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly imageId: string;
+      };
+      readonly cookie?: never;
+    };
+    /** The bytes of a feedback topic's image. */
+    readonly get: operations['getFeedbackImage'];
+    readonly put?: never;
+    readonly post?: never;
+    /** Remove an image from a feedback topic. */
+    readonly delete: operations['deleteFeedbackImage'];
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/feedback/topics/{topicId}/jira-draft': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly topicId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /**
+     * Ask an agent to draft the Jira issue of a feedback topic (Product team only). May spend AIU.
+     * @description Queues one run of the story draft agent of Team settings › Agents, as `requestMeetingStoryDraft` does, labelled
+     *     `FBK-<n>`. It reads the topic (title, description, type, section, who raised it) and its screenshots, and
+     *     replies with a user story (`StoryTemplate`) for a Story or a Task, or a defect report (`DefectTemplate`) for a
+     *     Bug, which Ahoy checks. It has no MCP server, writes no file and never writes to Jira; the topic does not change.
+     *     `issueType` defaults to Bug for a `defect` topic and Story otherwise; `projectKey` to the Product settings' Jira
+     *     project (it may stay null until Create in Jira). `confirmSpend` must be true; the run is capped at
+     *     `budgetNanoAiu`, else the server's story draft cap. Poll `getFeedbackJiraDraft` until it is not `drafting`.
+     *
+     *     `409 invalid_state` when the topic is already linked to a Jira issue, already has an open draft, or its section
+     *     is archived; `503 unavailable` when story drafts are off or not configured.
+     */
+    readonly post: operations['requestFeedbackJiraDraft'];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/feedback/drafts/{draftId}': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly draftId: string;
+      };
+      readonly cookie?: never;
+    };
+    /** One Jira draft of a feedback topic, with its story or defect once written (Product team only). */
+    readonly get: operations['getFeedbackJiraDraft'];
+    readonly put?: never;
+    readonly post?: never;
+    /**
+     * Discard a draft not yet created in Jira, so the topic can be drafted again (Product team only).
+     * @description A draft still being written has its run stopped: a queued one spends nothing, a running one is cancelled.
+     *     `409 invalid_state` when it was created in Jira; `404` when it was already discarded.
+     */
+    readonly delete: operations['discardFeedbackJiraDraft'];
+    readonly options?: never;
+    readonly head?: never;
+    /**
+     * Edit a ready draft before it is created in Jira (Product team only). 0 AIU.
+     * @description Any of: the Jira project; the issue type within the draft's template (Story and Task share `story`; a Bug draft
+     *     stays a Bug, so draft again for another template); the whole story (a `story` draft) or the whole defect (a
+     *     `defect` draft), checked like the agent's reply. Records who edited it last. Calls nothing outside Ahoy.
+     *     `400` for content of the other template or an issue type of another one; `409 invalid_state` when the draft is
+     *     not `ready`; `404` when it was discarded.
+     */
+    readonly patch: operations['updateFeedbackJiraDraft'];
+    readonly trace?: never;
+  };
+  readonly '/feedback/drafts/{draftId}/jira-issue': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly draftId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /**
+     * Create a ready draft in Jira and link it to its topic, which moves to `looked` (Product team only).
+     * @description Creates the issue with the server's Jira credentials and the team's Jira settings (summary prefix and fixed
+     *     fields), labelled `ahoy-feedback` and `ahoy-draft-<id>`: a story as a meeting draft's (criteria in the checklist),
+     *     a defect as its summary, steps, expected and actual result, environment, screenshots and open questions; both
+     *     name the stakeholder and the section. Then the topic's outcome is `jira` with the new key. Once only: a draft
+     *     already created answers its issue. Writes to Jira; 0 AIU.
+     *
+     *     `409 invalid_state` when the draft is not `ready`, has no Jira project, its topic is already linked to a Jira
+     *     issue or its section is archived; `503 unavailable` when Jira is not configured or refuses (the draft stays
+     *     `ready` and the topic unchanged).
+     */
+    readonly post: operations['createFeedbackJiraDraftIssue'];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4443,10 +4778,7 @@ export interface components {
       readonly currentRunId: components['schemas']['RunId'] | null;
       /** @description How the story is planned. Always sent by this server; a server older than the plan panel sends none, which is `standard`. */
       readonly planningMode?: components['schemas']['PlanningMode'];
-      /**
-       * @description Whether the panel judge writes an independent plan before seeing drafts.
-       * @default false
-       */
+      /** @description Historical response field; older servers used it to report whether the judge planned independently. */
       readonly blindJudge?: boolean;
       /** @description Set when the story is a follow-up voyage of a done story; null for any other. Absent from an older server. */
       readonly followUp?: components['schemas']['StoryFollowUp'] | null;
@@ -4483,7 +4815,7 @@ export interface components {
         readonly number: number;
         readonly url: string | null;
         /**
-         * @description As the gates last saw it; `unknown` before a gate read it.
+         * @description The last GitHub state the gates or the reconciler observed; `unknown` before either read it.
          * @enum {string}
          */
         readonly state: 'open' | 'merged' | 'closed' | 'unknown';
@@ -4528,11 +4860,6 @@ export interface components {
       readonly models?: components['schemas']['ModelPlanRequest'];
       /** @description How the story is planned: `standard` (the default) with one planner, or `panel` with a panel of planners and a judge (`setStoryPlanningMode` describes it). Can be changed later with `setStoryPlanningMode`. */
       readonly planningMode?: components['schemas']['PlanningMode'];
-      /**
-       * @description Have the panel judge plan independently before reading drafts.
-       * @default false
-       */
-      readonly blindJudge?: boolean;
     };
     readonly StopStoryRequest: {
       readonly expectedVersion: components['schemas']['Version'];
@@ -4971,11 +5298,6 @@ export interface components {
     readonly SetStoryPlanningModeRequest: {
       readonly expectedVersion: components['schemas']['Version'];
       readonly planningMode: components['schemas']['PlanningMode'];
-      /**
-       * @description Have the panel judge plan independently before reading drafts.
-       * @default false
-       */
-      readonly blindJudge?: boolean;
       readonly reason?: string;
     };
     /**
@@ -5052,17 +5374,17 @@ export interface components {
           components['schemas']['ReasoningEffort'] | null;
         readonly usage: components['schemas']['Usage'];
       } | null;
-      /** @description How the judge says the drafts compare with its own plan and what it did about it. */
+      /** @description How the judge says the drafts compare and what it did about them; historical records may compare them with its own initial plan. */
       readonly summary: string | null;
       /** @description Why the judge's ratings could not be used, when they could not; then no draft has a score. */
       readonly ratingsProblem: string | null;
-      /** @description Where the judge put its own questions to a person, when the run ended there: `plan` before it wrote its own plan, `compare` after it read the drafts. Null otherwise. */
+      /** @description Where the judge put its own questions to a person, when the run ended there. `plan` and the initial-plan sequence are retained for historical records; `compare` is after it reads the drafts. Null otherwise. */
       readonly judgeAsked: ('plan' | 'compare') | null;
-      /** @description Whether drafts changed the blind judge's own plan; null for a direct judge or unrated drafts. */
+      /** @description Whether drafts changed the judge's own plan in a historical blind-judge run; null otherwise. */
       readonly planChanged: boolean | null;
       /** @description What changed in the judge's plan and which draft changed it; null when nothing changed or nothing was rated. */
       readonly changes: string | null;
-      /** @description The judge's own implementation plan, written before it saw a draft; only in `getRunPlanPanel`, null when it asked first or wrote none. */
+      /** @description The judge's initial implementation plan from a historical blind-judge run; only in `getRunPlanPanel`, null when not present. */
       readonly judgeFirstPlan?: string | null;
       readonly members: readonly components['schemas']['PlanPanelMember'][];
     };
@@ -6873,6 +7195,15 @@ export interface components {
       readonly key: string;
       readonly figma: components['schemas']['FigmaSettings'];
     };
+    readonly RunDesignTrees: {
+      readonly runId: components['schemas']['RunId'];
+      readonly storyKey: string;
+      readonly files: readonly {
+        readonly path: string;
+        /** @description The node tree, JSON text as the design read wrote it. */
+        readonly content: string;
+      }[];
+    };
     readonly RunDecisionImages: {
       readonly runId: components['schemas']['RunId'];
       readonly storyKey: string;
@@ -6882,15 +7213,6 @@ export interface components {
         readonly mediaType:
           'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
         /** @description The image's bytes, base64. */
-        readonly content: string;
-      }[];
-    };
-    readonly RunDesignTrees: {
-      readonly runId: components['schemas']['RunId'];
-      readonly storyKey: string;
-      readonly files: readonly {
-        readonly path: string;
-        /** @description The node tree, JSON text as the design read wrote it. */
         readonly content: string;
       }[];
     };
@@ -6944,7 +7266,13 @@ export interface components {
     };
     /** @enum {string} */
     readonly ConversationContextKind:
-      'jira' | 'meeting_topic' | 'defect' | 'figma' | 'repository';
+      | 'jira'
+      | 'meeting_topic'
+      | 'defect'
+      | 'figma'
+      | 'repository'
+      | 'feedback_item'
+      | 'feedback_section';
     readonly ConversationContextItem: {
       readonly kind: components['schemas']['ConversationContextKind'];
       readonly ref: string;
@@ -8355,6 +8683,245 @@ export interface components {
     readonly SettingsEventPage: {
       readonly items: readonly components['schemas']['SettingsEvent'][];
     };
+    /** @enum {string} */
+    readonly FeedbackTopicType: 'defect' | 'feature' | 'unsure';
+    /** @enum {string} */
+    readonly FeedbackBucket: 'to_look' | 'looked';
+    /** @enum {string} */
+    readonly FeedbackOutcomeKind: 'jira' | 'looked_at' | 'resolved' | 'not_now';
+    /** @enum {string} */
+    readonly FeedbackJiraIssueType: 'Bug' | 'Story' | 'Task';
+    readonly FeedbackImage: {
+      /** Format: uuid */
+      readonly id: string;
+      /** @enum {string} */
+      readonly mediaType:
+        'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
+      readonly byteSize: number;
+      /** Format: date-time */
+      readonly createdAt: string;
+    };
+    readonly FeedbackConversationLink: {
+      /** Format: uuid */
+      readonly id: string;
+      readonly key: string;
+      readonly title: string;
+      readonly summary: string | null;
+      /** Format: date-time */
+      readonly updatedAt: string;
+    };
+    readonly FeedbackMeetingLink: {
+      /** Format: uuid */
+      readonly meetingId: string;
+      readonly meetingTitle: string;
+      /** Format: date-time */
+      readonly meetingStartsAt: string;
+      /** Format: uuid */
+      readonly topicId: string;
+    };
+    readonly FeedbackOutcome: {
+      readonly kind: components['schemas']['FeedbackOutcomeKind'];
+      readonly jiraKey: string | null;
+      readonly jiraStatus: string | null;
+      readonly jiraStatusDone: boolean;
+      /** Format: date-time */
+      readonly decidedAt: string;
+      readonly decidedBy: string;
+      readonly decidedByName: string | null;
+    };
+    readonly FeedbackTopic: {
+      /** Format: uuid */
+      readonly id: string;
+      /** Format: uuid */
+      readonly sectionId: string;
+      readonly title: string;
+      readonly description: string;
+      readonly stakeholderType: components['schemas']['FeedbackTopicType'];
+      readonly type: components['schemas']['FeedbackTopicType'];
+      /**
+       * Format: uuid
+       * @description The topic's label (one of the board's `labels`), or null.
+       */
+      readonly labelId: string | null;
+      readonly bucket: components['schemas']['FeedbackBucket'];
+      readonly outcome: components['schemas']['FeedbackOutcome'] | null;
+      readonly images: readonly components['schemas']['FeedbackImage'][];
+      readonly conversations: readonly components['schemas']['FeedbackConversationLink'][];
+      readonly meetings: readonly components['schemas']['FeedbackMeetingLink'][];
+      /** @description The topic's open Jira draft, to the Product team; always null to stakeholders. */
+      readonly jiraDraft:
+        components['schemas']['FeedbackJiraDraftSummary'] | null;
+      readonly createdBy: string;
+      readonly createdByName: string | null;
+      /** Format: date-time */
+      readonly createdAt: string;
+      /** Format: date-time */
+      readonly updatedAt: string;
+    };
+    readonly FeedbackSection: {
+      /** Format: uuid */
+      readonly id: string;
+      readonly name: string;
+      readonly position: number;
+      /** Format: date-time */
+      readonly archivedAt: string | null;
+      readonly createdBy: string;
+      /** Format: date-time */
+      readonly createdAt: string;
+      readonly toLookCount: number;
+      readonly lookedCount: number;
+    };
+    readonly FeedbackLabel: {
+      /** Format: uuid */
+      readonly id: string;
+      readonly name: string;
+      /** Format: date-time */
+      readonly createdAt: string;
+    };
+    readonly FeedbackBoard: {
+      readonly sections: readonly components['schemas']['FeedbackSection'][];
+      /** @description Every label, by name ignoring case. */
+      readonly labels: readonly components['schemas']['FeedbackLabel'][];
+      readonly topics: readonly components['schemas']['FeedbackTopic'][];
+      readonly totalToLookCount: number;
+      readonly defaultJiraProject: string | null;
+    };
+    /**
+     * @description `drafting`: the agent is writing it. `ready`: it can be reviewed, edited and created. `failed`: no content, see
+     *     `failure`. `created`: in Jira as `jiraKey`.
+     * @enum {string}
+     */
+    readonly FeedbackJiraDraftStatus:
+      'drafting' | 'ready' | 'failed' | 'created';
+    /**
+     * @description `story` (`StoryTemplate`) for a Story or a Task; `defect` (`DefectTemplate`) for a Bug.
+     * @enum {string}
+     */
+    readonly FeedbackJiraDraftTemplate: 'story' | 'defect';
+    /** @description A topic's open Jira draft (not discarded, not created), for its row; read it with `getFeedbackJiraDraft`. */
+    readonly FeedbackJiraDraftSummary: {
+      /** Format: uuid */
+      readonly id: string;
+      readonly status: components['schemas']['FeedbackJiraDraftStatus'];
+      readonly issueType: components['schemas']['FeedbackJiraIssueType'];
+    };
+    readonly DefectScreenshot: {
+      /** @description The screenshot's position among the topic's `images`, from 1. */
+      readonly image: number;
+      readonly shows: string;
+    };
+    /** @description A defect report, as the agent wrote it and Ahoy checked it; Create in Jira sends it as a Bug. */
+    readonly DefectTemplate: {
+      readonly title: string;
+      /** @description What goes wrong, in a few lines. */
+      readonly summary: string;
+      readonly stepsToReproduce: readonly string[];
+      readonly expected: string;
+      readonly actual: string;
+      readonly environment: string | null;
+      readonly screenshots: readonly components['schemas']['DefectScreenshot'][];
+      readonly openQuestions: readonly string[];
+    };
+    readonly FeedbackJiraDraftRequest: {
+      /** @constant */
+      readonly confirmSpend: true;
+      readonly issueType?: components['schemas']['FeedbackJiraIssueType'];
+      readonly projectKey?: string;
+      /** @description The run's AIU cap, at most 50 AIU; the server's story draft cap when absent. */
+      readonly budgetNanoAiu?: number;
+    };
+    readonly UpdateFeedbackJiraDraftRequest: {
+      readonly projectKey?: string;
+      readonly issueType?: components['schemas']['FeedbackJiraIssueType'];
+      readonly story?: components['schemas']['StoryTemplate'];
+      readonly defect?: components['schemas']['DefectTemplate'];
+    };
+    readonly FeedbackJiraDraft: {
+      /** Format: uuid */
+      readonly id: string;
+      /** Format: uuid */
+      readonly topicId: string;
+      readonly topicTitle: string;
+      readonly issueType: components['schemas']['FeedbackJiraIssueType'];
+      readonly template: components['schemas']['FeedbackJiraDraftTemplate'];
+      /** @description Where Create in Jira puts it; null until someone sets it, and then it cannot be created. */
+      readonly projectKey: string | null;
+      readonly status: components['schemas']['FeedbackJiraDraftStatus'];
+      /** @description A `story` draft's story once written (`ready`, `created`); null otherwise. */
+      readonly story: components['schemas']['StoryTemplate'] | null;
+      /** @description A `defect` draft's report once written (`ready`, `created`); null otherwise. */
+      readonly defect: components['schemas']['DefectTemplate'] | null;
+      /** @description Why there is no content, for a failed draft. */
+      readonly failure: string | null;
+      /** @description Who last edited it; null when it is the agent's as written. */
+      readonly editedBy: string | null;
+      /** Format: date-time */
+      readonly editedAt: string | null;
+      readonly spentNanoAiu: number;
+      readonly jiraKey: string | null;
+      /** Format: uri */
+      readonly jiraUrl: string | null;
+      readonly jiraCreatedBy: string | null;
+      /** Format: date-time */
+      readonly jiraCreatedAt: string | null;
+      /** @description The draft's agent run. */
+      readonly run: {
+        readonly status: string;
+        readonly budgetNanoAiu: number;
+        readonly nanoAiu: number;
+        readonly cancelRequested: boolean;
+      } | null;
+      readonly createdBy: string;
+      /** Format: date-time */
+      readonly createdAt: string;
+    };
+    readonly CreateFeedbackSectionRequest: {
+      readonly name: string;
+    };
+    readonly UpdateFeedbackSectionRequest: {
+      readonly name?: string;
+      readonly archived?: boolean;
+    };
+    readonly CreateFeedbackTopicRequest: {
+      readonly title: string;
+      readonly description?: string;
+      readonly type: components['schemas']['FeedbackTopicType'];
+      /** Format: uuid */
+      readonly labelId?: string | null;
+    };
+    readonly UpdateFeedbackTopicRequest: {
+      readonly title?: string;
+      readonly description?: string;
+      readonly type?: components['schemas']['FeedbackTopicType'];
+      /**
+       * Format: uuid
+       * @description The topic's label; null takes it off. Changing it is an edit.
+       */
+      readonly labelId?: string | null;
+      /** Format: uuid */
+      readonly sectionId?: string;
+    };
+    readonly CreateFeedbackLabelRequest: {
+      readonly name: string;
+    };
+    readonly UpdateFeedbackLabelRequest: {
+      readonly name: string;
+    };
+    readonly SetFeedbackOutcomeRequest: {
+      readonly bucket: components['schemas']['FeedbackBucket'];
+      readonly kind?: components['schemas']['FeedbackOutcomeKind'];
+      readonly jiraKey?: string;
+    };
+    readonly CreateFeedbackJiraIssueRequest: {
+      readonly projectKey: string;
+      readonly issueType: components['schemas']['FeedbackJiraIssueType'];
+      readonly summary: string;
+      readonly description: string;
+    };
+    readonly AddFeedbackToMeetingRequest: {
+      /** Format: uuid */
+      readonly meetingId: string;
+    };
   };
   responses: {
     /** @description An error, as RFC 9457 problem details. */
@@ -9498,7 +10065,7 @@ export interface operations {
     };
     readonly requestBody?: never;
     readonly responses: {
-      /** @description The run's send-back screenshots, by story-relative path, in base64. */
+      /** @description The run's screenshots from a send-back or a follow-up brief, by story-relative path, in base64. */
       readonly 200: {
         headers: {
           readonly 'Cache-Control'?: string;
@@ -14498,6 +15065,615 @@ export interface operations {
       readonly 400: components['responses']['Problem'];
       readonly 401: components['responses']['Problem'];
       readonly 403: components['responses']['Problem'];
+    };
+  };
+  readonly getFeedbackBoard: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description The stakeholder feedback board. */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['FeedbackBoard'];
+        };
+      };
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+    };
+  };
+  readonly createFeedbackLabel: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly 'application/json': components['schemas']['CreateFeedbackLabelRequest'];
+      };
+    };
+    readonly responses: {
+      /** @description The created label. */
+      readonly 201: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['FeedbackLabel'];
+        };
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 409: components['responses']['Problem'];
+    };
+  };
+  readonly deleteFeedbackLabel: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly labelId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description Deleted. */
+      readonly 204: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content?: never;
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+    };
+  };
+  readonly updateFeedbackLabel: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly labelId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly 'application/json': components['schemas']['UpdateFeedbackLabelRequest'];
+      };
+    };
+    readonly responses: {
+      /** @description The renamed label. */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['FeedbackLabel'];
+        };
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+      readonly 409: components['responses']['Problem'];
+    };
+  };
+  readonly createFeedbackSection: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly 'application/json': components['schemas']['CreateFeedbackSectionRequest'];
+      };
+    };
+    readonly responses: {
+      /** @description The created section. */
+      readonly 201: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['FeedbackSection'];
+        };
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+    };
+  };
+  readonly deleteFeedbackSection: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly sectionId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description Deleted. */
+      readonly 204: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content?: never;
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+      readonly 409: components['responses']['Problem'];
+    };
+  };
+  readonly updateFeedbackSection: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly sectionId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly 'application/json': components['schemas']['UpdateFeedbackSectionRequest'];
+      };
+    };
+    readonly responses: {
+      /** @description The updated section. */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['FeedbackSection'];
+        };
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+    };
+  };
+  readonly createFeedbackTopic: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly sectionId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly 'application/json': components['schemas']['CreateFeedbackTopicRequest'];
+      };
+    };
+    readonly responses: {
+      /** @description The created topic, starting in `to_look`. */
+      readonly 201: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['FeedbackTopic'];
+        };
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+      readonly 409: components['responses']['Problem'];
+    };
+  };
+  readonly deleteFeedbackTopic: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly topicId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description Deleted. */
+      readonly 204: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content?: never;
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+      readonly 409: components['responses']['Problem'];
+    };
+  };
+  readonly updateFeedbackTopic: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly topicId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly 'application/json': components['schemas']['UpdateFeedbackTopicRequest'];
+      };
+    };
+    readonly responses: {
+      /** @description The updated topic. */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['FeedbackTopic'];
+        };
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+      readonly 409: components['responses']['Problem'];
+    };
+  };
+  readonly setFeedbackTopicOutcome: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly topicId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly 'application/json': components['schemas']['SetFeedbackOutcomeRequest'];
+      };
+    };
+    readonly responses: {
+      /** @description The updated topic. */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['FeedbackTopic'];
+        };
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+      readonly 409: components['responses']['Problem'];
+    };
+  };
+  readonly createFeedbackJiraIssue: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly topicId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly 'application/json': components['schemas']['CreateFeedbackJiraIssueRequest'];
+      };
+    };
+    readonly responses: {
+      /** @description The topic with its linked Jira outcome. */
+      readonly 201: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['FeedbackTopic'];
+        };
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+      readonly 409: components['responses']['Problem'];
+      readonly 503: components['responses']['Problem'];
+    };
+  };
+  readonly addFeedbackTopicToMeeting: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly topicId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly 'application/json': components['schemas']['AddFeedbackToMeetingRequest'];
+      };
+    };
+    readonly responses: {
+      /** @description The updated topic with its new meeting link. */
+      readonly 201: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['FeedbackTopic'];
+        };
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+      readonly 409: components['responses']['Problem'];
+    };
+  };
+  readonly addFeedbackTopicImage: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly topicId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly 'image/png': string;
+        readonly 'image/jpeg': string;
+        readonly 'image/webp': string;
+        readonly 'image/gif': string;
+      };
+    };
+    readonly responses: {
+      /** @description The updated topic with the new image last in `images`. */
+      readonly 201: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['FeedbackTopic'];
+        };
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+      readonly 409: components['responses']['Problem'];
+    };
+  };
+  readonly getFeedbackImage: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: {
+        readonly 'If-None-Match'?: string;
+      };
+      readonly path: {
+        readonly imageId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description The image. */
+      readonly 200: {
+        headers: {
+          /** @description The quoted sha256 of the image. */
+          readonly ETag?: string;
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'image/png': string;
+          readonly 'image/jpeg': string;
+          readonly 'image/webp': string;
+          readonly 'image/gif': string;
+        };
+      };
+      /** @description The image has not changed since the given ETag. */
+      readonly 304: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content?: never;
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+    };
+  };
+  readonly deleteFeedbackImage: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly imageId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description Removed. */
+      readonly 204: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content?: never;
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+      readonly 409: components['responses']['Problem'];
+    };
+  };
+  readonly requestFeedbackJiraDraft: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly topicId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly 'application/json': components['schemas']['FeedbackJiraDraftRequest'];
+      };
+    };
+    readonly responses: {
+      /** @description The draft, being written. */
+      readonly 202: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['FeedbackJiraDraft'];
+        };
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+      readonly 409: components['responses']['Problem'];
+      readonly 503: components['responses']['Problem'];
+    };
+  };
+  readonly getFeedbackJiraDraft: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly draftId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description The draft. */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['FeedbackJiraDraft'];
+        };
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+    };
+  };
+  readonly discardFeedbackJiraDraft: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly draftId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description The draft is discarded. */
+      readonly 204: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content?: never;
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+      readonly 409: components['responses']['Problem'];
+    };
+  };
+  readonly updateFeedbackJiraDraft: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly draftId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly 'application/json': components['schemas']['UpdateFeedbackJiraDraftRequest'];
+      };
+    };
+    readonly responses: {
+      /** @description The draft, edited. */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['FeedbackJiraDraft'];
+        };
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+      readonly 409: components['responses']['Problem'];
+    };
+  };
+  readonly createFeedbackJiraDraftIssue: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly draftId: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description The draft, created; read the topic again for its outcome. */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['FeedbackJiraDraft'];
+        };
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+      readonly 409: components['responses']['Problem'];
+      readonly 503: components['responses']['Problem'];
     };
   };
 }

@@ -155,6 +155,7 @@ export interface Story {
   readonly currentRunId: string | null;
   /** How the story is planned. Absent from a server older than the plan panel, which plans by one planner. */
   readonly planningMode?: PlanningMode;
+  /** Historical response field; retained so records from older servers remain readable. */
   readonly blindJudge?: boolean;
   /** Set when the story continues a done one (a follow-up voyage); absent or null for a root story. */
   readonly followUp?: StoryFollowUp | null;

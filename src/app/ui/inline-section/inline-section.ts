@@ -13,23 +13,27 @@ import {
 import type { AbstractControl, ValidationErrors } from '@angular/forms';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import {
-  STORY_FIELD_KINDS,
   STORY_LIST_MAX,
   STORY_TEXT_MAX,
   storyLinesProblem,
-  type StoryFieldKey,
+  type StoryFieldKind,
 } from '@domain/story-drafts';
 import { Button } from '@ui/button/button';
 import { Field, FieldControl } from '@ui/field/field';
 import { maxTrimmed, requiredText } from '@ui/field/text-validators';
 
-/** One field a section edits: which, its label, its text now, whether it is required and its longest length. */
+/**
+ * One field a section edits: which, its label, its text now, whether it is required, its longest length, and how it is
+ * typed (one line, prose, or a list one item per line). `singleLine` types a short text in an input, not a text area.
+ */
 export interface InlineField {
-  readonly key: StoryFieldKey;
+  readonly key: string;
   readonly label: string;
   readonly text: string;
   readonly required: boolean;
   readonly max: number;
+  readonly kind: StoryFieldKind;
+  readonly singleLine?: boolean;
 }
 
 /** A list typed one item per line: at least `min` items, at most `STORY_LIST_MAX`, each within the API's length. */
@@ -44,20 +48,19 @@ function linesValidator(
 
 /** The validators of a field, by its kind. */
 function validatorsOf(field: InlineField) {
-  if (STORY_FIELD_KINDS[field.key] === 'lines')
-    return [linesValidator(field.required ? 1 : 0)];
+  if (field.kind === 'lines') return [linesValidator(field.required ? 1 : 0)];
   const max = maxTrimmed(field.max);
   return field.required ? [requiredText, max] : [max];
 }
 
 /**
- * One section of a drafted story ("Acceptance criteria"), edited where it stands. Pointing at it (or tabbing to it)
+ * One section of an agent's draft (a story's "Acceptance criteria", a defect's "Steps to reproduce"), edited where it stands. Pointing at it (or tabbing to it)
  * shows "Edit"; on a touch screen "Edit" always shows. Editing turns only this section into its fields, with Save and
  * Cancel next to them: Ctrl+Enter (or Enter in a one-line field) saves and Esc cancels without closing the dialog. The
- * check owns which section is being edited and saves the story; this section only gathers the typed text.
+ * dialog owns which section is being edited and saves the draft; this section only gathers the typed text.
  */
 @Component({
-  selector: 'ah-story-inline-section',
+  selector: 'ah-inline-section',
   imports: [Button, Field, FieldControl, ReactiveFormsModule],
   styles: `
     :host {
@@ -159,7 +162,7 @@ function validatorsOf(field: InlineField) {
               [hint]="hintOf(field)"
               [errorMessages]="messagesOf(field)"
             >
-              @if (field.key === 'title' || field.key === 'role') {
+              @if (field.singleLine) {
                 <input
                   ahInput
                   autocomplete="off"
@@ -218,7 +221,7 @@ function validatorsOf(field: InlineField) {
     </section>
   `,
 })
-export class StoryInlineSection {
+export class InlineSection {
   /** The section's name, shown as its label ("Acceptance criteria"). */
   readonly heading = input.required<string>();
   /** The fields it edits: one, or the three of the "User story" sentence. */
@@ -235,7 +238,7 @@ export class StoryInlineSection {
   /** Cancel or Esc: the section goes back to its text, unchanged. */
   readonly cancelled = output();
   /** Save: the typed text of each field, by key, untrimmed. */
-  readonly save = output<Partial<Record<StoryFieldKey, string>>>();
+  readonly save = output<Readonly<Record<string, string>>>();
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
@@ -273,14 +276,13 @@ export class StoryInlineSection {
   }
 
   protected rowsOf(field: InlineField): number {
-    const kind = STORY_FIELD_KINDS[field.key];
-    if (kind === 'text') return 2;
+    if (field.kind === 'text') return 2;
     const lines = field.text.split('\n').length;
     return Math.min(8, Math.max(3, lines + 1));
   }
 
   protected hintOf(field: InlineField): string {
-    return STORY_FIELD_KINDS[field.key] === 'lines'
+    return field.kind === 'lines'
       ? `One per line, at most ${STORY_LIST_MAX}, each up to ${STORY_TEXT_MAX} characters.`
       : '';
   }

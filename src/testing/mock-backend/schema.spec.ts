@@ -1,6 +1,7 @@
 import contract from '@testing/fixtures/openapi.json';
 import {
   operations,
+  requestViolations,
   schemaNamed,
   violations,
 } from '@testing/fixtures/contract';
@@ -28,6 +29,12 @@ const BODIES: Readonly<Record<string, readonly unknown[]>> = {
     { budgetNanoAiu: 1 },
     { key: 'PROJ-1', budgetNanoAiu: 1, controlRef: 'main' },
     { key: 'PROJ-1', budgetNanoAiu: 1, surprise: true },
+    {
+      key: 'PROJ-1',
+      budgetNanoAiu: 1,
+      planningMode: 'panel',
+      blindJudge: true,
+    },
     { key: 'PROJ-1', budgetNanoAiu: 1, title: 'x'.repeat(501) },
     { key: 'PROJ-1', budgetNanoAiu: 1, models: { planning: {} } },
     { key: 'PROJ-1', budgetNanoAiu: 1, models: { planning: null } },
@@ -83,6 +90,14 @@ const BODIES: Readonly<Record<string, readonly unknown[]>> = {
     { expectedVersion: 1, budgetNanoAiu: 2 },
     { expectedVersion: 1, budgetNanoAiu: 2.25, reason: 'More' },
   ],
+  setStoryPlanningMode: [
+    { expectedVersion: 1, planningMode: 'panel' },
+    {
+      expectedVersion: 1,
+      planningMode: 'panel',
+      blindJudge: true,
+    },
+  ],
   setStoryModels: [
     {
       expectedVersion: 1,
@@ -129,6 +144,24 @@ const BODIES: Readonly<Record<string, readonly unknown[]>> = {
 };
 
 describe('SchemaChecker', () => {
+  it('rejects the removed blindJudge option from both panel planning requests', () => {
+    expect(
+      requestViolations('startStory', {
+        key: 'PROJ-1',
+        budgetNanoAiu: 1,
+        planningMode: 'panel',
+        blindJudge: true,
+      }).join(' ')
+    ).toContain('blindJudge');
+    expect(
+      requestViolations('setStoryPlanningMode', {
+        expectedVersion: 1,
+        planningMode: 'panel',
+        blindJudge: true,
+      }).join(' ')
+    ).toContain('blindJudge');
+  });
+
   it('requires exactly one matching branch for the JSON Schema oneOf keyword', () => {
     const schema = { oneOf: [{ type: 'number' }, { type: 'integer' }] };
     expect(checker.check(schema, 1.5, 'body')).toEqual([]);

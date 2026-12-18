@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // `npm run mock:api`: the mock backend of lane 2D (`src/testing/mock-backend/`) as an HTTP server, with no API, Docker,
-// Postgres or new dependency. It is the same `MockAhoyServer` the browser uses in `npm run start:mock`: never two mocks.
+// Postgres or new dependency. It is the same `MockAhoyServer` used in the component tests.
 //
 //   npm run mock:api                 listens on http://127.0.0.1:8080 (MOCK_API_PORT, MOCK_API_HOST change it)
-//   npm start                        in another terminal: the dev proxy forwards /api/v1 here and adds X-Ahoy-Actor
+//   npm run start:local              in another terminal: the dev proxy forwards /api/v1 here and adds X-Ahoy-Actor
 //   curl -s localhost:4200/api/v1/health
 //   curl -N localhost:4200/api/v1/events/stream
 //
@@ -14,8 +14,8 @@
 //   /__mock/reset          the eight seeded voyages again, switches cleared, streams closed
 //   /__mock/health         {"mock":true}
 //
-// The TypeScript runs on Node 24's type stripping; a module hook resolves the project's import style (extensionless
-// relative imports and the @core/@testing/... aliases) to the .ts files. Local development only: never deploy it.
+// Node 24 transforms the mock's TypeScript. The hook resolves aliases, extensionless imports and JSON fixtures.
+// Local development only: never deploy it.
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { registerHooks } from 'node:module';
@@ -33,13 +33,19 @@ const ALIASES = {
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    for (const [alias, dir] of Object.entries(ALIASES))
-      if (specifier.startsWith(alias))
-        return nextResolve(
-          pathToFileURL(join(root, dir, `${specifier.slice(alias.length)}.ts`))
-            .href,
+    const isJson = specifier.endsWith('.json');
+    for (const [alias, dir] of Object.entries(ALIASES)) {
+      if (specifier.startsWith(alias)) {
+        const path = `${specifier.slice(alias.length)}${isJson ? '' : '.ts'}`;
+        const resolved = nextResolve(
+          pathToFileURL(join(root, dir, path)).href,
           context
         );
+        return isJson
+          ? { ...resolved, importAttributes: { type: 'json' } }
+          : resolved;
+      }
+    }
     const fromTs = context.parentURL?.endsWith('.ts') ?? false;
     if (
       fromTs &&
@@ -65,6 +71,8 @@ const { applySwitches } =
   await import('../src/testing/mock-backend/switches.ts');
 const { MockProblem, problemResponse } =
   await import('../src/testing/mock-backend/http.ts');
+const { FEEDBACK_IMAGE_MAX_BYTES } =
+  await import('../src/app/domain/feedback.ts');
 
 const BASE = '/api/v1';
 const MAX_BODY_BYTES = 1_000_000;
@@ -82,16 +90,17 @@ const contract = JSON.parse(
 );
 const mock = new MockAhoyServer({ contract });
 
-/** Reads a request body as text, refusing more than the real API accepts. */
-async function readText(req) {
+/** Reads a request body as bytes without corrupting image uploads. */
+async function readBody(req, maxBytes) {
   const chunks = [];
   let size = 0;
-  for await (const chunk of req) {
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
     size += chunk.length;
-    if (size > MAX_BODY_BYTES) throw new Error('too large');
+    if (size > maxBytes)
+      throw new MockProblem('bad_request', 'Request body is too large');
     chunks.push(chunk);
   }
-  return Buffer.concat(chunks).toString('utf8');
+  return Buffer.concat(chunks);
 }
 
 /** Sends a JSON answer of the control routes. */
@@ -127,7 +136,8 @@ async function send(req, res, answer) {
   }
   res.writeHead(answer.status, headers);
   if (answer.kind === 'json') res.end(JSON.stringify(answer.body));
-  else if (answer.kind === 'text') res.end(answer.body);
+  else if (answer.kind === 'text' || answer.kind === 'bytes')
+    res.end(answer.body);
   else res.end();
 }
 
@@ -181,27 +191,33 @@ const http = createServer((req, res) => {
         headers[name.toLowerCase()] = Array.isArray(value)
           ? value.join(', ')
           : value;
-    let text = '';
+    const isImage = headers['content-type']
+      ?.trim()
+      .toLowerCase()
+      .startsWith('image/');
+    let bytes;
     try {
-      text = await readText(req);
-    } catch {
-      // The real API refuses an oversized body before routing, with the same problem.
-      return send(
+      bytes = await readBody(
         req,
-        res,
-        problemResponse(
-          new MockProblem('bad_request', 'Request body is too large')
-        )
+        isImage ? FEEDBACK_IMAGE_MAX_BYTES : MAX_BODY_BYTES
       );
+    } catch (error) {
+      if (!(error instanceof MockProblem)) throw error;
+      req.resume();
+      return send(req, res, problemResponse(error));
     }
     let body;
     let bodyIsInvalidJson = false;
-    if (text !== '') {
-      try {
-        body = JSON.parse(text);
-      } catch {
-        body = text;
-        bodyIsInvalidJson = true;
+    if (bytes.length > 0) {
+      if (isImage) body = bytes;
+      else {
+        const text = bytes.toString('utf8');
+        try {
+          body = JSON.parse(text);
+        } catch {
+          body = text;
+          bodyIsInvalidJson = true;
+        }
       }
     }
     const latency = mock.switches.latencyMs;
@@ -229,7 +245,7 @@ http.listen(port, host, () => {
     `mock-api: the Ahoy mock backend listens on http://${host}:${port}${BASE} (0 AIU, fictional data)`
   );
   console.log(
-    'mock-api: run `npm start` beside it; the dev proxy forwards /api/v1 here. Ctrl+C stops it.'
+    'mock-api: run `npm run start:local` beside it; the dev proxy forwards /api/v1 here. Ctrl+C stops it.'
   );
 });
 

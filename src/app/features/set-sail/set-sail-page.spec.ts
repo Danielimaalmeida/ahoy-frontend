@@ -472,7 +472,9 @@ describe('the Set sail page', () => {
       page.type(page.labelled('Total budget'), '25');
       choice(page.root, 'Panel')!.click();
       page.harness.detectChanges();
-      expect(page.fact('Planning')).toBe('A panel, three planners and a judge');
+      expect(page.fact('Planning')).toBe(
+        'A panel, three planners and a judge who sees their plans before writing the final plan'
+      );
 
       page.submit().click();
       await page.settle();
@@ -481,39 +483,9 @@ describe('the Set sail page', () => {
         key: 'PROJ-145',
         budgetNanoAiu: 25_000_000_000,
         planningMode: 'panel',
-        blindJudge: false,
       });
       expect(TestBed.inject(StoriesStore).find('PROJ-145')?.planningMode).toBe(
         'panel'
-      );
-    });
-
-    it('sends blind judge when checked and reflects the selection in the summary', async () => {
-      const page = await openPage();
-      page.type(page.labelled('Jira key'), 'PROJ-145');
-      page.type(page.labelled('Total budget'), '25');
-      choice(page.root, 'Panel')!.click();
-      page.harness.detectChanges();
-      const checkbox = page.root.querySelector<HTMLInputElement>(
-        'input[formControlName="blindJudge"]'
-      )!;
-      expect(checkbox.checked).toBe(false);
-      checkbox.click();
-      page.harness.detectChanges();
-      expect(page.fact('Planning')).toContain('blind judge');
-      checkbox.click();
-      page.harness.detectChanges();
-      expect(page.fact('Planning')).not.toContain('blind judge');
-      checkbox.click();
-      page.harness.detectChanges();
-      page.submit().click();
-      await page.settle();
-      expect(page.wire.posts[0]?.body).toMatchObject({
-        planningMode: 'panel',
-        blindJudge: true,
-      });
-      expect(TestBed.inject(StoriesStore).find('PROJ-145')?.blindJudge).toBe(
-        true
       );
     });
 
@@ -523,9 +495,6 @@ describe('the Set sail page', () => {
       page.type(page.labelled('Total budget'), '25');
       choice(page.root, 'Panel')!.click();
       page.harness.detectChanges();
-      page.root
-        .querySelector<HTMLInputElement>('input[formControlName="blindJudge"]')!
-        .click();
       choice(page.root, 'Standard')!.click();
       page.harness.detectChanges();
       expect(page.fact('Planning')).toBe('One planner');

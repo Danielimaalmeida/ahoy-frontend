@@ -4,6 +4,8 @@ import { ApiClient } from '@core/api/api-client';
 import {
   CONVERSATION_CONTEXT_KINDS,
   type ConversationContextKind,
+  type FeedbackSection,
+  type FeedbackTopic,
   type MeetingTopicInContext,
 } from '@core/api/types';
 import {
@@ -119,6 +121,95 @@ export interface AddContextData {
               }
             </ul>
           }
+        } @else if (kind() === 'feedback_section') {
+          @if (loadingFeedback()) {
+            <p class="ah-hint" role="status">Loading feedback sections…</p>
+          } @else if (feedbackSections().length === 0) {
+            <p class="ah-hint" role="status">No feedback sections yet.</p>
+          } @else {
+            <ul class="found" aria-label="Feedback sections">
+              @for (s of feedbackSections(); track s.id) {
+                <li>
+                  <label>
+                    <input
+                      type="radio"
+                      name="feedback-section"
+                      [checked]="pickedSection()?.id === s.id"
+                      (change)="pickedSection.set(s); problem.set(null)"
+                    />
+                    <span>
+                      {{ s.name }}
+                      <span class="sub ah-hint">
+                        {{ s.toLookCount }} to look at ·
+                        {{ s.toLookCount + s.lookedCount }} total
+                        @if (s.archivedAt !== null) {
+                          · Archived
+                        }
+                      </span>
+                    </span>
+                  </label>
+                </li>
+              }
+            </ul>
+          }
+        } @else if (kind() === 'feedback_item') {
+          <ah-field
+            label="Filter topics"
+            hint="Filter stakeholder feedback topics by title or section."
+          >
+            <input
+              ahInput
+              type="search"
+              autocomplete="off"
+              maxlength="100"
+              placeholder="Search feedback topics…"
+              [value]="feedbackQuery()"
+              (input)="feedbackQuery.set(text($event)); problem.set(null)"
+            />
+          </ah-field>
+          @if (loadingFeedback()) {
+            <p class="ah-hint" role="status">Loading feedback topics…</p>
+          } @else if (filteredFeedbackItems().length === 0) {
+            <p class="ah-hint" role="status">
+              No feedback topic matches your filter.
+            </p>
+          } @else {
+            <ul class="found" aria-label="Feedback topics">
+              @for (entry of filteredFeedbackItems(); track entry.item.id) {
+                <li>
+                  <label>
+                    <input
+                      type="radio"
+                      name="feedback-item"
+                      [checked]="pickedFeedback()?.id === entry.item.id"
+                      (change)="
+                        pickedFeedback.set(entry.item); problem.set(null)
+                      "
+                    />
+                    <span>
+                      {{ entry.item.title }}
+                      <span class="sub ah-hint">
+                        {{ entry.sectionName }} ·
+                        {{
+                          entry.item.type === 'defect'
+                            ? 'Defect'
+                            : entry.item.type === 'feature'
+                              ? 'Feature'
+                              : 'Not sure'
+                        }}
+                        ·
+                        {{
+                          entry.item.bucket === 'looked'
+                            ? 'Looked at'
+                            : 'To look at'
+                        }}
+                      </span>
+                    </span>
+                  </label>
+                </li>
+              }
+            </ul>
+          }
         } @else {
           <ah-field [label]="words[kind()].label" [errorText]="problem() ?? ''">
             <input
@@ -151,18 +242,43 @@ export class AddContextDialog {
   readonly query = signal('');
   readonly topics = signal<readonly MeetingTopicInContext[]>([]);
   readonly picked = signal<MeetingTopicInContext | null>(null);
+  readonly feedbackQuery = signal('');
+  readonly feedbackSections = signal<readonly FeedbackSection[]>([]);
+  readonly feedbackItems = signal<
+    readonly { readonly item: FeedbackTopic; readonly sectionName: string }[]
+  >([]);
+  readonly pickedSection = signal<FeedbackSection | null>(null);
+  readonly pickedFeedback = signal<FeedbackTopic | null>(null);
+  protected readonly loadingFeedback = signal(false);
   protected readonly searching = signal(false);
   /** What is wrong with what was typed, before anything is sent. */
   readonly problem = signal<string | null>(null);
   private readonly failed = signal(false);
+  private feedbackLoaded = false;
   /** Counts searches, so an older answer never replaces a newer one. */
   private searches = 0;
+
+  protected readonly filteredFeedbackItems = computed(() => {
+    const q = this.feedbackQuery().trim().toLowerCase();
+    const all = this.feedbackItems();
+    if (!q) return all;
+    return all.filter(
+      ({ item, sectionName }) =>
+        item.title.toLowerCase().includes(q) ||
+        item.description.toLowerCase().includes(q) ||
+        sectionName.toLowerCase().includes(q)
+    );
+  });
 
   protected readonly error = computed(() => {
     const error = this.store.commandError();
     if (this.failed() && error !== null) return conversationErrorView(error);
     const problem = this.problem();
-    return problem !== null && this.kind() === 'meeting_topic'
+    const pickerKind =
+      this.kind() === 'meeting_topic' ||
+      this.kind() === 'feedback_item' ||
+      this.kind() === 'feedback_section';
+    return problem !== null && pickerKind
       ? { variant: 'error' as const, heading: problem }
       : null;
   });
@@ -174,6 +290,31 @@ export class AddContextDialog {
     if (kind === undefined) return;
     this.kind.set(kind);
     this.problem.set(null);
+    if (kind === 'feedback_item' || kind === 'feedback_section') {
+      void this.ensureFeedbackLoaded();
+    }
+  }
+
+  private async ensureFeedbackLoaded(): Promise<void> {
+    if (this.feedbackLoaded || this.loadingFeedback()) return;
+    this.loadingFeedback.set(true);
+    const boardRes = await this.api.getFeedbackBoard();
+    if (!boardRes.ok) {
+      this.loadingFeedback.set(false);
+      this.problem.set('Could not load stakeholder feedback. Try again.');
+      return;
+    }
+    const { sections, topics } = boardRes.value;
+    const sectionNames = new Map(sections.map((s) => [s.id, s.name]));
+    this.feedbackSections.set(sections);
+    this.feedbackItems.set(
+      topics.map((item) => ({
+        item,
+        sectionName: sectionNames.get(item.sectionId) ?? 'Feedback',
+      }))
+    );
+    this.feedbackLoaded = true;
+    this.loadingFeedback.set(false);
   }
 
   protected text(event: Event): string {
@@ -213,6 +354,20 @@ export class AddContextDialog {
         return;
       }
       ref = topic.id;
+    } else if (kind === 'feedback_section') {
+      const section = this.pickedSection();
+      if (section === null) {
+        this.problem.set('Pick a feedback section.');
+        return;
+      }
+      ref = section.id;
+    } else if (kind === 'feedback_item') {
+      const item = this.pickedFeedback();
+      if (item === null) {
+        this.problem.set('Pick a feedback topic.');
+        return;
+      }
+      ref = item.id;
     } else {
       const typed = pinInput(kind, this.ref());
       if (!typed.ok) {

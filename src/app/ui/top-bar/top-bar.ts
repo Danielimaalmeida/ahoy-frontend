@@ -110,14 +110,6 @@ const SNOWFLAKE_PATH =
           [routerLinkActiveOptions]="prefix"
           >Metrics</a
         >
-        <a
-          class="ah-nav__item"
-          routerLink="/crew"
-          routerLinkActive
-          ariaCurrentWhenActive="page"
-          [routerLinkActiveOptions]="prefix"
-          >Crew</a
-        >
       </nav>
       <input
         class="ah-search"
@@ -228,6 +220,14 @@ const SNOWFLAKE_PATH =
                   }
                 </div>
               </div>
+              <a class="account__item" routerLink="/crew" (click)="closeMenu()">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path
+                    d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.15a3.5 3.5 0 0 1 0 6.7"
+                  />
+                </svg>
+                Crew
+              </a>
               <a
                 class="account__item"
                 routerLink="/settings"

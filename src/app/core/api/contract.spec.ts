@@ -177,6 +177,139 @@ import startStory from '@testing/fixtures/startStory.json';
 import stopStory from '@testing/fixtures/stopStory.json';
 import cancelStory from '@testing/fixtures/cancelStory.json';
 
+const feedbackSectionFixture = {
+  id: '00000000-0000-4000-b000-000000000001',
+  name: 'Q1 2027',
+  position: 0,
+  archivedAt: null,
+  createdBy: 'alex@example.com',
+  createdAt: '2026-10-01T09:00:00.000Z',
+  toLookCount: 1,
+  lookedCount: 0,
+};
+
+const feedbackTopicFixture = {
+  id: '00000000-0000-4000-b100-000000000001',
+  sectionId: feedbackSectionFixture.id,
+  title: 'Exported CSV drops leading zeros on German postal codes',
+  description: 'Excel strips leading zeros on 01067.',
+  stakeholderType: 'defect' as const,
+  type: 'defect' as const,
+  labelId: '00000000-0000-4000-b300-000000000001',
+  bucket: 'to_look' as const,
+  outcome: null,
+  images: [
+    {
+      id: '00000000-0000-4000-b200-000000000001',
+      mediaType: 'image/png' as const,
+      byteSize: 68,
+      createdAt: '2026-10-02T10:00:00.000Z',
+    },
+  ],
+  conversations: [
+    {
+      id: '00000000-0000-4000-9000-000000000001',
+      key: 'CONV-1',
+      title: 'How does dunning work today?',
+      summary: 'Serializer omits quotes on postalCode.',
+      updatedAt: '2026-10-02T11:00:00.000Z',
+    },
+  ],
+  meetings: [
+    {
+      meetingId: '00000000-0000-4000-8000-000000000001',
+      meetingTitle: 'Stakeholder sync',
+      meetingStartsAt: '2026-10-08T09:00:00.000Z',
+      topicId: '00000000-0000-4000-8100-000000000001',
+    },
+  ],
+  createdBy: 'rita.silva@example.com',
+  createdByName: 'Rita Silva',
+  createdAt: '2026-10-02T10:00:00.000Z',
+  updatedAt: '2026-10-02T11:00:00.000Z',
+  jiraDraft: {
+    id: '00000000-0000-4000-b300-000000000001',
+    status: 'ready' as const,
+    issueType: 'Bug' as const,
+  },
+};
+
+const feedbackDefectDraftFixture = {
+  id: '00000000-0000-4000-b300-000000000001',
+  topicId: feedbackTopicFixture.id,
+  topicTitle: feedbackTopicFixture.title,
+  issueType: 'Bug' as const,
+  template: 'defect' as const,
+  projectKey: 'PROJ',
+  status: 'ready' as const,
+  story: null,
+  defect: {
+    title: 'CSV export drops leading zeros on postal codes',
+    summary: 'German postal codes starting with 0 lose the zero in Excel.',
+    stepsToReproduce: ['Open invoices', 'Export as CSV', 'Open it in Excel'],
+    expected: 'The postal code reads 01067.',
+    actual: 'The postal code reads 1067.',
+    environment: null,
+    screenshots: [{ image: 1, shows: 'The column without the zero.' }],
+    openQuestions: [],
+  },
+  failure: null,
+  editedBy: null,
+  editedAt: null,
+  spentNanoAiu: 1_200_000_000,
+  jiraKey: null,
+  jiraUrl: null,
+  jiraCreatedBy: null,
+  jiraCreatedAt: null,
+  run: {
+    status: 'succeeded',
+    budgetNanoAiu: 25_000_000_000,
+    nanoAiu: 1_200_000_000,
+    cancelRequested: false,
+  },
+  createdBy: 'alex@example.com',
+  createdAt: '2026-10-03T09:00:00.000Z',
+};
+
+const feedbackStoryDraftCreatedFixture = {
+  ...feedbackDefectDraftFixture,
+  issueType: 'Story' as const,
+  template: 'story' as const,
+  status: 'created' as const,
+  defect: null,
+  story: {
+    title: 'Keep leading zeros in exported postal codes',
+    role: 'finance clerk',
+    want: 'postal codes exported as text',
+    soThat: 'the addresses stay valid',
+    context: 'Stakeholders open exports in Excel.',
+    implementedFeature: null,
+    acceptanceCriteria: ['01067 stays 01067 after export'],
+    outOfScope: [],
+    dependencies: [],
+    testNotes: [],
+    openQuestions: [],
+  },
+  jiraKey: 'PROJ-42',
+  jiraUrl: 'https://jira.example.com/browse/PROJ-42',
+  jiraCreatedBy: 'alex@example.com',
+  jiraCreatedAt: '2026-10-03T10:00:00.000Z',
+};
+
+const feedbackLabelFixture = {
+  id: '00000000-0000-4000-b300-000000000001',
+  name: 'Invoicing',
+  createdAt: '2026-10-01T09:00:00.000Z',
+};
+
+const feedbackBoardFixture = {
+  sections: [feedbackSectionFixture],
+  labels: [feedbackLabelFixture],
+  topics: [feedbackTopicFixture],
+  totalToLookCount: 1,
+  defaultJiraProject: 'PROJ',
+};
+
 const jiraBacklog = {
   items: [
     {
@@ -416,6 +549,21 @@ const CLIENT_OPERATIONS: readonly (readonly [string, unknown])[] = [
   ['createProposalIssue', createProposalIssue],
   ['addProposalToMeeting', addProposalToMeeting],
   ['applyJiraChange', applyJiraChange],
+  ['getFeedbackBoard', feedbackBoardFixture],
+  ['createFeedbackSection', feedbackSectionFixture],
+  ['updateFeedbackSection', feedbackSectionFixture],
+  ['createFeedbackLabel', feedbackLabelFixture],
+  ['updateFeedbackLabel', feedbackLabelFixture],
+  ['createFeedbackTopic', feedbackTopicFixture],
+  ['updateFeedbackTopic', feedbackTopicFixture],
+  ['setFeedbackTopicOutcome', feedbackTopicFixture],
+  ['createFeedbackJiraIssue', feedbackTopicFixture],
+  ['addFeedbackTopicToMeeting', feedbackTopicFixture],
+  ['addFeedbackTopicImage', feedbackTopicFixture],
+  ['requestFeedbackJiraDraft', feedbackDefectDraftFixture],
+  ['getFeedbackJiraDraft', feedbackDefectDraftFixture],
+  ['updateFeedbackJiraDraft', feedbackDefectDraftFixture],
+  ['createFeedbackJiraDraftIssue', feedbackStoryDraftCreatedFixture],
 ];
 
 /** The operations `ApiClient` implements whose successful answer has no body (`204 No Content`). */
@@ -440,6 +588,11 @@ const NO_CONTENT_OPERATIONS: readonly string[] = [
   'deleteEnvironment',
   'deleteTestFile',
   'deleteConversation',
+  'deleteFeedbackSection',
+  'deleteFeedbackLabel',
+  'deleteFeedbackTopic',
+  'deleteFeedbackImage',
+  'discardFeedbackJiraDraft',
 ];
 
 /**
@@ -477,6 +630,7 @@ describe('the contract (openapi/ahoy-v1.yaml, through its JSON mirror)', () => {
       'getArtifactContent',
       'exportMetrics',
       'getMeetingNoteImage',
+      'getFeedbackImage',
       'getDecisionImage',
       'getDefectEvidence',
       'getEvaluationEvidence',
@@ -486,8 +640,8 @@ describe('the contract (openapi/ahoy-v1.yaml, through its JSON mirror)', () => {
       ...NEVER_IN_THE_CLIENT,
     ];
     expect(members(inTheContract)).toEqual(members(expected));
-    expect(CLIENT_OPERATIONS.length + NO_CONTENT_OPERATIONS.length + 7).toBe(
-      203
+    expect(CLIENT_OPERATIONS.length + NO_CONTENT_OPERATIONS.length + 8).toBe(
+      224
     );
   });
 
@@ -527,6 +681,14 @@ describe('each fixture is a valid successful answer of its operation', () => {
 
   it('getMeetingNoteImage: the contract answers the image bytes in one of the four formats, or 304 with an ETag', () => {
     const op = operationNamed('getMeetingNoteImage');
+    expect(members(op.successMediaTypes)).toEqual(
+      members(MEETING_NOTE_IMAGE_TYPES)
+    );
+    expect(members(op.successStatuses)).toEqual(['200', '304']);
+  });
+
+  it('getFeedbackImage: the contract answers the image bytes in one of the four formats, or 304 with an ETag', () => {
+    const op = operationNamed('getFeedbackImage');
     expect(members(op.successMediaTypes)).toEqual(
       members(MEETING_NOTE_IMAGE_TYPES)
     );
@@ -1110,6 +1272,44 @@ describe('the request bodies the client sends', () => {
       comment: 'hi',
     });
     expect(refused.join('\n')).toContain('comment');
+  });
+
+  it('are valid for the feedback Jira draft commands as the feedback view sends them', () => {
+    expect(
+      requestViolations('requestFeedbackJiraDraft', {
+        confirmSpend: true,
+        issueType: 'Bug',
+        projectKey: 'PROJ',
+        budgetNanoAiu: 50_000_000_000,
+      })
+    ).toEqual([]);
+    expect(
+      requestViolations('requestFeedbackJiraDraft', { confirmSpend: true })
+    ).toEqual([]);
+    expect(requestViolations('requestFeedbackJiraDraft', {})).not.toEqual([]);
+    expect(
+      requestViolations('requestFeedbackJiraDraft', {
+        confirmSpend: true,
+        budgetNanoAiu: 50_000_000_001,
+      })
+    ).not.toEqual([]);
+    expect(
+      requestViolations('updateFeedbackJiraDraft', {
+        projectKey: 'PROJ',
+        defect: feedbackDefectDraftFixture.defect,
+      })
+    ).toEqual([]);
+    expect(
+      requestViolations('updateFeedbackJiraDraft', {
+        story: feedbackStoryDraftCreatedFixture.story,
+      })
+    ).toEqual([]);
+    expect(requestViolations('updateFeedbackJiraDraft', {})).not.toEqual([]);
+    expect(
+      requestViolations('updateFeedbackJiraDraft', {
+        defect: { ...feedbackDefectDraftFixture.defect, stepsToReproduce: [] },
+      })
+    ).not.toEqual([]);
   });
 });
 

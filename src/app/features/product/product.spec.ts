@@ -231,7 +231,9 @@ describe('Product on the mock backend', () => {
     expect(text(page.root.querySelector('aside.side'))).toContain(
       'No session yet. The first question starts one.'
     );
-    expect(text(page.root.querySelector('nav'))).toContain('Late fees epic');
+    expect(
+      text(page.root.querySelector('nav[aria-label="Conversations"]'))
+    ).toContain('Late fees epic');
   });
 
   it('pins a Jira key and a meeting topic found by a search, refuses a bad key early, and unpins', async () => {

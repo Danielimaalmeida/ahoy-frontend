@@ -317,4 +317,5 @@ with the one file it actually read; the others were deleted:
   `package.json` was never read for files `.lintstagedrc.json` covers, and is gone.)
 - **Node**: `.nvmrc` (24). (`.tool-versions`, which said 26.0.0, is gone.)
 - **CI**: `.github/workflows/lints-format.yml` and `test.yml` call the company's reusable workflows (lint, format,
-  Vitest with coverage); `release.yaml` and `branch-release.yaml` build the image and publish it to the ACR.
+  Vitest with coverage). `release.yaml` manually publishes a versioned image from `main` to TEST ACR and updates the
+  TEST Helm image tag in fio-ops; `branch-release.yaml` handles manual branch images. See [Releasing to TEST](../README.md#releasing-to-test).

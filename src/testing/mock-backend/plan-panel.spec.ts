@@ -105,92 +105,11 @@ describe('the mock · planning mode', () => {
     expect(started('DEMO-1')).not.toHaveProperty('planningMode');
   });
 
-  it('defaults blind judge off and saves panel changes in both directions', () => {
-    const { server } = testServer();
-    const started = call(server, 'POST', '/stories', {
-      key: 'BLIND-1',
-      budgetNanoAiu: 40 * AIU,
-      planningMode: 'panel',
-    });
-    expect(field(started, 'blindJudge')).toBe(false);
-    const enabled = call(server, 'POST', '/stories/BLIND-1/planning-mode', {
-      expectedVersion: story(server, 'BLIND-1')['version'],
-      planningMode: 'panel',
-      blindJudge: true,
-    });
-    expect(field(enabled, 'blindJudge')).toBe(true);
-    const disabled = call(server, 'POST', '/stories/BLIND-1/planning-mode', {
-      expectedVersion: story(server, 'BLIND-1')['version'],
-      planningMode: 'panel',
-      blindJudge: false,
-    });
-    expect(field(disabled, 'blindJudge')).toBe(false);
-  });
-
-  it.each([false, true])(
-    'returns blind details only when enabled (%s)',
-    (blindJudge) => {
-      const { server, clock } = testServer();
-      call(server, 'POST', '/stories', {
-        key: 'BLIND-2',
-        budgetNanoAiu: 40 * AIU,
-        planningMode: 'panel',
-        blindJudge,
-      });
-      advanceUntil(
-        server,
-        clock,
-        'BLIND-2',
-        (s) => s['status'] === 'awaiting_input'
-      );
-      answerAndPlan(server, clock, 'BLIND-2');
-      const panels = panelsOf(server, 'BLIND-2').body as { items: PlanPanel[] };
-      const panel = panels.items[0]!;
-      const detail = call(server, 'GET', `/runs/${panel.runId}/plan-panel`)
-        .body as PlanPanel;
-      expect(detail.planChanged).toBe(blindJudge ? false : null);
-      expect(detail.judgeFirstPlan).toBe(
-        blindJudge ? '# Own plan (simulated)\n' : null
-      );
-    }
-  );
-
-  it('keeps the queued run’s blind setting when planning settings change', () => {
-    const { server, clock } = testServer();
-    startAndAsk(server, clock, 'PANEL-1', 'panel');
-    const questions = call(server, 'GET', '/stories/PANEL-1/questions')
-      .body as {
-      items: { id: string }[];
-    };
-    for (const q of questions.items)
-      call(server, 'POST', `/stories/PANEL-1/questions/${q.id}/answer`, {
-        answer: 'Answer',
-        expectedVersion: story(server, 'PANEL-1')['version'],
-      });
-    advanceUntil(
-      server,
-      clock,
-      'PANEL-1',
-      (s) => s['phase'] === 'planning' && s['status'] === 'running'
-    );
-    const changed = call(server, 'POST', '/stories/PANEL-1/planning-mode', {
-      expectedVersion: story(server, 'PANEL-1')['version'],
-      planningMode: 'panel',
-      blindJudge: true,
-    });
-    expect(field(changed, 'blindJudge')).toBe(true);
-    advanceUntil(
-      server,
-      clock,
-      'PANEL-1',
-      (s) => s['phase'] === 'plan_review' && s['status'] === 'awaiting_decision'
-    );
-    const panel = (panelsOf(server, 'PANEL-1').body as { items: PlanPanel[] })
-      .items[0]!;
-    const detail = call(server, 'GET', `/runs/${panel.runId}/plan-panel`)
-      .body as PlanPanel;
-    expect(detail.judgeFirstPlan).toBeNull();
-    expect(detail.planChanged).toBeNull();
+  it('lets the judge read drafts before the final plan in every new panel run', () => {
+    const panel = simulatedPanel('R1', 'PANEL-1', 0, true, 0);
+    expect(panel.summary).toContain('draws on the drafts');
+    expect(panel.planChanged).toBeNull();
+    expect(panel.judgeFirstPlan).toBeNull();
   });
 
   it('refuses a mode the contract does not list when a story starts', () => {

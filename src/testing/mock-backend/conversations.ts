@@ -14,6 +14,7 @@ import type {
   ConversationSummary,
   ConversationTurn,
   ConversationTurnRequest,
+  FeedbackConversationLink,
   GrillQuestion,
   NewConversation,
   ProposalIssueRequest,
@@ -127,6 +128,19 @@ const notFound = (id: string) =>
     `No conversation ${id}, or it is not shared with you`
   );
 const invalid = (message: string) => new MockProblem('invalid_state', message);
+
+/** The longest takeaway a feedback topic's conversation link shows, as the backend cuts it. */
+const TAKEAWAY_CHARS = 280;
+
+/** A linked conversation's takeaway: its latest answer on one line, cut; null when it has none. */
+function takeaway(answer: string | null): string | null {
+  if (answer === null) return null;
+  const line = answer.replace(/\s+/g, ' ').trim();
+  if (line === '') return null;
+  return line.length > TAKEAWAY_CHARS
+    ? `${line.slice(0, TAKEAWAY_CHARS - 1)}…`
+    : line;
+}
 const refused = (path: string, message: string) =>
   new MockProblem('validation_failed', message, {
     errors: [{ path, message }],
@@ -171,7 +185,13 @@ export class ConversationDesk {
       note: string
     ) => { topicId: string; meetingTitle: string } = () => {
       throw invalid('This mock has no meetings');
-    }
+    },
+    /** Looks up a stakeholder feedback topic title by id, or null when absent. */
+    private readonly feedbackTopicTitle: (id: string) => string | null = () =>
+      null,
+    /** Looks up a stakeholder feedback section name by id, or null when absent. */
+    private readonly feedbackSectionName: (id: string) => string | null = () =>
+      null
   ) {}
 
   private id(): string {
@@ -212,6 +232,44 @@ export class ConversationDesk {
     });
     c.spentBefore = 900_000_000;
     c.updatedAt = iso(at - 86_200_000);
+  }
+
+  /** Pins a stakeholder feedback topic on a seeded conversation, as if its owner had pinned it. */
+  pinFeedbackTopicForSeed(conversationId: string, topicId: string): void {
+    const c = this.conversations.get(conversationId);
+    const title = this.feedbackTopicTitle(topicId);
+    if (c === undefined || title === null) return;
+    c.context.push({ kind: 'feedback_item', ref: topicId, label: title });
+  }
+
+  /**
+   * The conversations `viewer` may see (their own, or shared) that pin feedback topic `topicId`, most recently changed
+   * first, each with its latest answer on one line as the takeaway. Read from the pins, so unpinning or deleting a
+   * conversation drops its link, as the backend does.
+   */
+  feedbackLinks(viewer: string, topicId: string): FeedbackConversationLink[] {
+    return [...this.conversations.values()]
+      .filter(
+        (c) =>
+          (c.owner === viewer || c.shared) &&
+          c.context.some((x) => x.kind === 'feedback_item' && x.ref === topicId)
+      )
+      .sort(
+        (a, b) =>
+          b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id)
+      )
+      .map((c) => ({
+        id: c.id,
+        key: c.key,
+        title: c.title,
+        summary: takeaway(
+          [...c.turns]
+            .reverse()
+            .find((t) => t.status === 'answered' && t.answer !== null)
+            ?.answer ?? null
+        ),
+        updatedAt: c.updatedAt,
+      }));
   }
 
   /** The person's own conversations and those shared with the team. */
@@ -341,6 +399,20 @@ export class ConversationDesk {
             );
           items.push({ kind: 'repository', ref, label: null });
           break;
+        case 'feedback_item': {
+          const title = this.feedbackTopicTitle(ref);
+          if (title === null)
+            throw refused(at, `There is no stakeholder topic ${ref}`);
+          items.push({ kind: 'feedback_item', ref, label: title });
+          break;
+        }
+        case 'feedback_section': {
+          const name = this.feedbackSectionName(ref);
+          if (name === null)
+            throw refused(at, `There is no feedback section ${ref}`);
+          items.push({ kind: 'feedback_section', ref, label: name });
+          break;
+        }
       }
     });
     if (items.filter((x) => x.kind === 'repository').length > 3)

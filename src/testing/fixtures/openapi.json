@@ -59,6 +59,10 @@
     {
       "name": "product",
       "description": "The Product page's conversations. Open to Ahoy admins only for now (`AHOY_ADMIN_QNUMBERS` or the admin role in\nTeam settings › People): every operation answers `403 forbidden` to anyone else.\n"
+    },
+    {
+      "name": "feedback",
+      "description": "Product › Stakeholder feedback: user-defined sections, topics with images, triage outcomes, and links to Jira,\nmeetings and Product conversations. Open to every allowed Ahoy user; Product-only actions answer `403 forbidden`\nfor non-admins. 0 AIU.\n"
     }
   ],
   "paths": {
@@ -367,7 +371,7 @@
         "operationId": "getFlow",
         "tags": ["stories"],
         "summary": "The In progress page, every story not over and the ones delivered lately, with where each is inside its phase.",
-        "description": "Every story that is not `terminal` or `cancelled`, and the ones that reached `done` in the last `doneDays`\ndays, most recently changed first, at most 200 (`truncated` says the list was cut). Each comes with when it\nentered its phase (its newest `story.phase_changed` event, else its creation), its questions waiting for an\nanswer, its work packages counted by status, its pull requests as the gates last saw them (`unknown` before a\ngate read one), the slot lease it holds, its newest release to TEST for each repository and its newest\nacceptance evaluation. Jira items not started in Ahoy are not here: the page reads them from `/jira/backlog`,\nkeeping those whose status is one of the Jira settings' `readyStatuses`. Read-only and 0 AIU.\n",
+        "description": "Every story that is not `terminal` or `cancelled`, and the ones that reached `done` in the last `doneDays`\ndays, most recently changed first, at most 200 (`truncated` says the list was cut). Each comes with when it\nentered its phase (its newest `story.phase_changed` event, else its creation), its questions waiting for an\nanswer, its work packages counted by status, its pull requests as GitHub last reported them (`unknown` before a\ngate or the reconciler read one), the slot lease it holds, its newest release to TEST for each repository and its newest\nacceptance evaluation. Jira items not started in Ahoy are not here: the page reads them from `/jira/backlog`,\nkeeping those whose status is one of the Jira settings' `readyStatuses`. The reconciler refreshes PR states\nalongside its five-minute comment count at the delivery gate and after Done. Read-only and 0 AIU.\n",
         "parameters": [
           {
             "name": "doneDays",
@@ -1435,7 +1439,7 @@
         "operationId": "setStoryPlanningMode",
         "tags": ["stories"],
         "summary": "Choose how the story is planned: by one planner, or by a panel of planners and a judge.",
-        "description": "`standard` plans the story with one planner, as before. `panel` has three cheaper planners (the models\n`GET /models` lists under `planPanel.panelists`) each plan it on their own and in parallel, then a judge (the\nfirst of `planPanel.judge.models` the owner's Copilot account may use) reads and rates the drafts from 1 to 10\nand writes the final plan (`GET /stories/{key}/plan-panels`). With `blindJudge: true`, it first writes its own plan\nwithout seeing the drafts, then reads them and adjusts its plan. A panel run\ncosts more than a planner's: its cap and its deadline are the planning phase's times two, and the story's own\nbudget is still the hard stop. The model chosen for the `planning` slot is not used in panel mode.\n\nThe panel asks a person in at most two rounds, and only when it must. A planner that has questions asks them\ninstead of planning; the cheapest available completed panel model merges what\nthey asked (a question several of them asked comes once) and asks a person all of it, and the run ends\n`awaiting_input`. When the person has answered, the next run has every planner plan again with all the questions\nand all the answers, whichever of them asked, and no planner may ask again. The judge sees these answers and may\nask once after seeing the drafts, never during its blind first plan. The run ends `awaiting_input` with\ndrafts kept, and the judge continues with the answers and drafts. If cached drafts cannot be read, planners run\nagain. With no questions, the panel plans and the judge judges in one run.\n\nTakes effect when the reconciler next queues a planning run (the first one, a re-plan after the plan is sent\nback, or the run after the planners' questions are answered): an active run keeps what it started with. Status\nand phase do not change. Also chosen when the story starts (`startStory`).\n",
+        "description": "`standard` plans the story with one planner, as before. `panel` has three cheaper planners (the models\n`GET /models` lists under `planPanel.panelists`) each plan it on their own and in parallel, then a judge (the\nfirst of `planPanel.judge.models` the owner's Copilot account may use) reads and rates the drafts from 1 to 10\nand writes the final plan (`GET /stories/{key}/plan-panels`). The judge reads the drafts before writing its final\nplan. A panel run\ncosts more than a planner's: its cap and its deadline are the planning phase's times two, and the story's own\nbudget is still the hard stop. The model chosen for the `planning` slot is not used in panel mode.\n\nThe panel asks a person in at most two rounds, and only when it must. A planner that has questions asks them\ninstead of planning; the cheapest available completed panel model merges what\nthey asked (a question several of them asked comes once) and asks a person all of it, and the run ends\n`awaiting_input`. When the person has answered, the next run has every planner plan again with all the questions\nand all the answers, whichever of them asked, and no planner may ask again. The judge sees these answers and may\nask once after reading the drafts. The run ends `awaiting_input` with\ndrafts kept, and the judge continues with the answers and drafts. If cached drafts cannot be read, planners run\nagain. With no questions, the panel plans and the judge judges in one run.\n\nTakes effect when the reconciler next queues a planning run (the first one, a re-plan after the plan is sent\nback, or the run after the planners' questions are answered): an active run keeps what it started with. Status\nand phase do not change. Also chosen when the story starts (`startStory`).\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -1831,11 +1835,11 @@
             "runnerKey": []
           }
         ],
-        "summary": "The screenshots of a delivery send-back an implementation run was seeded with, for the implementation workflow.",
-        "description": "The implementation workflow fetches them before the agent starts, with the runner key, like `getRunDesignTrees`:\nthe screenshots that did not fit in the run's context (60 000 characters) reach the agent this way, under\n`rework/screenshots/`. Served only while the run is an implementation run that is queued or running; any other\nrun is `404`. `401 unauthenticated` without the key, with another, or while none is generated. 0 AIU.\n",
+        "summary": "The screenshots an implementation run was seeded with for a delivery send-back or a follow-up brief, for the implementation workflow.",
+        "description": "The implementation workflow fetches them before the agent starts, with the runner key, like `getRunDesignTrees`:\nthe screenshots that did not fit in the run's context (60 000 characters) reach the agent this way, under\n`rework/screenshots/` (send-back) or `follow-up/screenshots/` (follow-up brief). The endpoint applies no cap of its\nown: the workflow step keeps to 5 MiB per image, 15 images and 12 MiB in all. Served only while the run is an\nimplementation run that is queued or running; any other run is `404`. `401 unauthenticated` without the key, with another, or while none is generated. 0 AIU.\n",
         "responses": {
           "200": {
-            "description": "The run's send-back screenshots, by story-relative path, in base64.",
+            "description": "The run's screenshots from a send-back or a follow-up brief, by story-relative path, in base64.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -5751,7 +5755,7 @@
         "operationId": "setConversationContext",
         "tags": ["product"],
         "summary": "Replace what the agent reads. Its owner only. 0 AIU.",
-        "description": "At most 12 items, 3 of them repositories and 3 Figma links, none twice: a Jira key, a meeting topic's id, a\ndefect of the defect watch (its Jira key), a Figma link, or a repository alias of the content repository's\nrouting. Pinning reads nothing; a session reads them when it starts. A warm session read the old context, so it\nis stopped, and the next question starts a new one. `409 invalid_state` while a question waits or is answered.\n",
+        "description": "At most 12 items, 3 of them repositories and 3 Figma links, none twice: a Jira key, a meeting topic's id, a\ndefect of the defect watch (its Jira key), a Figma link, a repository alias of the content repository's\nrouting, a stakeholder feedback topic's id (`feedback_item`: its text and screenshots) or a feedback section's id\n(`feedback_section`: its topics' text). Pinning reads nothing and starts no session (0 AIU); a session reads\nthem when it starts. A pinned feedback topic lists the conversation among its `conversations` for the Product\nteam. A warm session read the old context, so it is stopped, and the next question starts a new one.\n`409 invalid_state` while a question waits or is answered.\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -9273,6 +9277,970 @@
           }
         }
       }
+    },
+    "/feedback": {
+      "get": {
+        "operationId": "getFeedbackBoard",
+        "tags": ["feedback"],
+        "summary": "Every feedback section and topic for the Product › Stakeholder feedback view.",
+        "description": "Returns all active and archived sections with their counts and every topic. Linked Product conversations\n(`conversations`) are returned for admins only and omitted (empty array) for stakeholders. A Jira outcome's\n`jiraStatus` is read again from Jira when the last read is a minute old (waiting at most 3 seconds; otherwise the\nlast status Jira gave). 0 AIU.\n",
+        "responses": {
+          "200": {
+            "description": "The stakeholder feedback board.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackBoard"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/feedback/labels": {
+      "post": {
+        "operationId": "createFeedbackLabel",
+        "tags": ["feedback"],
+        "summary": "Add a label topics can be given, e.g. the part of the product they are about (Product team only).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFeedbackLabelRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The created label.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackLabel"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/feedback/labels/{labelId}": {
+      "parameters": [
+        {
+          "name": "labelId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "updateFeedbackLabel",
+        "tags": ["feedback"],
+        "summary": "Rename a feedback label; its topics keep it (Product team only).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFeedbackLabelRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The renamed label.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackLabel"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteFeedbackLabel",
+        "tags": ["feedback"],
+        "summary": "Delete a feedback label; the topics that had it are left without one (Product team only).",
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/feedback/sections": {
+      "post": {
+        "operationId": "createFeedbackSection",
+        "tags": ["feedback"],
+        "summary": "Create a new stakeholder feedback section (Product team only).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFeedbackSectionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The created section.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackSection"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/feedback/sections/{sectionId}": {
+      "parameters": [
+        {
+          "name": "sectionId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "updateFeedbackSection",
+        "tags": ["feedback"],
+        "summary": "Rename or archive/unarchive a feedback section (Product team only).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFeedbackSectionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated section.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackSection"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteFeedbackSection",
+        "tags": ["feedback"],
+        "summary": "Delete an empty feedback section (Product team only).",
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/feedback/sections/{sectionId}/topics": {
+      "parameters": [
+        {
+          "name": "sectionId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "createFeedbackTopic",
+        "tags": ["feedback"],
+        "summary": "Add a new topic to an active feedback section.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFeedbackTopicRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The created topic, starting in `to_look`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackTopic"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/feedback/topics/{topicId}": {
+      "parameters": [
+        {
+          "name": "topicId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "updateFeedbackTopic",
+        "tags": ["feedback"],
+        "summary": "Edit a topic, reclassify its type, or move it to another active section.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFeedbackTopicRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated topic.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackTopic"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteFeedbackTopic",
+        "tags": ["feedback"],
+        "summary": "Delete a feedback topic (Product team, or author while still `to_look`).",
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/feedback/topics/{topicId}/outcome": {
+      "parameters": [
+        {
+          "name": "topicId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "put": {
+        "operationId": "setFeedbackTopicOutcome",
+        "tags": ["feedback"],
+        "summary": "Move a topic to `looked` with an outcome, or reopen it back to `to_look` (Product team only).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetFeedbackOutcomeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated topic.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackTopic"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/feedback/topics/{topicId}/jira-issue": {
+      "parameters": [
+        {
+          "name": "topicId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "createFeedbackJiraIssue",
+        "tags": ["feedback"],
+        "summary": "Create a Jira issue from a feedback topic and move the topic to `looked` (Product team only).",
+        "description": "Creates the issue with the team's Jira settings (summary prefix and fixed fields, as a follow-up's issue takes\nthem), labelled `ahoy-feedback`, naming the stakeholder and the section. Once: `409 invalid_state` when the topic\nis already linked to a Jira issue. `503 unavailable` when Jira is not set up or refuses. Writes to Jira; 0 AIU.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFeedbackJiraIssueRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The topic with its linked Jira outcome.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackTopic"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/feedback/topics/{topicId}/meeting": {
+      "parameters": [
+        {
+          "name": "topicId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "addFeedbackTopicToMeeting",
+        "tags": ["feedback"],
+        "summary": "Add a feedback topic to a planned or running meeting's agenda (stays in `to_look`).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddFeedbackToMeetingRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The updated topic with its new meeting link.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackTopic"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/feedback/topics/{topicId}/images": {
+      "parameters": [
+        {
+          "name": "topicId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "addFeedbackTopicImage",
+        "tags": ["feedback"],
+        "summary": "Attach a screenshot (PNG, JPEG, WebP or GIF, at most 5 MiB) to a feedback topic.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/gif": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The updated topic with the new image last in `images`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackTopic"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/feedback/images/{imageId}": {
+      "parameters": [
+        {
+          "name": "imageId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getFeedbackImage",
+        "tags": ["feedback"],
+        "summary": "The bytes of a feedback topic's image.",
+        "parameters": [
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image.",
+            "headers": {
+              "ETag": {
+                "description": "The quoted sha256 of the image.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/gif": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The image has not changed since the given ETag."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteFeedbackImage",
+        "tags": ["feedback"],
+        "summary": "Remove an image from a feedback topic.",
+        "responses": {
+          "204": {
+            "description": "Removed."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/feedback/topics/{topicId}/jira-draft": {
+      "parameters": [
+        {
+          "name": "topicId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "requestFeedbackJiraDraft",
+        "tags": ["feedback"],
+        "summary": "Ask an agent to draft the Jira issue of a feedback topic (Product team only). May spend AIU.",
+        "description": "Queues one run of the story draft agent of Team settings › Agents, as `requestMeetingStoryDraft` does, labelled\n`FBK-<n>`. It reads the topic (title, description, type, section, who raised it) and its screenshots, and\nreplies with a user story (`StoryTemplate`) for a Story or a Task, or a defect report (`DefectTemplate`) for a\nBug, which Ahoy checks. It has no MCP server, writes no file and never writes to Jira; the topic does not change.\n`issueType` defaults to Bug for a `defect` topic and Story otherwise; `projectKey` to the Product settings' Jira\nproject (it may stay null until Create in Jira). `confirmSpend` must be true; the run is capped at\n`budgetNanoAiu`, else the server's story draft cap. Poll `getFeedbackJiraDraft` until it is not `drafting`.\n\n`409 invalid_state` when the topic is already linked to a Jira issue, already has an open draft, or its section\nis archived; `503 unavailable` when story drafts are off or not configured.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackJiraDraftRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The draft, being written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackJiraDraft"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/feedback/drafts/{draftId}": {
+      "parameters": [
+        {
+          "name": "draftId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getFeedbackJiraDraft",
+        "tags": ["feedback"],
+        "summary": "One Jira draft of a feedback topic, with its story or defect once written (Product team only).",
+        "responses": {
+          "200": {
+            "description": "The draft.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackJiraDraft"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateFeedbackJiraDraft",
+        "tags": ["feedback"],
+        "summary": "Edit a ready draft before it is created in Jira (Product team only). 0 AIU.",
+        "description": "Any of: the Jira project; the issue type within the draft's template (Story and Task share `story`; a Bug draft\nstays a Bug, so draft again for another template); the whole story (a `story` draft) or the whole defect (a\n`defect` draft), checked like the agent's reply. Records who edited it last. Calls nothing outside Ahoy.\n`400` for content of the other template or an issue type of another one; `409 invalid_state` when the draft is\nnot `ready`; `404` when it was discarded.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFeedbackJiraDraftRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The draft, edited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackJiraDraft"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "discardFeedbackJiraDraft",
+        "tags": ["feedback"],
+        "summary": "Discard a draft not yet created in Jira, so the topic can be drafted again (Product team only).",
+        "description": "A draft still being written has its run stopped: a queued one spends nothing, a running one is cancelled.\n`409 invalid_state` when it was created in Jira; `404` when it was already discarded.\n",
+        "responses": {
+          "204": {
+            "description": "The draft is discarded."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/feedback/drafts/{draftId}/jira-issue": {
+      "parameters": [
+        {
+          "name": "draftId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "createFeedbackJiraDraftIssue",
+        "tags": ["feedback"],
+        "summary": "Create a ready draft in Jira and link it to its topic, which moves to `looked` (Product team only).",
+        "description": "Creates the issue with the server's Jira credentials and the team's Jira settings (summary prefix and fixed\nfields), labelled `ahoy-feedback` and `ahoy-draft-<id>`: a story as a meeting draft's (criteria in the checklist),\na defect as its summary, steps, expected and actual result, environment, screenshots and open questions; both\nname the stakeholder and the section. Then the topic's outcome is `jira` with the new key. Once only: a draft\nalready created answers its issue. Writes to Jira; 0 AIU.\n\n`409 invalid_state` when the draft is not `ready`, has no Jira project, its topic is already linked to a Jira\nissue or its section is archived; `503 unavailable` when Jira is not configured or refuses (the draft stays\n`ready` and the topic unchanged).\n",
+        "responses": {
+          "200": {
+            "description": "The draft, created; read the topic again for its outcome.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackJiraDraft"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -9984,8 +10952,7 @@
           },
           "blindJudge": {
             "type": "boolean",
-            "default": false,
-            "description": "Whether the panel judge writes an independent plan before seeing drafts."
+            "description": "Historical response field; older servers used it to report whether the judge planned independently."
           },
           "followUp": {
             "oneOf": [
@@ -10115,7 +11082,7 @@
                 "state": {
                   "type": "string",
                   "enum": ["open", "merged", "closed", "unknown"],
-                  "description": "As the gates last saw it; `unknown` before a gate read it."
+                  "description": "The last GitHub state the gates or the reconciler observed; `unknown` before either read it."
                 }
               }
             }
@@ -10239,11 +11206,6 @@
           "planningMode": {
             "$ref": "#/components/schemas/PlanningMode",
             "description": "How the story is planned: `standard` (the default) with one planner, or `panel` with a panel of planners and a judge (`setStoryPlanningMode` describes it). Can be changed later with `setStoryPlanningMode`."
-          },
-          "blindJudge": {
-            "type": "boolean",
-            "default": false,
-            "description": "Have the panel judge plan independently before reading drafts."
           }
         }
       },
@@ -11649,11 +12611,6 @@
           "planningMode": {
             "$ref": "#/components/schemas/PlanningMode"
           },
-          "blindJudge": {
-            "type": "boolean",
-            "default": false,
-            "description": "Have the panel judge plan independently before reading drafts."
-          },
           "reason": {
             "type": "string",
             "minLength": 1,
@@ -11933,7 +12890,7 @@
           "summary": {
             "type": ["string", "null"],
             "maxLength": 6000,
-            "description": "How the judge says the drafts compare with its own plan and what it did about it."
+            "description": "How the judge says the drafts compare and what it did about them; historical records may compare them with its own initial plan."
           },
           "ratingsProblem": {
             "type": ["string", "null"],
@@ -11950,11 +12907,11 @@
                 "type": "null"
               }
             ],
-            "description": "Where the judge put its own questions to a person, when the run ended there: `plan` before it wrote its own plan, `compare` after it read the drafts. Null otherwise."
+            "description": "Where the judge put its own questions to a person, when the run ended there. `plan` and the initial-plan sequence are retained for historical records; `compare` is after it reads the drafts. Null otherwise."
           },
           "planChanged": {
             "type": ["boolean", "null"],
-            "description": "Whether drafts changed the blind judge's own plan; null for a direct judge or unrated drafts."
+            "description": "Whether drafts changed the judge's own plan in a historical blind-judge run; null otherwise."
           },
           "changes": {
             "type": ["string", "null"],
@@ -11964,7 +12921,7 @@
           "judgeFirstPlan": {
             "type": ["string", "null"],
             "maxLength": 200000,
-            "description": "The judge's own implementation plan, written before it saw a draft; only in `getRunPlanPanel`, null when it asked first or wrote none."
+            "description": "The judge's initial implementation plan from a historical blind-judge run; only in `getRunPlanPanel`, null when not present."
           },
           "members": {
             "type": "array",
@@ -17808,41 +18765,6 @@
           }
         }
       },
-      "RunDecisionImages": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["runId", "storyKey", "files"],
-        "properties": {
-          "runId": {
-            "$ref": "#/components/schemas/RunId"
-          },
-          "storyKey": {
-            "type": "string"
-          },
-          "files": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["path", "mediaType", "content"],
-              "properties": {
-                "path": {
-                  "type": "string",
-                  "pattern": "^rework/screenshots/[1-9][0-9]*\\.(png|jpg|webp|gif)$"
-                },
-                "mediaType": {
-                  "type": "string",
-                  "enum": ["image/png", "image/jpeg", "image/webp", "image/gif"]
-                },
-                "content": {
-                  "type": "string",
-                  "description": "The image's bytes, base64."
-                }
-              }
-            }
-          }
-        }
-      },
       "RunDesignTrees": {
         "type": "object",
         "additionalProperties": false,
@@ -17868,6 +18790,41 @@
                 "content": {
                   "type": "string",
                   "description": "The node tree, JSON text as the design read wrote it."
+                }
+              }
+            }
+          }
+        }
+      },
+      "RunDecisionImages": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["runId", "storyKey", "files"],
+        "properties": {
+          "runId": {
+            "$ref": "#/components/schemas/RunId"
+          },
+          "storyKey": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["path", "mediaType", "content"],
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "pattern": "^(rework|follow-up)/screenshots/[1-9][0-9]*\\.(png|jpg|webp|gif)$"
+                },
+                "mediaType": {
+                  "type": "string",
+                  "enum": ["image/png", "image/jpeg", "image/webp", "image/gif"]
+                },
+                "content": {
+                  "type": "string",
+                  "description": "The image's bytes, base64."
                 }
               }
             }
@@ -18049,7 +19006,15 @@
       },
       "ConversationContextKind": {
         "type": "string",
-        "enum": ["jira", "meeting_topic", "defect", "figma", "repository"]
+        "enum": [
+          "jira",
+          "meeting_topic",
+          "defect",
+          "figma",
+          "repository",
+          "feedback_item",
+          "feedback_section"
+        ]
       },
       "ConversationContextItem": {
         "type": "object",
@@ -22539,6 +23504,803 @@
             "items": {
               "$ref": "#/components/schemas/SettingsEvent"
             }
+          }
+        }
+      },
+      "FeedbackTopicType": {
+        "type": "string",
+        "enum": ["defect", "feature", "unsure"]
+      },
+      "FeedbackBucket": {
+        "type": "string",
+        "enum": ["to_look", "looked"]
+      },
+      "FeedbackOutcomeKind": {
+        "type": "string",
+        "enum": ["jira", "looked_at", "resolved", "not_now"]
+      },
+      "FeedbackJiraIssueType": {
+        "type": "string",
+        "enum": ["Bug", "Story", "Task"]
+      },
+      "FeedbackImage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "mediaType", "byteSize", "createdAt"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mediaType": {
+            "type": "string",
+            "enum": ["image/png", "image/jpeg", "image/webp", "image/gif"]
+          },
+          "byteSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5242880
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "FeedbackConversationLink": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "key", "title", "summary", "updatedAt"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string",
+            "pattern": "^CONV-[1-9][0-9]*$"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": ["string", "null"]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "FeedbackMeetingLink": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["meetingId", "meetingTitle", "meetingStartsAt", "topicId"],
+        "properties": {
+          "meetingId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "meetingTitle": {
+            "type": "string"
+          },
+          "meetingStartsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "topicId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "FeedbackOutcome": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "jiraKey",
+          "jiraStatus",
+          "jiraStatusDone",
+          "decidedAt",
+          "decidedBy",
+          "decidedByName"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/FeedbackOutcomeKind"
+          },
+          "jiraKey": {
+            "type": ["string", "null"],
+            "pattern": "^[A-Z][A-Z0-9_]*-[1-9][0-9]*$"
+          },
+          "jiraStatus": {
+            "type": ["string", "null"]
+          },
+          "jiraStatusDone": {
+            "type": "boolean"
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "type": "string"
+          },
+          "decidedByName": {
+            "type": ["string", "null"]
+          }
+        }
+      },
+      "FeedbackTopic": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "sectionId",
+          "title",
+          "description",
+          "stakeholderType",
+          "type",
+          "labelId",
+          "bucket",
+          "outcome",
+          "images",
+          "conversations",
+          "meetings",
+          "jiraDraft",
+          "createdBy",
+          "createdByName",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "stakeholderType": {
+            "$ref": "#/components/schemas/FeedbackTopicType"
+          },
+          "type": {
+            "$ref": "#/components/schemas/FeedbackTopicType"
+          },
+          "labelId": {
+            "description": "The topic's label (one of the board's `labels`), or null.",
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "bucket": {
+            "$ref": "#/components/schemas/FeedbackBucket"
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FeedbackOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeedbackImage"
+            }
+          },
+          "conversations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeedbackConversationLink"
+            }
+          },
+          "meetings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeedbackMeetingLink"
+            }
+          },
+          "jiraDraft": {
+            "description": "The topic's open Jira draft, to the Product team; always null to stakeholders.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FeedbackJiraDraftSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "createdByName": {
+            "type": ["string", "null"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "FeedbackSection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "position",
+          "archivedAt",
+          "createdBy",
+          "createdAt",
+          "toLookCount",
+          "lookedCount"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "archivedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "toLookCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lookedCount": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "FeedbackLabel": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "createdAt"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "FeedbackBoard": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sections",
+          "labels",
+          "topics",
+          "totalToLookCount",
+          "defaultJiraProject"
+        ],
+        "properties": {
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeedbackSection"
+            }
+          },
+          "labels": {
+            "description": "Every label, by name ignoring case.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeedbackLabel"
+            }
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeedbackTopic"
+            }
+          },
+          "totalToLookCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "defaultJiraProject": {
+            "type": ["string", "null"]
+          }
+        }
+      },
+      "FeedbackJiraDraftStatus": {
+        "type": "string",
+        "enum": ["drafting", "ready", "failed", "created"],
+        "description": "`drafting`: the agent is writing it. `ready`: it can be reviewed, edited and created. `failed`: no content, see\n`failure`. `created`: in Jira as `jiraKey`.\n"
+      },
+      "FeedbackJiraDraftTemplate": {
+        "type": "string",
+        "enum": ["story", "defect"],
+        "description": "`story` (`StoryTemplate`) for a Story or a Task; `defect` (`DefectTemplate`) for a Bug."
+      },
+      "FeedbackJiraDraftSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "status", "issueType"],
+        "description": "A topic's open Jira draft (not discarded, not created), for its row; read it with `getFeedbackJiraDraft`.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/FeedbackJiraDraftStatus"
+          },
+          "issueType": {
+            "$ref": "#/components/schemas/FeedbackJiraIssueType"
+          }
+        }
+      },
+      "DefectScreenshot": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["image", "shows"],
+        "properties": {
+          "image": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "description": "The screenshot's position among the topic's `images`, from 1."
+          },
+          "shows": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "DefectTemplate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "summary",
+          "stepsToReproduce",
+          "expected",
+          "actual",
+          "environment",
+          "screenshots",
+          "openQuestions"
+        ],
+        "description": "A defect report, as the agent wrote it and Ahoy checked it; Create in Jira sends it as a Bug.",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "What goes wrong, in a few lines."
+          },
+          "stepsToReproduce": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            }
+          },
+          "expected": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "actual": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "environment": {
+            "type": ["string", "null"],
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "screenshots": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "$ref": "#/components/schemas/DefectScreenshot"
+            }
+          },
+          "openQuestions": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            }
+          }
+        }
+      },
+      "FeedbackJiraDraftRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["confirmSpend"],
+        "properties": {
+          "confirmSpend": {
+            "type": "boolean",
+            "const": true
+          },
+          "issueType": {
+            "$ref": "#/components/schemas/FeedbackJiraIssueType"
+          },
+          "projectKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_]{0,49}$"
+          },
+          "budgetNanoAiu": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50000000000,
+            "description": "The run's AIU cap, at most 50 AIU; the server's story draft cap when absent."
+          }
+        }
+      },
+      "UpdateFeedbackJiraDraftRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "projectKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_]{0,49}$"
+          },
+          "issueType": {
+            "$ref": "#/components/schemas/FeedbackJiraIssueType"
+          },
+          "story": {
+            "$ref": "#/components/schemas/StoryTemplate"
+          },
+          "defect": {
+            "$ref": "#/components/schemas/DefectTemplate"
+          }
+        }
+      },
+      "FeedbackJiraDraft": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "topicId",
+          "topicTitle",
+          "issueType",
+          "template",
+          "projectKey",
+          "status",
+          "story",
+          "defect",
+          "failure",
+          "editedBy",
+          "editedAt",
+          "spentNanoAiu",
+          "jiraKey",
+          "jiraUrl",
+          "jiraCreatedBy",
+          "jiraCreatedAt",
+          "run",
+          "createdBy",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "topicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "topicTitle": {
+            "type": "string"
+          },
+          "issueType": {
+            "$ref": "#/components/schemas/FeedbackJiraIssueType"
+          },
+          "template": {
+            "$ref": "#/components/schemas/FeedbackJiraDraftTemplate"
+          },
+          "projectKey": {
+            "type": ["string", "null"],
+            "description": "Where Create in Jira puts it; null until someone sets it, and then it cannot be created."
+          },
+          "status": {
+            "$ref": "#/components/schemas/FeedbackJiraDraftStatus"
+          },
+          "story": {
+            "description": "A `story` draft's story once written (`ready`, `created`); null otherwise.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StoryTemplate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "defect": {
+            "description": "A `defect` draft's report once written (`ready`, `created`); null otherwise.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DefectTemplate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failure": {
+            "type": ["string", "null"],
+            "description": "Why there is no content, for a failed draft."
+          },
+          "editedBy": {
+            "type": ["string", "null"],
+            "description": "Who last edited it; null when it is the agent's as written."
+          },
+          "editedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "spentNanoAiu": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "jiraKey": {
+            "type": ["string", "null"],
+            "pattern": "^[A-Z][A-Z0-9_]*-[1-9][0-9]*$"
+          },
+          "jiraUrl": {
+            "type": ["string", "null"],
+            "format": "uri"
+          },
+          "jiraCreatedBy": {
+            "type": ["string", "null"]
+          },
+          "jiraCreatedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "run": {
+            "description": "The draft's agent run.",
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "status",
+                  "budgetNanoAiu",
+                  "nanoAiu",
+                  "cancelRequested"
+                ],
+                "properties": {
+                  "status": {
+                    "type": "string"
+                  },
+                  "budgetNanoAiu": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "nanoAiu": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "cancelRequested": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CreateFeedbackSectionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        }
+      },
+      "UpdateFeedbackSectionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "archived": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CreateFeedbackTopicRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "type"],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "type": {
+            "$ref": "#/components/schemas/FeedbackTopicType"
+          },
+          "labelId": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          }
+        }
+      },
+      "UpdateFeedbackTopicRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "type": {
+            "$ref": "#/components/schemas/FeedbackTopicType"
+          },
+          "labelId": {
+            "description": "The topic's label; null takes it off. Changing it is an edit.",
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "sectionId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "CreateFeedbackLabelRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          }
+        }
+      },
+      "UpdateFeedbackLabelRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          }
+        }
+      },
+      "SetFeedbackOutcomeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["bucket"],
+        "properties": {
+          "bucket": {
+            "$ref": "#/components/schemas/FeedbackBucket"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FeedbackOutcomeKind"
+          },
+          "jiraKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_]*-[1-9][0-9]*$"
+          }
+        }
+      },
+      "CreateFeedbackJiraIssueRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["projectKey", "issueType", "summary", "description"],
+        "properties": {
+          "projectKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_]{0,49}$"
+          },
+          "issueType": {
+            "$ref": "#/components/schemas/FeedbackJiraIssueType"
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 8000
+          }
+        }
+      },
+      "AddFeedbackToMeetingRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["meetingId"],
+        "properties": {
+          "meetingId": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       }
