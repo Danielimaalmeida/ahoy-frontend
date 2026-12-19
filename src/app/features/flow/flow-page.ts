@@ -118,12 +118,13 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
       gap: var(--space-3);
       align-items: start;
     }
-    @media (max-width: 1100px) {
+    /* Measured on the page (the shell's main is a container), not the window: the side menu takes part of it. */
+    @container (max-width: 1040px) {
       .board {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
     }
-    @media (max-width: 640px) {
+    @container (max-width: 600px) {
       .board {
         grid-template-columns: minmax(0, 1fr);
       }

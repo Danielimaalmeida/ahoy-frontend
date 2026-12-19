@@ -49,6 +49,14 @@ agreed), is `ahoy-hosted`'s `docs/harness-review-2026-10-20.md`; the user kept M
   1280px and 390px, in light and dark, with the keyboard path. No flow (a voyage to `done`, a gate, a Teams, Figma,
   Jira or Confluence call) has run against `npm run dev -- --simulate` end to end, a live API or TEST, and no
   Playwright e2e, 200% zoom or screen-reader check has run.
+- **On `feat/side-nav-layout`** (not merged): the shell's top bar becomes a side menu (`ui/side-nav`: the work,
+  Team and Insights groups; Start voyage and search at the top; Team settings, Live, theme and Log out at the bottom;
+  collapses to icons, remembered in `localStorage`, always icons below 900px) and the page fills the rest of the
+  screen. The shell's `main` is a size container, and the voyage workspace, the Plan tab and the In progress board
+  lay out on its width instead of the window's. The Christmas decorations of the top bar are not in the menu.
+  `SideNav` is new in `src/app/ui/` and not yet in the design system. Typecheck, lint, build and 4,544 of 4,546 tests
+  ran in a cloud session with a local stand-in for `@acme-fedev/auth` (the 2 failures are that library's mock tests);
+  rerun with the real registry. Seen in Chromium against `npm run mock:api` at 1270 and 1460px, light and dark.
 - **On `plan-ui-redesign`** (R3DA-15818, pull request open): the Plan tab draws the Cartographer's plan as an outline
   (`domain/plan-outline.ts`): stats line, section nav, repositories with their rows, decisions, acceptance criteria
   table, risks, a "Since revision N" box and, beside it, "Approve the plan?" with a checklist that never blocks. A plan

@@ -15,7 +15,7 @@
 }
 
 .plan__main {
-  flex: 999 1 600px;
+  flex: 999 1 560px;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -148,8 +148,9 @@
   color: var(--diff-del-fg);
 }
 
-// The nav needs room: it shows from a wide screen, and the page keeps its columns on a narrower one.
-@media (min-width: 1100px) {
+// The nav needs room: it shows on a wide page, and the page keeps its columns on a narrower one. Both rules below
+// measure the page (the shell's `main` is a container), not the window, since the side menu takes part of it.
+@container (min-width: 1000px) {
   .plan--outline .plan__nav {
     display: block;
   }
@@ -158,7 +159,7 @@
 // When the shell shows the Voyage Health Rail beside the plan, never create a third middle column:
 // - Structured plans place the TOC in column 1 and stack the plan + post-approval cards in column 2.
 // - Unstructured / fast-path plans stack the plan + Acceptance criteria cleanly in a single column beside the rail.
-@media (min-width: 1180px) {
+@container (min-width: 1080px) {
   .plan--aligned-side:not(.plan--outline) {
     align-items: stretch;
     flex-direction: column;

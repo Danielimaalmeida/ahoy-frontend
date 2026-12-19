@@ -42,11 +42,12 @@
   min-width: 0;
 }
 
-@media (min-width: 1180px) {
+// Measured on the page's width (the shell's `main` is a container), not the window's: the side menu takes part of it.
+@container (min-width: 1080px) {
   .voyage__workspace--with-rail {
     align-items: start;
     display: grid;
-    grid-template-columns: minmax(820px, 1fr) 290px;
+    grid-template-columns: minmax(0, 1fr) 290px;
   }
 
   .voyage__rail {

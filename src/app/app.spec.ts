@@ -208,16 +208,21 @@ describe('App shell', () => {
     logout.mockClear();
   });
 
-  it('puts the skip button, the top bar, the page and the toasts in that order, with the page in one main landmark', async () => {
+  it('puts the skip button, the side menu beside the page, and the toasts in that order, with the page in one main landmark', async () => {
     const { root } = await shell();
     expect(
       Array.from(root.children).map((child) => child.tagName.toLowerCase())
-    ).toEqual(['button', 'ah-top-bar', 'main', 'ah-toast-host']);
+    ).toEqual(['button', 'div', 'ah-toast-host']);
+    expect(
+      Array.from(root.querySelector('.shell')!.children).map((child) =>
+        child.tagName.toLowerCase()
+      )
+    ).toEqual(['ah-side-nav', 'div']);
     expect(root.querySelectorAll('main')).toHaveLength(1);
     expect(root.querySelector('main ah-flow-page')).not.toBeNull();
   });
 
-  it('moves focus past the top bar to the page with "Skip to content", the first Tab stop', async () => {
+  it('moves focus past the side menu to the page with "Skip to content", the first Tab stop', async () => {
     const { root } = await shell();
     const skip = root.firstElementChild as HTMLButtonElement;
     expect(skip.textContent?.trim()).toBe('Skip to content');
@@ -237,7 +242,7 @@ describe('App shell', () => {
       ).toEqual(['main']);
       expect(text(root.querySelector('h1'))).toBe('Access denied');
       expect(text(root)).toContain('You are signed in as q654321');
-      expect(root.querySelector('ah-top-bar')).toBeNull();
+      expect(root.querySelector('ah-side-nav')).toBeNull();
     });
 
     it('signs out from the "Access denied" page', async () => {
@@ -255,17 +260,17 @@ describe('App shell', () => {
         allowedQnumbers: ['q123456'],
       });
       expect(root.querySelector('ah-access-denied')).toBeNull();
-      expect(root.querySelector('ah-top-bar')).not.toBeNull();
+      expect(root.querySelector('ah-side-nav')).not.toBeNull();
       expect(api.callsOf('listStories').length).toBeGreaterThan(0);
     });
   });
 
-  describe('top bar', () => {
+  describe('side menu', () => {
     it('counts the voyages that wait on a person on In progress: Needs answers, Needs decision and Halted', async () => {
       const { root } = await shell();
-      expect(text(root.querySelector('.ah-nav__item[aria-current=page]'))).toBe(
-        'In progress 4'
-      );
+      const current = root.querySelector('.side__item[aria-current=page]');
+      expect(text(current?.querySelector('.side__text'))).toBe('In progress');
+      expect(text(current?.querySelector('.ah-count'))).toBe('4');
       expect(text(root.querySelector('.ah-count'))).toBe('4');
     });
 
@@ -294,11 +299,9 @@ describe('App shell', () => {
 
     it('shows who is signed in', async () => {
       const { root } = await shell();
-      const avatar = root.querySelector('.ah-avatar');
-      expect(
-        root.querySelector('.account__trigger')?.getAttribute('aria-label')
-      ).toBe('Account for Alex Morgan');
-      expect(text(avatar)).toBe('AM');
+      expect(text(root.querySelector('.side__who strong'))).toBe('Alex Morgan');
+      expect(text(root.querySelector('.side__email'))).toBe('alex@example.com');
+      expect(text(root.querySelector('.side__me .ah-avatar'))).toBe('AM');
     });
 
     it('follows the auth profile signal and logs out through the auth service', async () => {
@@ -310,14 +313,10 @@ describe('App shell', () => {
         email: 'sam@example.com',
       });
       await flush();
-      root.querySelector<HTMLButtonElement>('.account__trigger')!.click();
-      await flush();
-      expect(text(root.querySelector('.account__name'))).toBe('Sam Rivera');
-      expect(text(root.querySelector('.account__email'))).toBe(
-        'sam@example.com'
-      );
-      expect(text(root.querySelector('.account__avatar'))).toBe('SR');
-      root.querySelector<HTMLButtonElement>('.account__logout')!.click();
+      expect(text(root.querySelector('.side__who strong'))).toBe('Sam Rivera');
+      expect(text(root.querySelector('.side__email'))).toBe('sam@example.com');
+      expect(text(root.querySelector('.side__me .ah-avatar'))).toBe('SR');
+      root.querySelector<HTMLButtonElement>('.side__logout')!.click();
       expect(logout).toHaveBeenCalledOnce();
     });
 
@@ -330,12 +329,11 @@ describe('App shell', () => {
         family_name: 42,
       });
       await flush();
-      expect(
-        root.querySelector('.account__trigger')?.getAttribute('aria-label')
-      ).toBe('Account for Sam');
+      expect(text(root.querySelector('.side__who strong'))).toBe('Sam');
+      expect(root.querySelector('.side__email')).toBeNull();
       profile.set(null);
       await flush();
-      expect(root.querySelector('.account')).toBeNull();
+      expect(root.querySelector('.side__me')).toBeNull();
     });
 
     it('follows the count when the stream changes a voyage', async () => {
@@ -465,13 +463,12 @@ describe('App shell', () => {
       );
       expect(
         Array.from(root.children).map((child) => child.tagName.toLowerCase())
-      ).toEqual([
-        'button',
-        'ah-top-bar',
-        'ah-setup-banner',
-        'main',
-        'ah-toast-host',
-      ]);
+      ).toEqual(['button', 'div', 'ah-toast-host']);
+      expect(
+        Array.from(root.querySelector('.work')!.children).map((child) =>
+          child.tagName.toLowerCase()
+        )
+      ).toEqual(['ah-setup-banner', 'main']);
     });
 
     it('reads the setup once when the app opens, not again on each page', async () => {

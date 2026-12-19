@@ -1,0 +1,325 @@
+// The side menu. Expanded it is 236px wide; collapsed (or below 900px) it shows icons only in 60px.
+
+:host {
+  display: block;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  z-index: 10;
+}
+
+svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 236px;
+  height: 100%;
+  padding: var(--space-3) 10px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+}
+
+.side__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) 6px 10px;
+}
+
+.side__icon-btn {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink-muted);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--surface-hover);
+    color: var(--ink);
+  }
+}
+
+.side__collapse {
+  margin-left: auto;
+}
+
+.side__start {
+  justify-content: center;
+}
+
+.side__search {
+  position: relative;
+  margin: 6px 0 var(--space-2);
+
+  > svg {
+    position: absolute;
+    top: 8px;
+    left: 10px;
+    color: var(--ink-muted);
+    pointer-events: none;
+  }
+
+  input {
+    width: 100%;
+    height: 32px;
+    padding: 0 10px 0 32px;
+    box-sizing: border-box;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--bg);
+    color: var(--ink);
+    font: inherit;
+    font-size: 13px;
+  }
+}
+
+.side__search-open {
+  display: none;
+}
+
+.side__group {
+  margin-top: 6px;
+}
+
+.side__label {
+  margin: 0;
+  padding: var(--space-2) 10px var(--space-1);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.side__list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ah .side__item,
+.side__item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  color: var(--ink-soft);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+
+  &:hover {
+    background: var(--surface-hover);
+    color: var(--ink);
+  }
+
+  &[aria-current='page'] {
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+
+  .ah-count {
+    margin-left: auto;
+  }
+}
+
+.side__spacer {
+  flex: 1;
+}
+
+.side__foot {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line-soft);
+}
+
+.side__status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 32px;
+  padding: 0 var(--space-1) 0 10px;
+}
+
+.side__status .ah-live {
+  margin: 0;
+}
+
+.side__me {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px var(--space-1) 6px var(--space-2);
+
+  .ah-avatar {
+    width: 28px;
+    height: 28px;
+    flex: none;
+    font-size: 11px;
+  }
+}
+
+.side__who {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+
+  strong {
+    overflow: hidden;
+    font-size: 13px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.side__email {
+  overflow: hidden;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// Icons only: the words stay for screen readers (as `.ah-sr`) and each control has a tooltip.
+@mixin collapsed {
+  .side {
+    align-items: center;
+    width: 60px;
+    padding-inline: var(--space-2);
+  }
+
+  .side__brand {
+    flex-direction: column;
+    padding: var(--space-1) 0 10px;
+  }
+
+  // Only the mark shows: the word is clipped (it stays the link's name), with room for the focus ring.
+  .side__brand ah-logo {
+    display: block;
+    width: 24px;
+    margin: -3px;
+    padding: 3px;
+    overflow: hidden;
+  }
+
+  .side__collapse {
+    margin: 0;
+    transform: rotate(180deg);
+  }
+
+  .side__text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .side__start,
+  .side__item {
+    justify-content: center;
+    width: 40px;
+    height: 36px;
+    padding: 0;
+  }
+
+  .side__search {
+    > svg,
+    input {
+      display: none;
+    }
+  }
+
+  .side__search-open {
+    display: inline-grid;
+    width: 40px;
+    height: 36px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+  }
+
+  .side__group {
+    width: 100%;
+    margin-top: var(--space-2);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--line-soft);
+  }
+
+  .side__label {
+    display: none;
+  }
+
+  .side__list {
+    align-items: center;
+  }
+
+  .side__item .ah-count {
+    position: absolute;
+    top: 1px;
+    right: -2px;
+    margin: 0;
+    padding: 0 5px;
+    font-size: 10px;
+    line-height: 15px;
+  }
+
+  .side__foot {
+    align-items: center;
+    width: 100%;
+  }
+
+  .side__status {
+    flex-direction: column;
+    padding: var(--space-1) 0;
+  }
+
+  .side__me {
+    flex-direction: column;
+    padding: 6px 0;
+  }
+}
+
+:host(.collapsed) {
+  @include collapsed;
+}
+
+@media (max-width: 900px) {
+  @include collapsed;
+
+  .side__collapse {
+    display: none;
+  }
+}
