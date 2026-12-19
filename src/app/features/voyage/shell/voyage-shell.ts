@@ -91,19 +91,22 @@ export function runningTitle(title: string, runningKey: string | null): string {
   styleUrl: './voyage-shell.scss',
   template: `
     <div class="voyage">
-      <nav class="voyage__crumbs" aria-label="Breadcrumb">
-        <a routerLink="/voyages">Voyages</a> /
-        <span aria-current="page">{{ key() }}</span>
-      </nav>
       @switch (context.status()) {
         @case ('ready') {
-          <ah-voyage-header />
+          <!-- The page header (page pattern): breadcrumb, the voyage's header and its tabs on one band. -->
+          <div class="voyage__band">
+            <nav class="voyage__crumbs" aria-label="Breadcrumb">
+              <a routerLink="/voyages">Voyages</a> ›
+              <span aria-current="page">{{ key() }}</span>
+            </nav>
+            <ah-voyage-header />
+            <ah-voyage-nav [key]="key()" />
+          </div>
           <ah-lease-card />
           <ah-under-way-strip />
           <ah-ci-wait-banner />
           <ah-anchored-banner />
           <ah-delivery-decision />
-          <ah-voyage-nav [key]="key()" />
           <div
             class="voyage__workspace"
             [class.voyage__workspace--with-rail]="showHealthRail()"
@@ -119,6 +122,10 @@ export function runningTitle(title: string, runningKey: string | null): string {
           </div>
         }
         @case ('notFound') {
+          <nav class="voyage__crumbs" aria-label="Breadcrumb">
+            <a routerLink="/voyages">Voyages</a> ›
+            <span aria-current="page">{{ key() }}</span>
+          </nav>
           <ah-panel>
             <ah-empty-state heading="This voyage doesn't exist"
               >There is no voyage {{ key() }}. It may have been mistyped.

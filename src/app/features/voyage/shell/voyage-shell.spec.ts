@@ -678,7 +678,7 @@ describe('VoyageShell on the mock backend', () => {
       expect(page.root.querySelector('ah-voyage-health-rail')).toBeNull();
       expect(
         text(page.root.querySelector("nav[aria-label='Breadcrumb']"))
-      ).toBe('Voyages / PROJ-123');
+      ).toBe('Voyages › PROJ-123');
     });
 
     it('shows the Health Rail on Plan once past plan review, and hides it on tabs with their own sidebar', async () => {

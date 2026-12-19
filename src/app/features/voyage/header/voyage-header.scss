@@ -48,8 +48,16 @@
 }
 
 // The More menu drops out of the panel, so the panel does not clip it; the running bar is rounded to the corners instead.
+// In the page header band of the voyage shell: no card of its own.
 .header__panel {
   overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.header__panel > .header {
+  padding: 0;
 }
 
 // The key links to the issue in Jira, with the "opens elsewhere" arrow.

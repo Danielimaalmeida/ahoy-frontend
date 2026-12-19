@@ -78,10 +78,11 @@ function topics(n: number): string {
       text-transform: uppercase;
       color: var(--ink-muted);
     }
-    h1 {
+    /* The page's h1 is Meetings (in the shell); a meeting or a series is a section of it. */
+    .title {
       margin: 0;
-      font-size: 24px;
-      line-height: 29px;
+      font-size: 18px;
+      line-height: 24px;
       font-weight: 700;
       letter-spacing: -0.01em;
     }
@@ -124,7 +125,7 @@ function topics(n: number): string {
       <div class="header">
         <div class="identity">
           <span class="eyebrow">Series</span>
-          <h1>{{ o.series.name }}</h1>
+          <h2 class="title">{{ o.series.name }}</h2>
           <span
             ><span class="rhythm"
               >{{ o.series.cadenceDays !== null ? '↻ ' : ''

@@ -1,0 +1,79 @@
+// The page pattern (page header, page tabs, toolbar filters): app extensions the design system does not have yet
+// (docs/design-system.md, "Known differences"). Values come from tokens.css.
+
+// Page tabs: the sections of a page, underlined, on the bottom edge of the page header. Same markup as SectionTabs
+// (`ah-tabs__item`, `aria-current` or `aria-pressed`), so only the look changes.
+.ah-tabs.ah-tabs--page {
+  gap: 2px;
+  margin: 0 -10px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  align-self: stretch;
+
+  .ah-tabs__item {
+    position: relative;
+    height: 38px;
+    padding: 0 10px;
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+    color: var(--ink-muted);
+    box-shadow: none;
+    background: none;
+
+    &:hover {
+      color: var(--ink);
+      background: var(--surface-hover);
+    }
+
+    &[aria-current='page'],
+    &[aria-pressed='true'] {
+      color: var(--accent-text);
+      background: none;
+      box-shadow: none;
+    }
+
+    &[aria-current='page']::after,
+    &[aria-pressed='true']::after {
+      content: '';
+      position: absolute;
+      right: 8px;
+      bottom: -1px;
+      left: 8px;
+      height: 2px;
+      border-radius: 2px;
+      background: var(--accent);
+    }
+  }
+}
+
+// A toolbar filter (`ah-filter`): its name and its control drawn as one 32px control, "Sprint  all ▾".
+.ah-filter {
+  display: inline-flex;
+
+  > .ah-filter__box {
+    display: inline-flex;
+    align-items: center;
+    height: 32px;
+    padding-left: 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    box-sizing: border-box;
+  }
+
+  .ah-filter__name {
+    font-size: 12.5px;
+    color: var(--ink-muted);
+    white-space: nowrap;
+  }
+
+  .ah-input {
+    width: auto;
+    height: 30px;
+    padding: 0 8px 0 6px;
+    border: 0;
+    background-color: transparent;
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+}

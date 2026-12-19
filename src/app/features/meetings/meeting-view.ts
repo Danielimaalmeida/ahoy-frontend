@@ -123,10 +123,11 @@ const STATUS_WORDS = {
       gap: 8px;
       align-items: center;
     }
-    h1 {
+    /* The page's h1 is Meetings (in the shell); a meeting or a series is a section of it. */
+    .title {
       margin: 0;
-      font-size: 24px;
-      line-height: 29px;
+      font-size: 18px;
+      line-height: 24px;
       font-weight: 700;
       letter-spacing: -0.01em;
     }
@@ -348,7 +349,7 @@ const STATUS_WORDS = {
               </nav>
             }
           </div>
-          <h1>{{ m.title }}</h1>
+          <h2 class="title">{{ m.title }}</h2>
           @if (m.stakeholders.length > 0) {
             <span class="ah-muted">With {{ m.stakeholders.join(', ') }}</span>
           }

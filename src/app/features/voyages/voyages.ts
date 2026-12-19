@@ -17,7 +17,13 @@ import { Button } from '@ui/button/button';
 import { EmptyState } from '@ui/empty-state/empty-state';
 import { ownerLabel } from '@domain/identifiers';
 import { PHASES } from '@domain/phases';
-import { FilterChips, type StatusFilter } from '@ui/filter-chips/filter-chips';
+import {
+  isStatusFilter,
+  statusTabs,
+  type StatusFilter,
+} from '@ui/filter-chips/filter-chips';
+import { PageHeader } from '@ui/page-header/page-header';
+import { SectionTabs } from '@ui/section-tabs/section-tabs';
 import { Panel, PanelBody, PanelFoot } from '@ui/panel/panel';
 import { PhaseStepper } from '@ui/phase-stepper/phase-stepper';
 import { RelativePipe } from '@ui/pipes/relative.pipe';
@@ -129,7 +135,8 @@ function describeFailure(error: ApiError): Failure {
     BudgetMeter,
     Button,
     EmptyState,
-    FilterChips,
+    PageHeader,
+    SectionTabs,
     Key,
     Nowrap,
     Panel,
@@ -148,16 +155,6 @@ function describeFailure(error: ApiError): Failure {
       display: flex;
       flex-direction: column;
       gap: 16px;
-    }
-    h1 {
-      font-size: 24px;
-      font-weight: 700;
-      margin: 0;
-      letter-spacing: -0.01em;
-      line-height: 1.2;
-    }
-    .lead {
-      margin: 4px 0 0;
     }
     /* The table scrolls inside this box on a phone instead of widening the page. The box is positioned so that the
        visually hidden text of a header (ah-sr is absolute) is clipped with it, not left at the table's far edge. */
@@ -237,12 +234,22 @@ function describeFailure(error: ApiError): Failure {
     }
   `,
   template: `
-    <div>
-      <h1>Voyages</h1>
-      <p class="ah-muted lead">
-        Every story in Ahoy, most recently updated first.
-      </p>
-    </div>
+    <ah-page-header
+      heading="Voyages"
+      description="Every story in Ahoy, most recently updated first."
+      [tabs]="!firstUse() && !failure()"
+    >
+      @if (!firstUse() && !failure()) {
+        <ah-section-tabs
+          ahPageTabs
+          variant="page"
+          label="Filter by status"
+          [items]="tabs()"
+          [selected]="filter()"
+          (selectedChange)="selectTab($event)"
+        />
+      }
+    </ah-page-header>
 
     @if (failure(); as problem) {
       <ah-banner
@@ -262,14 +269,6 @@ function describeFailure(error: ApiError): Failure {
         </button>
       </ah-banner>
     } @else {
-      @if (!firstUse()) {
-        <ah-filter-chips
-          [counts]="counts()"
-          [selected]="filter()"
-          (selectedChange)="select($event)"
-        />
-      }
-
       <ah-panel>
         @if (!loaded()) {
           <ah-panel-body
@@ -551,6 +550,13 @@ export class VoyagesPage {
   constructor() {
     this.store.use(inject(DestroyRef));
     effect(() => this.details.sync(this.rows()));
+  }
+
+  /** The status filters as the page's tabs, with their counts. */
+  protected readonly tabs = computed(() => statusTabs(this.counts()));
+
+  protected selectTab(id: string | null): void {
+    if (isStatusFilter(id)) this.select(id);
   }
 
   protected select(value: StatusFilter): void {

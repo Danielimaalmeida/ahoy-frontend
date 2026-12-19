@@ -57,6 +57,12 @@ agreed), is `ahoy-hosted`'s `docs/harness-review-2026-10-20.md`; the user kept M
   `SideNav` is new in `src/app/ui/` and not yet in the design system. Typecheck, lint, build and 4,544 of 4,546 tests
   ran in a cloud session with a local stand-in for `@acme-fedev/auth` (the 2 failures are that library's mock tests);
   rerun with the real registry. Seen in Chromium against `npm run mock:api` at 1270 and 1460px, light and dark.
+- **On `feat/page-pattern`** (on top of `feat/side-nav-layout`, not merged): every page opens with the same header
+  (`ui/page-header`: crumbs on detail pages, title, one line, actions on the right, page tabs on its bottom edge), lists
+  filter in one toolbar (`ui/toolbar`: `ah-toolbar`, `ah-filter` "Sprint all ▾") and section tabs share the `page`
+  variant of `ah-section-tabs`. Voyages' status chips became page tabs; the voyage page's band holds its crumbs,
+  header and sections. Same checks and stub caveat as the side menu; seen in Chromium against `npm run mock:api` at
+  1270 and 1460px.
 - **On `plan-ui-redesign`** (R3DA-15818, pull request open): the Plan tab draws the Cartographer's plan as an outline
   (`domain/plan-outline.ts`): stats line, section nav, repositories with their rows, decisions, acceptance criteria
   table, risks, a "Since revision N" box and, beside it, "Approve the plan?" with a checklist that never blocks. A plan

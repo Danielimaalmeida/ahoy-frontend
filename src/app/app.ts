@@ -127,15 +127,17 @@ function isVoyagesList(tree: UrlTree): boolean {
     .page {
       display: flex;
       flex-direction: column;
-      gap: 16px;
       width: 100%;
-      padding: 22px 28px 36px;
+      /* The page header (ah-page-header) cancels this padding to span the whole page. */
+      --page-pad-top: 22px;
+      --page-pad-x: 28px;
+      padding: var(--page-pad-top) var(--page-pad-x) 36px;
       box-sizing: border-box;
       container-type: inline-size;
     }
     @media (max-width: 600px) {
       .page {
-        padding-inline: 16px;
+        --page-pad-x: 16px;
       }
     }
     .page:focus {

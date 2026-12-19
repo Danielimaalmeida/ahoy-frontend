@@ -133,5 +133,8 @@ folder, spec titles). They are identifiers, not UI text; rename them only togeth
   system.
 - **Vocabulary.** "Defect", the phases in words (`PHASE_LABELS` in `domain/phases.ts`: "Plan review", "Delivery gate"…)
   and "Phase N of 8" are not in `vocabulary.md` yet; they should be added there, then re-synced.
+- **Page frame.** The side menu (`ui/side-nav`), the page header (`ui/page-header`), the page tabs
+  (`ah-tabs--page`, underline tabs in `styles/_ahoy-page.scss`) and the toolbar filter (`ui/toolbar`, `ah-filter`) are
+  drawn in the app; they should move into the design system, then be re-synced and wrapped here.
 - **Tokens.** Four colour tokens differ from the design system for contrast (`_ahoy-a11y.scss`); they should move into
   it, then the overrides go.

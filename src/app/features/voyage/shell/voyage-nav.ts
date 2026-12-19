@@ -71,10 +71,7 @@ const INSPECT_TABS: readonly VoyageTab[] = [...TRACE_TABS, ...SYSTEM_TABS];
       align-items: center;
       justify-content: space-between;
       gap: var(--space-2);
-      padding: var(--space-1);
-      background: var(--surface);
-      border: 1px solid var(--line);
-      border-radius: var(--radius-lg);
+      margin: 0 -10px;
     }
 
     .vnav__primary,
@@ -90,10 +87,11 @@ const INSPECT_TABS: readonly VoyageTab[] = [...TRACE_TABS, ...SYSTEM_TABS];
       display: inline-flex;
       align-items: center;
       gap: var(--space-1\\.5);
-      min-height: var(--control-md);
-      padding: 0 var(--space-3);
+      position: relative;
+      min-height: 38px;
+      padding: 0 10px;
       border: 0;
-      border-radius: var(--radius-md);
+      border-radius: var(--radius-sm) var(--radius-sm) 0 0;
       background: transparent;
       color: var(--ink-soft);
       font: inherit;
@@ -114,10 +112,23 @@ const INSPECT_TABS: readonly VoyageTab[] = [...TRACE_TABS, ...SYSTEM_TABS];
       outline-offset: 2px;
     }
 
+    /* The page's tabs (docs/design-system.md, page pattern): underlined on the bottom edge of the page header. */
     .vnav__item[aria-current='page'],
     .vnav__item--active {
-      background: var(--accent-soft);
+      background: none;
       color: var(--accent-text);
+    }
+
+    .vnav__item[aria-current='page']::after,
+    .vnav__item--active::after {
+      content: '';
+      position: absolute;
+      right: 8px;
+      bottom: -1px;
+      left: 8px;
+      height: 2px;
+      border-radius: 2px;
+      background: var(--accent);
     }
 
     .vnav__item--quiet {
