@@ -71,7 +71,7 @@ const INSPECT_TABS: readonly VoyageTab[] = [...TRACE_TABS, ...SYSTEM_TABS];
       align-items: center;
       justify-content: space-between;
       gap: var(--space-2);
-      margin: 0 -10px;
+      margin: 0 calc(var(--space-3) * -1);
     }
 
     .vnav__primary,
@@ -88,8 +88,8 @@ const INSPECT_TABS: readonly VoyageTab[] = [...TRACE_TABS, ...SYSTEM_TABS];
       align-items: center;
       gap: var(--space-1\\.5);
       position: relative;
-      min-height: 38px;
-      padding: 0 10px;
+      min-height: var(--control-lg);
+      padding: 0 var(--space-3);
       border: 0;
       border-radius: var(--radius-sm) var(--radius-sm) 0 0;
       background: transparent;

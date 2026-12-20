@@ -8,7 +8,7 @@ import { Component, input } from '@angular/core';
  * phase stepper) and the page's tabs (`[ahPageTabs]`, an `ah-section-tabs` with `variant="page"`), which sit on the
  * band's bottom edge.
  *
- * It spans the whole page width: it cancels the shell's `main` padding (`--page-pad-top`, `--page-pad-x`).
+ * It spans the whole page width as an `ah-page-band` (`styles/_ahoy-page.scss`), which the voyage page's band shares.
  *
  * ```html
  * <ah-page-header heading="Voyages" description="Every story in Ahoy, most recently updated first.">
@@ -23,12 +23,8 @@ import { Component, input } from '@angular/core';
     :host {
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      margin: calc(var(--page-pad-top, 0px) * -1)
-        calc(var(--page-pad-x, 0px) * -1) 0;
-      padding: 12px var(--page-pad-x, 24px) 12px;
-      background: var(--surface);
-      border-bottom: 1px solid var(--line);
+      gap: var(--space-2);
+      padding-block: var(--space-3);
     }
     :host(.has-tabs) {
       padding-bottom: 0;
@@ -87,13 +83,13 @@ import { Component, input } from '@angular/core';
       display: none;
     }
     .tabs {
-      margin-top: 4px;
+      margin-top: var(--space-1);
     }
     .tabs:empty {
       display: none;
     }
   `,
-  host: { '[class.has-tabs]': 'tabs()' },
+  host: { class: 'ah-page-band', '[class.has-tabs]': 'tabs()' },
   template: `
     <div class="crumbs"><ng-content select="[ahPageCrumbs]" /></div>
     <div class="main">

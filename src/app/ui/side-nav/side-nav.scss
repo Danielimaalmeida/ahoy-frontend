@@ -25,26 +25,31 @@ svg {
   gap: var(--space-1);
   width: 236px;
   height: 100%;
-  padding: var(--space-3) 10px;
+  padding: var(--space-3) var(--space-3);
   box-sizing: border-box;
   overflow-y: auto;
   background: var(--surface);
   border-right: 1px solid var(--line);
 }
 
+// On a short window the menu scrolls; its parts keep their height instead of being squeezed.
+.side > :not(.side__spacer) {
+  flex: none;
+}
+
 .side__brand {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-1) 6px 10px;
+  padding: var(--space-1) var(--space-2) var(--space-3);
 }
 
 .side__icon-btn {
   display: inline-grid;
   place-items: center;
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: var(--control-sm);
+  height: var(--control-sm);
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
@@ -68,20 +73,21 @@ svg {
 
 .side__search {
   position: relative;
-  margin: 6px 0 var(--space-2);
+  margin: var(--space-2) 0 var(--space-2);
 
   > svg {
     position: absolute;
-    top: 8px;
-    left: 10px;
+    top: 50%;
+    left: var(--space-3);
+    transform: translateY(-50%);
     color: var(--ink-muted);
     pointer-events: none;
   }
 
   input {
     width: 100%;
-    height: 32px;
-    padding: 0 10px 0 32px;
+    height: var(--control-md);
+    padding: 0 var(--space-3) 0 var(--space-8);
     box-sizing: border-box;
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
@@ -97,12 +103,12 @@ svg {
 }
 
 .side__group {
-  margin-top: 6px;
+  margin-top: var(--space-2);
 }
 
 .side__label {
   margin: 0;
-  padding: var(--space-2) 10px var(--space-1);
+  padding: var(--space-2) var(--space-3) var(--space-1);
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -124,9 +130,9 @@ svg {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 32px;
-  padding: 0 10px;
+  gap: var(--space-3);
+  height: var(--control-md);
+  padding: 0 var(--space-3);
   border-radius: var(--radius-md);
   color: var(--ink-soft);
   font-weight: 500;
@@ -150,6 +156,7 @@ svg {
 }
 
 .side__spacer {
+  position: relative;
   flex: 1;
 }
 
@@ -164,10 +171,13 @@ svg {
 .side__status {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-2);
-  min-height: 32px;
-  padding: 0 var(--space-1) 0 10px;
+  min-height: var(--control-md);
+  padding: 0 var(--space-1) 0 var(--space-3);
+}
+
+.side__live {
+  margin-right: auto;
 }
 
 .side__status .ah-live {
@@ -177,12 +187,12 @@ svg {
 .side__me {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 6px var(--space-1) 6px var(--space-2);
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-1) var(--space-2) var(--space-2);
 
   .ah-avatar {
-    width: 28px;
-    height: 28px;
+    width: var(--control-sm);
+    height: var(--control-sm);
     flex: none;
     font-size: 11px;
   }
@@ -222,7 +232,7 @@ svg {
 
   .side__brand {
     flex-direction: column;
-    padding: var(--space-1) 0 10px;
+    padding: var(--space-1) 0 var(--space-3);
   }
 
   // Only the mark shows: the word is clipped (it stays the link's name), with room for the focus ring.
@@ -251,8 +261,8 @@ svg {
   .side__start,
   .side__item {
     justify-content: center;
-    width: 40px;
-    height: 36px;
+    width: var(--control-lg);
+    height: var(--control-md);
     padding: 0;
   }
 
@@ -265,8 +275,8 @@ svg {
 
   .side__search-open {
     display: inline-grid;
-    width: 40px;
-    height: 36px;
+    width: var(--control-lg);
+    height: var(--control-md);
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
   }
@@ -308,7 +318,7 @@ svg {
 
   .side__me {
     flex-direction: column;
-    padding: 6px 0;
+    padding: var(--space-2) 0;
   }
 }
 
@@ -321,5 +331,136 @@ svg {
 
   .side__collapse {
     display: none;
+  }
+}
+
+// Christmas (temporary): delete from here to the end of the file, the tree, the toggle and the `.festive` block in the
+// template, and ChristmasService.
+.side__tree {
+  font-size: 18px;
+  line-height: 1;
+}
+
+:host(.christmas) .side__item[aria-current='page']::after {
+  content: '⭐' / '';
+  margin-left: auto;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.side__christmas {
+  font-size: 15px;
+
+  &[aria-pressed='false'] span {
+    opacity: 0.45;
+    filter: grayscale(1);
+  }
+}
+
+// The flakes drift in the empty stretch of the menu between Metrics and Team settings.
+.festive {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.festive__flake {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  stroke: var(--ink-muted);
+  stroke-width: 1.6;
+  opacity: 0.7;
+
+  &--1 {
+    top: 12%;
+    left: 22%;
+  }
+
+  &--2 {
+    top: 30%;
+    left: 64%;
+    width: 10px;
+    height: 10px;
+  }
+
+  &--3 {
+    top: 48%;
+    left: 36%;
+  }
+
+  &--4 {
+    top: 64%;
+    left: 78%;
+    width: 10px;
+    height: 10px;
+  }
+
+  &--5 {
+    top: 80%;
+    left: 14%;
+    width: 12px;
+    height: 12px;
+  }
+}
+
+:host(.collapsed) {
+  .side__tree,
+  .festive {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .side__tree,
+  .festive {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .festive__flake {
+    animation: festive-drift 6s ease-in-out infinite;
+
+    &--2 {
+      animation-duration: 7.5s;
+      animation-delay: -2s;
+    }
+
+    &--3 {
+      animation-duration: 6.8s;
+      animation-delay: -4s;
+    }
+
+    &--4 {
+      animation-duration: 8s;
+      animation-delay: -1s;
+    }
+
+    &--5 {
+      animation-duration: 7s;
+      animation-delay: -3s;
+    }
+  }
+}
+
+@keyframes festive-drift {
+  0% {
+    transform: translate(0, -4px) rotate(0deg);
+    opacity: 0;
+  }
+
+  20% {
+    opacity: 0.7;
+  }
+
+  80% {
+    opacity: 0.7;
+  }
+
+  100% {
+    transform: translate(6px, 14px) rotate(60deg);
+    opacity: 0;
   }
 }

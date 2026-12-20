@@ -205,10 +205,9 @@ function singleText(value: unknown): string | null {
         description="Start a Jira story in Ahoy. You become its owner, and its runs bill your personal Copilot account."
       >
         @if (fromDocks()) {
-          <nav ahPageCrumbs aria-label="Breadcrumb">
-            <a routerLink="/docks" class="set-sail__back">Backlog</a> › Start a
-            new voyage
-          </nav>
+          <a ahPageEyebrow routerLink="/docks" class="set-sail__back"
+            >← Back to Backlog</a
+          >
         }
       </ah-page-header>
 

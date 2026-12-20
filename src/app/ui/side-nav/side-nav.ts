@@ -15,8 +15,9 @@ import {
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { Button } from '@ui/button/button';
 import { Logo } from '@ui/logo/logo';
+import { ChristmasService, SNOWFLAKE_PATH } from '@ui/theme/christmas.service';
 import { ThemeService } from '@ui/theme/theme.service';
-import type { LiveState, TopBarUser } from '@ui/top-bar/top-bar';
+import type { LiveState, ShellUser } from '@ui/shell/shell-types';
 
 /** The `localStorage` key that remembers whether the side menu is collapsed to icons. */
 export const SIDE_NAV_STORAGE_KEY = 'ahoy.sideNav';
@@ -121,11 +122,18 @@ const PREFIX = { exact: false } as const;
   selector: 'ah-side-nav',
   imports: [Button, Logo, RouterLink, RouterLinkActive],
   styleUrl: './side-nav.scss',
-  host: { '[class.collapsed]': 'collapsed()' },
+  host: {
+    '[class.collapsed]': 'collapsed()',
+    '[class.christmas]': 'christmas.enabled()',
+  },
   template: `
     <nav class="side" aria-label="Main">
       <div class="side__brand">
         <ah-logo />
+        <!-- Temporary Christmas decorations: delete this, the toggle, the snowflakes and the "Christmas" section of side-nav.scss. -->
+        @if (christmas.enabled()) {
+          <span class="side__tree" aria-hidden="true">🎄</span>
+        }
         <button
           type="button"
           class="side__icon-btn side__collapse"
@@ -201,7 +209,21 @@ const PREFIX = { exact: false } as const;
           </ul>
         </div>
       }
-      <div class="side__spacer"></div>
+      <div class="side__spacer">
+        @if (christmas.enabled()) {
+          <div class="festive" aria-hidden="true">
+            @for (flake of snowflakes; track flake) {
+              <svg
+                class="festive__flake"
+                [class]="'festive__flake--' + flake"
+                viewBox="0 0 24 24"
+              >
+                <path [attr.d]="snowflakePath" />
+              </svg>
+            }
+          </div>
+        }
+      </div>
       <div class="side__foot">
         <a
           class="side__item"
@@ -258,6 +280,20 @@ const PREFIX = { exact: false } as const;
               />
             </svg>
           </button>
+          <button
+            type="button"
+            class="side__icon-btn side__christmas"
+            aria-label="Christmas decorations"
+            [attr.aria-pressed]="christmas.enabled()"
+            [attr.title]="
+              christmas.enabled()
+                ? 'Turn off Christmas decorations'
+                : 'Turn on Christmas decorations'
+            "
+            (click)="christmas.toggle()"
+          >
+            <span aria-hidden="true">🎄</span>
+          </button>
         </div>
         @if (user(); as person) {
           <div class="side__me" [attr.title]="person.email">
@@ -295,13 +331,16 @@ export class SideNav {
   /** The state of the live event stream. */
   readonly live = input<LiveState>('live');
   /** The signed-in person; no account row when `null`. */
-  readonly user = input<TopBarUser | null>(null);
+  readonly user = input<ShellUser | null>(null);
   /** The text in the search box. */
   readonly query = model('');
   /** Requests sign-out; the shell owns the authentication service. */
   readonly logout = output<null>();
 
   protected readonly theme = inject(ThemeService);
+  protected readonly christmas = inject(ChristmasService);
+  protected readonly snowflakes = [1, 2, 3, 4, 5] as const;
+  protected readonly snowflakePath = SNOWFLAKE_PATH;
   private readonly storage = inject(SIDE_NAV_STORAGE);
   private readonly injector = inject(Injector);
   private readonly searchBox =

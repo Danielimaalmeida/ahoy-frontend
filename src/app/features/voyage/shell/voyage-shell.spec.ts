@@ -711,7 +711,7 @@ describe('VoyageShell on the mock backend', () => {
       );
       expect(page.root.querySelector("a[href='/voyages']")).not.toBeNull();
       expect(page.root.querySelector('ah-voyage-header')).toBeNull();
-      expect(page.root.querySelector('ah-placeholder')).toBeNull();
+      expect(page.root.querySelector('ah-not-found')).toBeNull();
     });
 
     it('shows Lost contact with the harbour when the API is unavailable, and Try again recovers', async () => {

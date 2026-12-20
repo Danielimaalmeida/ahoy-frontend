@@ -63,9 +63,8 @@ The app adds these, with no design-system counterpart. They use only tokens and 
 - `ah-markdown`: renders agent text (the only place API text becomes HTML), in the `reading` type style.
 - `ah-source`: the model-source tag (`ah-source`, from the ModelChoice markup) on its own.
 - `ah-access-denied`, `ah-setup-banner`, `ah-worker-startup`: app states built from Panel, Banner and EmptyState.
-- `ah-placeholder`: a planned screen.
 - Pipes: `ahAiu` (nano-AIU to "12.4"), `ahRelative` ("22 m ago"), `ahDateTime` ("Tue 09:48"), `ahActor`.
-- `ThemeService` and `ChristmasService` (the seasonal decorations in the top bar, with a toggle).
+- `ThemeService` and `ChristmasService` (the seasonal decorations in the side menu, with a toggle).
 
 ## Extensions
 
@@ -133,8 +132,10 @@ folder, spec titles). They are identifiers, not UI text; rename them only togeth
   system.
 - **Vocabulary.** "Defect", the phases in words (`PHASE_LABELS` in `domain/phases.ts`: "Plan review", "Delivery gate"…)
   and "Phase N of 8" are not in `vocabulary.md` yet; they should be added there, then re-synced.
-- **Page frame.** The side menu (`ui/side-nav`), the page header (`ui/page-header`), the page tabs
-  (`ah-tabs--page`, underline tabs in `styles/_ahoy-page.scss`) and the toolbar filter (`ui/toolbar`, `ah-filter`) are
-  drawn in the app; they should move into the design system, then be re-synced and wrapped here.
+- **Page frame.** The side menu (`ui/side-nav`), the page header and its band (`ui/page-header`, `.ah-page-band`), the
+  breadcrumb (`ui/breadcrumb`), the page tabs (`ah-tabs--page`, underline tabs in `styles/_ahoy-page.scss`) and the
+  toolbar filter (`ui/toolbar`, `ah-filter`) are drawn in the app; they should move into the design system, then be
+  re-synced and wrapped here. `ah-top-bar` and `ah-filter-chips` stay as wrappers of the design system's TopBar and
+  FilterChips, shown in `/_kit`, until it drops them.
 - **Tokens.** Four colour tokens differ from the design system for contrast (`_ahoy-a11y.scss`); they should move into
   it, then the overrides go.

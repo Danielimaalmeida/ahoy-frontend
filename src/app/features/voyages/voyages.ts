@@ -22,6 +22,7 @@ import {
   statusTabs,
   type StatusFilter,
 } from '@ui/filter-chips/filter-chips';
+import { Toolbar } from '@ui/toolbar/toolbar';
 import { PageHeader } from '@ui/page-header/page-header';
 import { SectionTabs } from '@ui/section-tabs/section-tabs';
 import { Panel, PanelBody, PanelFoot } from '@ui/panel/panel';
@@ -137,6 +138,7 @@ function describeFailure(error: ApiError): Failure {
     EmptyState,
     PageHeader,
     SectionTabs,
+    Toolbar,
     Key,
     Nowrap,
     Panel,
@@ -154,7 +156,11 @@ function describeFailure(error: ApiError): Failure {
     :host {
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: var(--space-4);
+    }
+    .voyages__search {
+      flex: 0 1 280px;
+      height: var(--control-md);
     }
     /* The table scrolls inside this box on a phone instead of widening the page. The box is positioned so that the
        visually hidden text of a header (ah-sr is absolute) is clipped with it, not left at the table's far edge. */
@@ -256,6 +262,24 @@ function describeFailure(error: ApiError): Failure {
         />
       }
     </ah-page-header>
+
+    @if (loaded() && !firstUse()) {
+      <ah-toolbar label="Search the voyages">
+        <input
+          class="ah-input voyages__search"
+          type="search"
+          aria-label="Search by key or title"
+          placeholder="Search by key or title"
+          [value]="query()"
+          (input)="search($event)"
+        />
+        <span ahToolbarEnd
+          >{{ matches().length }}
+          {{ matches().length === 1 ? 'voyage' : 'voyages' }} · most recently
+          updated first</span
+        >
+      </ah-toolbar>
+    }
 
     @if (failure(); as problem) {
       <ah-banner
@@ -574,6 +598,17 @@ export class VoyagesPage {
 
   protected showAll(): void {
     this.select('all');
+  }
+
+  /** Puts what is typed in the address as `q`, replacing the entry, so Back leaves the page rather than each letter. */
+  protected search(event: Event): void {
+    if (!(event.target instanceof HTMLInputElement)) return;
+    const q = event.target.value;
+    void this.router.navigate(['/voyages'], {
+      queryParams: { q: q === '' ? null : q },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
 
   protected clearSearch(): void {

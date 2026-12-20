@@ -32,7 +32,7 @@ import { SetupBanner } from '@ui/setup-banner/setup-banner';
 import { ThemeService } from '@ui/theme/theme.service';
 import { ToastHost } from '@ui/toast/toast';
 import { SideNav } from '@ui/side-nav/side-nav';
-import type { LiveState, TopBarUser } from '@ui/top-bar/top-bar';
+import type { LiveState, ShellUser } from '@ui/shell/shell-types';
 import { FedevAuthService } from '@acme-fedev/auth';
 
 /** How often the relative times ("22 m ago", "Waiting 48 m") are read again. */
@@ -224,7 +224,7 @@ export class App {
   });
   protected readonly needsYou = computed(() => this.stories.needsYou().length);
   protected readonly live = computed(() => liveStateOf(this.bus.status()));
-  protected readonly user = computed((): TopBarUser | null => {
+  protected readonly user = computed((): ShellUser | null => {
     const profile = this.auth.userProfile();
     if (profile === null) return null;
     const text = (key: string): string => {

@@ -68,14 +68,13 @@ The design system's rule, and how each component keeps it:
   fragment into a navigation to `/`.
 - Focus order follows reading order. Don't use a positive `tabindex`. `tabindex="-1"` is only for an element that
   receives focus from code (a dialog container, a heading moved to after navigation).
-- Nothing sticky may cover the focused element (WCAG 2.4.11). The top bar is not sticky; if that changes, add
-  `scroll-padding-top` for its height.
+- Nothing sticky may cover the focused element (WCAG 2.4.11). The side menu is sticky but sits beside the page, never
+  over it; a sticky bar over the page would need `scroll-padding-top` for its height.
 - **Dialogs** (`DialogService` on the CDK `Dialog`) are modal, trap focus, focus the dialog on open (`autoFocus:
 'dialog'`) and return focus to the trigger on close (`restoreFocus: true`). Escape closes them, except while they are
   busy (`disableClose`) and while one shows something that cannot be shown again (`closeByButtonOnly`: the runner key
   once generated, which only Done and the close button dismiss).
-- **Menus and popovers** close on Escape and return focus to their trigger, as the account menu in the top bar does
-  (`closeMenu(true)`).
+- **Menus and popovers** close on Escape and return focus to their trigger, as the voyage header's More menu does.
 - When a whole view changes without a route change (a tab that swaps content, a step in a form), move focus to the new
   view's heading, or announce the change (see "Live regions").
 
@@ -110,7 +109,9 @@ The design system's rule, and how each component keeps it:
   is not obvious from its panel heading gets a `<caption>` (it can be `ah-sr`).
 - **Meters** (`ah-budget-meter`) are `role="meter"` with `aria-valuenow`, `aria-valuemax` and an `aria-valuetext` in
   words ("12.4 of 30 AIU").
-- **Navigation**: the top bar is `<nav aria-label="Main">` with `aria-current="page"` on the current destination. A
+- **Navigation**: the side menu is `<nav aria-label="Main">` with `aria-current="page"` on the current destination;
+  collapsed to icons, each keeps its name as visually hidden text. A detail page's path is `ah-breadcrumb`
+  (`<nav aria-label="Breadcrumb">`, the current page `aria-current="page"`, separators `aria-hidden`). A
   page has one `<main>`, the app shell's, so a feature's layout uses a `<div>`, never a second `<main>`; and one `<h1>` (the page-title style), and headings don't skip levels.
 - **Page titles**: every route sets a `title` ("Needs you · Ahoy"), so the tab and the screen reader name the page.
 - **Visually hidden text** uses the bundle's `ah-sr` class, for example a count's meaning ("4 voyages need you").
@@ -128,17 +129,17 @@ The design system's rule, and how each component keeps it:
 
 ## Motion
 
-- Motion is minimal: hover fills, the live pulse, the voyage header sweep and the Christmas decorations.
+- Motion is minimal: hover fills, the live pulse, the voyage header sweep and the Christmas decorations (side menu).
 - Every `@keyframes` and transition longer than a hover fill is turned off under `@media (prefers-reduced-motion:
-reduce)`. Today the status badge, phase stepper, section tabs, Under way strip, voyage header, Runs tab and the top
-  bar's decorations do this; a new animation must too.
+reduce)`. Today the status badge, phase stepper, section tabs, Under way strip, voyage header, Runs tab and the side
+  menu's decorations do this; a new animation must too.
 - Nothing flashes more than three times a second, and nothing moves on its own for more than five seconds without a way
   to stop it (the decorations have their toggle).
 
 ## Zoom, reflow and targets
 
 - Pages never scroll sideways at 320 CSS px (WCAG 1.4.10): tables wrap, the right column moves under the content, the
-  top bar folds its search. Check new screens at 390px and at 200% zoom.
+  side menu folds to icons below 900px. Check new screens at 390px and at 200% zoom.
 - Sizes are in px, but the browser zoom scales them; don't fix heights on text containers, so text can grow (1.4.4) and
   letter or line spacing can change (1.4.12) without clipping.
 - Targets are at least 24 × 24px (WCAG 2.5.8): controls are 34px, 28px in table rows (`control-sm`). An icon-only button

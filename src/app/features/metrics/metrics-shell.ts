@@ -105,8 +105,9 @@ export function metricsFailure(error: ApiError): {
             role="group"
             aria-label="Export"
           >
-            <ah-filter label="Table">
+            <ah-filter label="Table" controlId="metrics-table">
               <select
+                id="metrics-table"
                 class="ah-input"
                 aria-label="Table to export"
                 [formControl]="table"
@@ -159,10 +160,11 @@ export function metricsFailure(error: ApiError): {
         <form
           class="metrics__form"
           [formGroup]="filters"
-          (ngSubmit)="applyFilters()"
+          (change)="applyFilters()"
         >
-          <ah-filter label="Owner">
+          <ah-filter label="Owner" controlId="metrics-owner">
             <input
+              id="metrics-owner"
               class="ah-input metrics__text"
               type="text"
               aria-label="Owner"
@@ -170,8 +172,9 @@ export function metricsFailure(error: ApiError): {
               formControlName="owner"
             />
           </ah-filter>
-          <ah-filter label="Repository">
+          <ah-filter label="Repository" controlId="metrics-repo">
             <input
+              id="metrics-repo"
               class="ah-input metrics__text"
               type="text"
               aria-label="Repository"
@@ -179,15 +182,19 @@ export function metricsFailure(error: ApiError): {
               formControlName="repo"
             />
           </ah-filter>
-          <ah-filter label="Model">
-            <select class="ah-input" aria-label="Model" formControlName="model">
+          <ah-filter label="Model" controlId="metrics-model">
+            <select
+              id="metrics-model"
+              class="ah-input"
+              aria-label="Model"
+              formControlName="model"
+            >
               <option value="">all</option>
               @for (m of store.models(); track m) {
                 <option [value]="m">{{ m }}</option>
               }
             </select>
           </ah-filter>
-          <button ahButton size="sm" type="submit">Apply</button>
         </form>
       </div>
 
@@ -289,6 +296,7 @@ export class MetricsShell {
     if (isMetricsPeriod(days)) void this.store.setPeriod(days);
   }
 
+  /** Applies the filters as soon as one changes: a select at once, a text field when it is left or Enter is pressed. */
   protected applyFilters(): void {
     void this.store.setFilters(
       this.filters.getRawValue(),

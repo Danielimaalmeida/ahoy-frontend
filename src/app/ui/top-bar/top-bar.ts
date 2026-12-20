@@ -1,3 +1,4 @@
+import type { LiveState, ShellUser } from '@ui/shell/shell-types';
 import {
   Component,
   type ElementRef,
@@ -12,26 +13,12 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
 import { Button } from '@ui/button/button';
 import { Icon } from '@ui/icon/icon';
 import { Logo } from '@ui/logo/logo';
-import { ChristmasService } from '@ui/theme/christmas.service';
+import { ChristmasService, SNOWFLAKE_PATH } from '@ui/theme/christmas.service';
 import { ThemeService } from '@ui/theme/theme.service';
-
-/** The state of the live event stream: connected, trying again, or given up (the page is not updating itself). */
-export type LiveState = 'live' | 'reconnecting' | 'offline';
-
-/** The signed-in person shown in the avatar and account dropdown. */
-export interface TopBarUser {
-  readonly email: string;
-  readonly initials: string;
-  readonly name?: string;
-}
 
 const EXACT = { exact: true } as const;
 const PREFIX = { exact: false } as const;
 let nextMenuId = 0;
-/** Temporary Christmas decoration: a six-armed snowflake in a 24×24 box, drawn with strokes. */
-const SNOWFLAKE_PATH =
-  'M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5M4.3 10.3 7.6 9 7 5.6M19.7 13.7 16.4 15l.6 3.4M4.3 13.7 7.6 15 7 18.4M19.7 10.3 16.4 9l.6-3.4';
-
 /**
  * The app header on every screen: the logo, the three destinations, search, the Live indicator, **Start voyage** (the only
  * primary button) and the signed-in person. It wraps on narrow screens and is never sticky. The current destination
@@ -280,7 +267,7 @@ export class TopBar {
   /** The state of the live event stream. */
   readonly live = input<LiveState>('live');
   /** The signed-in person; no avatar when `null`. */
-  readonly user = input<TopBarUser | null>(null);
+  readonly user = input<ShellUser | null>(null);
   /** The text in the search box. */
   readonly query = model('');
   /** Requests sign-out; the shell owns the authentication service. */

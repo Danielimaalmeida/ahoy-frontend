@@ -793,14 +793,16 @@ describe('the Set sail page', () => {
     it('says it was filled in from The Docks, and goes back to them on Cancel', async () => {
       const page = await openPage('/voyages/new?key=PROJ-145');
       expect(page.root.textContent).toContain('Filled in from Backlog');
-      expect(page.link('Backlog')?.getAttribute('href')).toBe('/docks');
+      expect(page.link('← Back to Backlog')?.getAttribute('href')).toBe(
+        '/docks'
+      );
       expect(page.link('Cancel')?.getAttribute('href')).toBe('/docks');
     });
 
     it('has no Docks pill when the page is opened without a key, and Cancel goes to the voyages', async () => {
       const page = await openPage();
       expect(page.root.textContent).not.toContain('Filled in from Backlog');
-      expect(page.link('Backlog')).toBeUndefined();
+      expect(page.link('← Back to Backlog')).toBeUndefined();
       expect(page.link('Cancel')?.getAttribute('href')).toBe('/voyages');
     });
   });
@@ -988,7 +990,7 @@ describe('the Set sail page', () => {
     it('does not count a blank key as coming from The Docks', async () => {
       const page = await openPage('/voyages/new?key=%20');
       expect(page.root.textContent).not.toContain('Filled in from Backlog');
-      expect(page.link('Backlog')).toBeUndefined();
+      expect(page.link('← Back to Backlog')).toBeUndefined();
     });
 
     it('lets a voyage set sail after the user left, without pulling them back to it', async () => {

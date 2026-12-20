@@ -1,8 +1,9 @@
 import { Component, input } from '@angular/core';
 
 /**
- * The bar above a list: search and filters on the left, then on the right (`[ahToolbarEnd]`) the count and the view
- * switch. It wraps on a narrow page.
+ * The bar above a list: search and filters on the left, then on the right (`[ahToolbarEnd]`) the count. A labelled
+ * `role="group"`, not an ARIA `toolbar` (it has no arrow-key navigation): each control is its own Tab stop. It wraps on a
+ * narrow page.
  *
  * ```html
  * <ah-toolbar label="Filter the backlog">
@@ -26,7 +27,7 @@ import { Component, input } from '@angular/core';
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 10px;
+      gap: var(--space-3);
       margin-left: auto;
       font-size: 12.5px;
       color: var(--ink-muted);
@@ -47,22 +48,24 @@ export class Toolbar {
 
 /**
  * One filter of a toolbar: its name, then the `select` (or input) projected into it, drawn as one control,
- * "Sprint  all ▾". The name is visual only: the projected control keeps its own `aria-label`. Its look is in `styles/_ahoy-page.scss`, since it styles the projected
- * control.
+ * "Sprint  all ▾". The name is the control's `<label>`: `controlId` is the projected control's `id`. Its look is in
+ * `styles/_ahoy-page.scss`, since it styles the projected control.
  *
  * ```html
- * <ah-filter label="Sprint"><select ahInput aria-label="Sprint" [formControl]="sprint">…</select></ah-filter>
+ * <ah-filter label="Sprint" controlId="docks-sprint"><select ahInput id="docks-sprint" [formControl]="sprint">…</select></ah-filter>
  * ```
  */
 @Component({
   selector: 'ah-filter',
   host: { class: 'ah-filter' },
   template: `<span class="ah-filter__box"
-    ><span class="ah-filter__name" aria-hidden="true">{{ label() }}</span
+    ><label class="ah-filter__name" [for]="controlId()">{{ label() }}</label
     ><ng-content
   /></span>`,
 })
 export class Filter {
-  /** The filter's name, shown before its value. */
+  /** The filter's name, shown before its value; the label of the control. */
   readonly label = input.required<string>();
+  /** The `id` of the projected control that the name labels. */
+  readonly controlId = input.required<string>();
 }

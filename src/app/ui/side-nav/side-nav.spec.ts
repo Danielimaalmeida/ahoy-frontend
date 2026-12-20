@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import type { LiveState, TopBarUser } from '@ui/top-bar/top-bar';
+import type { LiveState, ShellUser } from '@ui/shell/shell-types';
 import { THEME_STORAGE } from '@ui/theme/theme.service';
 import { SIDE_NAV_STORAGE, SIDE_NAV_STORAGE_KEY, SideNav } from './side-nav';
 
@@ -23,7 +23,7 @@ class Host {
   readonly needsYou = signal(4);
   readonly product = signal(true);
   readonly live = signal<LiveState>('live');
-  readonly user = signal<TopBarUser | null>({
+  readonly user = signal<ShellUser | null>({
     email: 'alex@example.com',
     name: 'Alex Morgan',
     initials: 'AM',
@@ -195,6 +195,24 @@ describe('ah-side-nav', () => {
     await settle();
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
     expect(toggle.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('wears the Christmas decorations, hidden from screen readers, until its toggle turns them off', async () => {
+    const { root, host, settle } = await render();
+    const toggle = root.querySelector<HTMLButtonElement>(
+      'button[aria-label="Christmas decorations"]'
+    )!;
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    expect(host.classList.contains('christmas')).toBe(true);
+    expect(root.querySelectorAll('.festive__flake')).toHaveLength(5);
+    expect(root.querySelector('.festive')!.getAttribute('aria-hidden')).toBe(
+      'true'
+    );
+    toggle.click();
+    await settle();
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(host.classList.contains('christmas')).toBe(false);
+    expect(root.querySelector('.festive, .side__tree')).toBeNull();
   });
 
   it('collapses to icons, keeps every name for screen readers, and remembers the choice', async () => {

@@ -167,7 +167,7 @@ interface Lane {
     }
     .docks__search {
       flex: 0 1 220px;
-      height: 32px;
+      height: var(--control-md);
       font-size: 13px;
     }
     /* Their options arrive with the backlog: a fixed width keeps the row still when they do. */
@@ -181,16 +181,13 @@ interface Lane {
     .docks__select--assignee.docks__select--assignee {
       width: 130px;
     }
-    .docks__toggle-all {
-      margin-left: auto;
-    }
     /* Keeps its height while the backlog loads, so the results below do not move when the counts arrive. */
     .docks__summary {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 10px;
-      min-height: 32px;
+      gap: var(--space-3);
+      min-height: var(--control-md);
     }
     .docks__item-sprint {
       display: block;
@@ -566,8 +563,9 @@ interface Lane {
             placeholder="Search by key or text"
             [formControl]="search"
           />
-          <ah-filter label="Sprint">
+          <ah-filter label="Sprint" controlId="docks-sprint">
             <select
+              id="docks-sprint"
               class="ah-input docks__select--sprint"
               aria-label="Sprint"
               [formControl]="sprint"
@@ -581,8 +579,9 @@ interface Lane {
               <option value="no_sprint">No sprint</option>
             </select>
           </ah-filter>
-          <ah-filter label="Jira status">
+          <ah-filter label="Jira status" controlId="docks-status">
             <select
+              id="docks-status"
               class="ah-input docks__select--status"
               aria-label="Jira status"
               [formControl]="jiraStatus"
@@ -593,8 +592,9 @@ interface Lane {
               }
             </select>
           </ah-filter>
-          <ah-filter label="Assignee">
+          <ah-filter label="Assignee" controlId="docks-assignee">
             <select
+              id="docks-assignee"
               class="ah-input docks__select--assignee"
               aria-label="Assignee"
               [formControl]="assignee"
@@ -606,8 +606,9 @@ interface Lane {
               <option [value]="unassigned">Unassigned</option>
             </select>
           </ah-filter>
-          <ah-filter label="Refinement">
+          <ah-filter label="Refinement" controlId="docks-refinement">
             <select
+              id="docks-refinement"
               class="ah-input"
               aria-label="Refinement"
               [formControl]="refinement"
@@ -620,8 +621,9 @@ interface Lane {
               <option value="cancelled">Cancelled</option>
             </select>
           </ah-filter>
-          <ah-filter label="Harness">
+          <ah-filter label="Harness" controlId="docks-harness">
             <select
+              id="docks-harness"
               class="ah-input"
               aria-label="Harness readiness"
               [formControl]="readiness"
@@ -632,32 +634,31 @@ interface Lane {
               <option value="missing">Not ready</option>
             </select>
           </ah-filter>
+          <div ahToolbarEnd class="docks__summary">
+            @if (!summaryReady() && !failed()) {
+              <ah-skeleton width="220px" />
+            }
+            <span class="ah-muted" aria-live="polite">{{
+              summaryReady() ? summary() : ''
+            }}</span>
+            @if (!listView()) {
+              <button
+                class="docks__toggle-all"
+                ahButton="ghost"
+                size="sm"
+                type="button"
+                [disabled]="groups().length === 0"
+                (click)="toggleAll()"
+              >
+                {{ allCollapsed() ? 'Expand all' : 'Collapse all' }}
+              </button>
+            }
+          </div>
         </ah-toolbar>
       }
       @if (defectsOpen()) {
         <ah-backlog-defects />
       } @else {
-        <div class="docks__summary">
-          @if (!summaryReady() && !failed()) {
-            <ah-skeleton width="220px" />
-          }
-          <span class="ah-muted" aria-live="polite">{{
-            summaryReady() ? summary() : ''
-          }}</span>
-          @if (!listView()) {
-            <button
-              class="docks__toggle-all"
-              ahButton="ghost"
-              size="sm"
-              type="button"
-              [disabled]="groups().length === 0"
-              (click)="toggleAll()"
-            >
-              {{ allCollapsed() ? 'Expand all' : 'Collapse all' }}
-            </button>
-          }
-        </div>
-
         <section
           class="docks__results"
           aria-label="Backlog"

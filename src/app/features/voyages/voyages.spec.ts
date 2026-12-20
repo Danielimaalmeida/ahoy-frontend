@@ -428,6 +428,25 @@ describe('Voyages', () => {
       ]);
     });
 
+    it('searches from the box above the list, puts the text in the address and counts what is left', async () => {
+      const { root, router, keys, flush } = await open('/voyages');
+      const box = root.querySelector<HTMLInputElement>(
+        'input[aria-label="Search by key or title"]'
+      )!;
+      box.value = 'invoice';
+      box.dispatchEvent(new Event('input'));
+      await flush();
+      expect(router.url).toBe('/voyages?q=invoice');
+      expect(keys()).toEqual(['PROJ-123']);
+      expect(
+        root.querySelector('ah-toolbar')!.textContent!.replace(/\s+/g, ' ')
+      ).toContain('1 voyage · most recently updated first');
+      box.value = '';
+      box.dispatchEvent(new Event('input'));
+      await flush();
+      expect(router.url).toBe('/voyages');
+    });
+
     it('combines with the status', async () => {
       const { keys } = await open('/voyages?status=halted&q=rate');
       expect(keys()).toEqual(['PROJ-118']);

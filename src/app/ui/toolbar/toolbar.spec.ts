@@ -6,8 +6,8 @@ import { Filter, Toolbar } from './toolbar';
   imports: [Filter, Toolbar],
   template: `<ah-toolbar label="Filter the backlog">
     <input type="search" aria-label="Search by key or text" />
-    <ah-filter label="Sprint">
-      <select aria-label="Sprint">
+    <ah-filter label="Sprint" controlId="kit-sprint">
+      <select id="kit-sprint">
         <option value="">all</option>
       </select>
     </ah-filter>
@@ -39,15 +39,14 @@ describe('ah-toolbar', () => {
 });
 
 describe('ah-filter', () => {
-  it('shows its name before the control, hidden from screen readers since the control has its own name', () => {
+  it('shows its name before the control, as the label of that control', () => {
     const filter = render().querySelector('ah-filter')!;
     expect(filter.classList.contains('ah-filter')).toBe(true);
-    const name = filter.querySelector('.ah-filter__name')!;
+    const name = filter.querySelector('label.ah-filter__name')!;
     expect(name.textContent).toBe('Sprint');
-    expect(name.getAttribute('aria-hidden')).toBe('true');
+    expect(name.getAttribute('for')).toBe('kit-sprint');
     expect(name.nextElementSibling!.tagName).toBe('SELECT');
-    expect(filter.querySelector('select')!.getAttribute('aria-label')).toBe(
-      'Sprint'
-    );
+    const select = filter.querySelector('select')!;
+    expect(select.labels?.[0]).toBe(name);
   });
 });

@@ -7,6 +7,8 @@ import {
   input,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import type { Crumb } from '@ui/breadcrumb/breadcrumb';
+import { Breadcrumb } from '@ui/breadcrumb/breadcrumb';
 import { Title } from '@angular/platform-browser';
 import { filter } from 'rxjs';
 import {
@@ -69,6 +71,7 @@ export function runningTitle(title: string, runningKey: string | null): string {
     DeliveryDecision,
     LeaseCard,
     Banner,
+    Breadcrumb,
     Button,
     EmptyState,
     Panel,
@@ -94,11 +97,8 @@ export function runningTitle(title: string, runningKey: string | null): string {
       @switch (context.status()) {
         @case ('ready') {
           <!-- The page header (page pattern): breadcrumb, the voyage's header and its tabs on one band. -->
-          <div class="voyage__band">
-            <nav class="voyage__crumbs" aria-label="Breadcrumb">
-              <a routerLink="/voyages">Voyages</a> ›
-              <span aria-current="page">{{ key() }}</span>
-            </nav>
+          <div class="voyage__band ah-page-band">
+            <ah-breadcrumb [items]="crumbs()" />
             <ah-voyage-header />
             <ah-voyage-nav [key]="key()" />
           </div>
@@ -122,10 +122,7 @@ export function runningTitle(title: string, runningKey: string | null): string {
           </div>
         }
         @case ('notFound') {
-          <nav class="voyage__crumbs" aria-label="Breadcrumb">
-            <a routerLink="/voyages">Voyages</a> ›
-            <span aria-current="page">{{ key() }}</span>
-          </nav>
+          <ah-breadcrumb [items]="crumbs()" />
           <ah-panel>
             <ah-empty-state heading="This voyage doesn't exist"
               >There is no voyage {{ key() }}. It may have been mistyped.
@@ -168,6 +165,11 @@ export function runningTitle(title: string, runningKey: string | null): string {
 export class VoyageShell {
   /** The Jira key from `/voyages/:key`. */
   readonly key = input.required<string>();
+  /** The path above the voyage's title: Voyages › its key. */
+  protected readonly crumbs = computed((): readonly Crumb[] => [
+    { label: 'Voyages', link: '/voyages' },
+    { label: this.key() },
+  ]);
 
   protected readonly context = inject(VoyageContext);
   private readonly router = inject(Router);
