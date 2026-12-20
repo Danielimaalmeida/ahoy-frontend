@@ -84,7 +84,7 @@ describe('flowGraph', () => {
       ['Build', ['implementation', 'pr_review']],
       ['Deliver', ['delivery_gate', 'done']],
     ]);
-    expect(graph.lanes[0]?.route).toBe('Intake → Design');
+    expect(graph.lanes[0]?.route).toBe('Intake → Design intake');
   });
 
   it('marks the phases before the current one done, the current one running and the rest not started', () => {
