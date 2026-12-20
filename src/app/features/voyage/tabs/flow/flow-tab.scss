@@ -1,0 +1,534 @@
+// The Flow tab: the graph of the phases and, beside it, the chosen phase and the ship's log. Colours, radii and type
+// come from the design system's tokens; the lanes follow the width they get (container query), one column on a phone.
+
+:host {
+  display: block;
+  container-type: inline-size;
+}
+
+.flow-ws {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.flow-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3\.5);
+  min-width: 0;
+}
+
+// The graph's panel
+.gp {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.gp__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2\.5);
+  padding: var(--space-2\.5) var(--space-3\.5);
+  border-bottom: 1px solid var(--line-soft);
+
+  h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+  }
+}
+
+.gp__api {
+  font-size: 11.5px;
+}
+
+.gp__canvas {
+  padding: var(--space-4);
+  background-color: var(--bg);
+  background-image: radial-gradient(
+    circle,
+    var(--line-strong) 1px,
+    transparent 1.2px
+  );
+  background-size: 20px 20px;
+  background-position: 10px 10px;
+}
+
+.gp__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1\.5) var(--space-4);
+  padding: var(--space-2) var(--space-3\.5);
+  border-top: 1px solid var(--line-soft);
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.lg {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1\.5);
+}
+
+.lg__ic {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--line-strong);
+}
+
+.lg__ic--gate {
+  background: var(--status-decision-bg);
+  border-color: var(--status-decision-fg);
+}
+
+.lg__line {
+  width: 22px;
+  border-top: 1.5px solid var(--line-strong);
+}
+
+.lg__line--next {
+  border-top-style: dashed;
+}
+
+.lg__line--back {
+  border-top: 1.5px dashed var(--status-sendback-fg);
+}
+
+// The graph
+.flow {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+}
+
+.flow__edges {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.flow__edge {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1.5;
+}
+
+.flow__edge--next {
+  stroke-dasharray: 4 4;
+}
+
+.flow__edge--live {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.flow__edge--you {
+  stroke: var(--status-decision-fg);
+  stroke-width: 2;
+}
+
+.flow__edge--back {
+  stroke: var(--status-sendback-fg);
+  stroke-dasharray: 5 3;
+}
+
+.flow__arrow {
+  fill: var(--line-strong);
+}
+
+.flow__arrow--live {
+  fill: var(--accent);
+}
+
+.flow__arrow--you {
+  fill: var(--status-decision-fg);
+}
+
+.flow__arrow--back {
+  fill: var(--status-sendback-fg);
+}
+
+.flow__edge-label {
+  position: absolute;
+  z-index: 3;
+  transform: translate(-50%, -50%);
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--status-sendback-bg);
+  color: var(--status-sendback-fg);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.lane {
+  position: relative;
+  padding: var(--space-2\.5) var(--space-3\.5) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+}
+
+.lane--back {
+  padding-bottom: 44px;
+}
+
+.lane__name {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  justify-content: flex-end;
+  width: fit-content;
+  margin: 0 0 var(--space-2\.5) auto;
+  padding: 0 var(--space-1);
+  background: var(--surface-raised);
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: 12px;
+  font-weight: 700;
+
+  span {
+    font-weight: 500;
+    color: var(--ink-muted);
+  }
+
+  .ah-mono {
+    font-size: 11px;
+  }
+}
+
+.lane__row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 28px;
+  align-items: start;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lane__cell {
+  min-width: 0;
+}
+
+// A node
+.node {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2\.5) 11px;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--line-strong);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  &[aria-pressed='true']::after {
+    content: '';
+    position: absolute;
+    inset: -7px;
+    border: 1.5px solid var(--accent);
+    border-radius: calc(var(--radius-lg) + 5px);
+    pointer-events: none;
+  }
+}
+
+.node__top {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.node__ic {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  color: var(--ink-soft);
+
+  svg {
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+
+.node__t {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+
+  b {
+    font-size: 13px;
+    line-height: 1.25;
+  }
+
+  span {
+    overflow: hidden;
+    font-size: 11.5px;
+    color: var(--ink-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.node__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1\.5);
+
+  .ah-badge {
+    height: 20px;
+    padding: 0 7px;
+    font-size: 11px;
+  }
+
+  .ah-mono {
+    font-size: 11px;
+    color: var(--ink-muted);
+    white-space: nowrap;
+  }
+}
+
+.node--gate .node__ic {
+  background: var(--status-decision-bg);
+  color: var(--status-decision-fg);
+}
+
+.node--next {
+  border-style: dashed;
+  border-color: var(--line-strong);
+  background: transparent;
+
+  .node__t b {
+    color: var(--ink-soft);
+  }
+}
+
+.node--you {
+  padding: 9px var(--space-2\.5);
+  border: 2px solid var(--status-decision-fg);
+  box-shadow: 0 0 0 4px var(--status-decision-bg);
+}
+
+.node--live {
+  padding: 9px var(--space-2\.5);
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+
+  .node__ic {
+    background: var(--accent-soft);
+    color: var(--accent-text);
+  }
+}
+
+.node--stopped {
+  padding: 9px var(--space-2\.5);
+  border: 2px solid var(--status-halted-fg);
+  box-shadow: 0 0 0 4px var(--status-halted-bg);
+}
+
+.node__here {
+  position: absolute;
+  top: -10px;
+  right: var(--space-2\.5);
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.node--you .node__here {
+  background: var(--status-decision-fg);
+  color: var(--surface);
+}
+
+.node--stopped .node__here {
+  background: var(--status-halted-fg);
+  color: var(--surface);
+}
+
+// Work packages under implementation
+.node__packages {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1\.5);
+  margin: var(--space-1\.5) 0 0;
+  padding: 0 0 0 var(--space-3);
+  list-style: none;
+  border-left: 1.5px solid var(--line-strong);
+}
+
+.pkg {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1\.5) var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-size: 12.5px;
+
+  b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ah-mono {
+    font-size: 11px;
+  }
+
+  .ah-badge {
+    height: 20px;
+    padding: 0 7px;
+    font-size: 11px;
+  }
+}
+
+.pkg__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+}
+
+.pkg--live {
+  border-color: var(--accent);
+}
+
+// The column beside the graph
+.facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  font-size: 12.5px;
+
+  dt {
+    color: var(--ink-muted);
+  }
+
+  dd {
+    margin: 0;
+  }
+}
+
+.flow-note {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.runs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+    align-items: baseline;
+  }
+
+  .ah-mono {
+    margin-left: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .node {
+    transition: none;
+  }
+}
+
+// Narrower: the column goes under the graph. Phone: one column of nodes, send-backs told by the nodes' words.
+@container (max-width: 1100px) {
+  .flow-ws {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 640px) {
+  .lane__row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+
+  .lane--back {
+    padding-bottom: var(--space-4);
+  }
+
+  .gp__canvas {
+    padding: var(--space-2\.5);
+  }
+
+  .flow__arrow {
+    fill: var(--line-strong);
+  }
+
+  .flow__arrow--live {
+    fill: var(--accent);
+  }
+
+  .flow__arrow--you {
+    fill: var(--status-decision-fg);
+  }
+
+  .flow__arrow--back {
+    fill: var(--status-sendback-fg);
+  }
+
+  .flow__edge-label {
+    display: none;
+  }
+}

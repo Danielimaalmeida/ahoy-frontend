@@ -627,7 +627,12 @@ describe('VoyageShell on the mock backend', () => {
           "nav[aria-label='Voyage sections'] .vnav__primary .vnav__item"
         ),
       ].map((el) => text(el));
-      expect(primary).toEqual(['Plan', 'Work packages 2', 'Verification']);
+      expect(primary).toEqual([
+        'Flow',
+        'Plan',
+        'Work packages 2',
+        'Verification',
+      ]);
       // PROJ-123 is in plan_review with no evaluations/PR comments yet, so Verification is disabled.
       expect(
         page.root

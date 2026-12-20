@@ -99,7 +99,7 @@ export function runningTitle(title: string, runningKey: string | null): string {
           <!-- The page header (page pattern): breadcrumb, the voyage's header and its tabs on one band. -->
           <div class="voyage__band ah-page-band">
             <ah-breadcrumb [items]="crumbs()" />
-            <ah-voyage-header />
+            <ah-voyage-header [stepper]="!onFlow()" />
             <ah-voyage-nav [key]="key()" />
           </div>
           <ah-lease-card />
@@ -177,6 +177,13 @@ export class VoyageShell {
     this.router.events.pipe(filter((event) => event instanceof NavigationEnd)),
     { initialValue: null }
   );
+
+  /** Whether the Flow tab is open: its graph shows the phases, so the header leaves out the stepper there. */
+  protected readonly onFlow = computed(() => {
+    this.navigated();
+    const cleanUrl = this.router.url.split(/[?#]/)[0] ?? '';
+    return cleanUrl.split('/').filter(Boolean)[2] === 'flow';
+  });
 
   /**
    * Show the slim Voyage Health Rail only on overview tabs (`plan`, `packages`) once the voyage has moved past

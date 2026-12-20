@@ -47,7 +47,7 @@ const INSPECT_TABS: readonly VoyageTab[] = [...TRACE_TABS, ...SYSTEM_TABS];
 
 /**
  * Tiered top navigation bar for a voyage (Model 2):
- * - Primary steering tabs on the left: Plan, Work packages, Verification, Lessons & rules (when done/halted), and
+ * - Primary steering tabs on the left: Flow (the phases as a graph), Plan, Work packages, Verification, Lessons & rules (when done/halted), and
  *   Questions when open questions exist.
  * - Secondary / diagnostic navigation on the right: quiet Questions (when 0) and an Inspect disclosure grouping
  *   Trace (Runs, Gates, Activity) and System (Artifacts, Models).
@@ -498,6 +498,12 @@ export class VoyageNav {
       (this.comments.comments()?.rulings.length ?? 0) > 0;
 
     const items: NavItem[] = [
+      {
+        id: 'flow',
+        label: VOYAGE_TAB_LABELS.flow,
+        link: ['/voyages', key, 'flow'],
+        count: null,
+      },
       {
         id: 'plan',
         label: VOYAGE_TAB_LABELS.plan,
