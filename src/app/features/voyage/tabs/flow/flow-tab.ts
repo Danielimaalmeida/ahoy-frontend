@@ -176,6 +176,11 @@ interface DrawnEdge {
                             ><span>{{ node.who }}</span></span
                           >
                         </span>
+                        @if (node.packages.length > 0) {
+                          <span class="node__pkgs">{{
+                            packageSummary(node)
+                          }}</span>
+                        }
                         <span class="node__foot">
                           <span class="ah-badge" [class]="badge(node.state)"
                             ><span class="ah-badge__dot"></span
@@ -184,29 +189,6 @@ interface DrawnEdge {
                           <span class="ah-mono">{{ footNote(node) }}</span>
                         </span>
                       </button>
-                      @if (node.packages.length > 0) {
-                        <ul class="node__packages" aria-label="Work packages">
-                          @for (pkg of node.packages; track pkg.id) {
-                            <li class="pkg" [class.pkg--live]="pkg.active">
-                              <b [title]="pkg.repo">{{ pkg.repo }}</b>
-                              <span class="pkg__foot">
-                                <span class="ah-mono ah-muted"
-                                  >{{ pkg.id }}
-                                  @if (pkg.pr !== null) {
-                                    · #{{ pkg.pr }}
-                                  }
-                                </span>
-                                <span
-                                  class="ah-badge"
-                                  [class]="packageBadge(pkg.tone)"
-                                  ><span class="ah-badge__dot"></span
-                                  >{{ pkg.label }}</span
-                                >
-                              </span>
-                            </li>
-                          }
-                        </ul>
-                      }
                     </li>
                   }
                 </ul>
@@ -267,6 +249,25 @@ interface DrawnEdge {
                     The delivery waits for your decision, above the tabs.
                   }
                 </p>
+              }
+              @if (node.packages.length > 0) {
+                <ul class="pkgs" aria-label="Work packages">
+                  @for (pkg of node.packages; track pkg.id) {
+                    <li class="pkg" [class.pkg--live]="pkg.active">
+                      <b [title]="pkg.repo">{{ pkg.repo }}</b>
+                      <span class="ah-mono ah-muted"
+                        >{{ pkg.id }}
+                        @if (pkg.pr !== null) {
+                          · #{{ pkg.pr }}
+                        }
+                      </span>
+                      <span class="ah-badge" [class]="packageBadge(pkg.tone)"
+                        ><span class="ah-badge__dot"></span
+                        >{{ pkg.label }}</span
+                      >
+                    </li>
+                  }
+                </ul>
               }
               @if (node.runs.length > 0) {
                 <ul class="runs">
@@ -427,6 +428,19 @@ export class FlowTab {
     }
     if (node.spentNanoAiu > 0) return `${formatAiu(node.spentNanoAiu)} AIU`;
     return node.runs.length > 1 ? `${node.runs.length} runs` : '';
+  }
+
+  /** "2 packages · 1 done", or "· 1 running" while one runs: the packages in one line, listed beside the graph. */
+  protected packageSummary(node: FlowNode): string {
+    const total = node.packages.length;
+    const running = node.packages.filter((p) => p.active).length;
+    const done = node.packages.filter(
+      (p) => !p.active && p.tone === 'ok'
+    ).length;
+    const parts = [`${total} ${total === 1 ? 'package' : 'packages'}`];
+    if (running > 0) parts.push(`${running} running`);
+    if (done > 0) parts.push(`${done} done`);
+    return parts.join(' · ');
   }
 
   protected hereLabel(node: FlowNode): string {
