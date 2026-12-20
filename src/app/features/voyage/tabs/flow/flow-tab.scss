@@ -51,11 +51,8 @@
 .gp__canvas {
   padding: var(--space-4);
   background-color: var(--bg);
-  background-image: radial-gradient(
-    circle,
-    var(--line-strong) 1px,
-    transparent 1.2px
-  );
+  // A quiet dot grid: the lightest line token, so it never competes with the lines between the nodes.
+  background-image: radial-gradient(circle, var(--line) 0.8px, transparent 1px);
   background-size: 20px 20px;
   background-position: 10px 10px;
 }
