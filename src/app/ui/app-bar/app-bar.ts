@@ -111,7 +111,7 @@ let nextMenuId = 0;
         <span aria-hidden="true">🎄</span>
       </button>
       <a
-        class="bar__icon"
+        class="bar__icon bar__settings"
         routerLink="/settings"
         aria-label="Team settings"
         title="Team settings"

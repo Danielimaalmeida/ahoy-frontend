@@ -246,13 +246,15 @@ svg {
 }
 
 :host(.collapsed) {
-  .festive {
+  .festive,
+  .side__item::after {
     display: none;
   }
 }
 
 @media (max-width: 900px) {
-  .festive {
+  .festive,
+  .side__item::after {
     display: none;
   }
 }

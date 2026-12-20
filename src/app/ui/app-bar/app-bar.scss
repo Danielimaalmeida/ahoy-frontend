@@ -220,9 +220,31 @@ svg {
   border-top: 0;
 }
 
-// Narrow window: the brand keeps the logo only and the Live word goes (its dot stays).
+// Narrow window: the brand shrinks to its content, and below 600px the Live word, the tree, Team settings (it is in
+// the account menu) and the separator go, so the bar never scrolls sideways (down to 320px).
 @media (max-width: 900px) {
   .bar__brand {
     width: auto;
+  }
+}
+
+@media (max-width: 600px) {
+  :host {
+    gap: var(--space-2);
+    padding-inline: var(--space-3);
+  }
+
+  .bar__tree,
+  .bar__sep,
+  .bar__settings {
+    display: none;
+  }
+
+  .bar__live .ah-live {
+    font-size: 0;
+  }
+
+  .bar__end {
+    gap: 0;
   }
 }
