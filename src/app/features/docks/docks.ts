@@ -222,40 +222,49 @@ interface Lane {
     }
     /* The ten widths add up to 100%: a column left without one collapses to ~0 under the fixed layout. */
     .docks__table th:nth-child(1) {
-      width: 8%;
-    }
-    .docks__table th:nth-child(2) {
-      width: 17%;
-    }
-    .docks__table th:nth-child(3) {
-      width: 8%;
-    }
-    .docks__table th:nth-child(4) {
-      width: 7%;
-    }
-    .docks__table th:nth-child(5) {
       width: 9%;
     }
+    .docks__table th:nth-child(2) {
+      width: 15%;
+    }
+    .docks__table th:nth-child(3) {
+      width: 10%;
+    }
+    .docks__table th:nth-child(4) {
+      width: 8%;
+    }
+    .docks__table th:nth-child(5) {
+      width: 10%;
+    }
     .docks__table th:nth-child(6) {
-      width: 6%;
+      width: 7%;
     }
     .docks__table th:nth-child(7) {
-      width: 10%;
+      width: 9%;
     }
     .docks__table th:nth-child(8) {
-      width: 10%;
+      width: 9%;
     }
     .docks__table th:nth-child(9) {
-      width: 12%;
+      width: 10%;
     }
     .docks__table th:nth-child(10) {
       width: 13%;
     }
+    /* A key and an assignee never break inside a word. */
+    .docks__table td:nth-child(1) {
+      white-space: nowrap;
+    }
+    .docks__table td:nth-child(5) {
+      overflow-wrap: normal;
+      word-break: normal;
+    }
+    /* A tag stays on one line ("In Progress"); a longer one ends in an ellipsis, with its full text as the title. */
     .docks__table .ah-tag {
       max-width: 100%;
-      height: auto;
-      min-height: 20px;
-      white-space: normal;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .docks__sprint > summary {
       list-style: none;
@@ -412,7 +421,8 @@ interface Lane {
     .docks__actions > * + * {
       margin-inline-start: 6px;
     }
-    @media (max-width: 1279px) {
+    /* Cards on the page's width, not the window's: the side menu takes its share. */
+    @container (max-width: 900px) {
       .docks__table table,
       .docks__table tbody {
         display: block;
@@ -499,6 +509,15 @@ interface Lane {
         description="Every user story in the team's Jira backlog, by sprint, by priority or as one list, including the ones that have never been started in Ahoy."
         [tabs]="true"
       >
+        @if (!defectsOpen()) {
+          <ah-section-tabs
+            ahPageActions
+            variant="pill"
+            label="Layout"
+            [items]="layoutTabs"
+            [(selected)]="layoutId"
+          />
+        }
         <ah-section-tabs
           ahPageTabs
           variant="page"
@@ -613,13 +632,6 @@ interface Lane {
               <option value="missing">Not ready</option>
             </select>
           </ah-filter>
-          <ah-section-tabs
-            ahToolbarEnd
-            variant="pill"
-            label="Layout"
-            [items]="layoutTabs"
-            [(selected)]="layoutId"
-          />
         </ah-toolbar>
       }
       @if (defectsOpen()) {
@@ -734,7 +746,9 @@ interface Lane {
                           }
                         </td>
                         <td ahNowrap data-label="Jira status">
-                          <span class="ah-tag">{{ item.jiraStatus }}</span>
+                          <span class="ah-tag" [title]="item.jiraStatus">{{
+                            item.jiraStatus
+                          }}</span>
                         </td>
                         <td ahNowrap data-label="Priority">
                           <span

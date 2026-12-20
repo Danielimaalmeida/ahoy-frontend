@@ -106,13 +106,13 @@ function onFeedbackUrl(url: string): boolean {
       padding: 12px 10px 4px;
       margin: 0;
     }
-    nav ul {
+    aside nav ul {
       list-style: none;
       margin: 0;
       padding: 0;
     }
-    nav {
-      padding: 0 6px 6px;
+    aside nav {
+      padding: 2px 6px 6px;
     }
     a.line,
     button.recipe {
@@ -213,6 +213,16 @@ function onFeedbackUrl(url: string): boolean {
       "
       [tabs]="true"
     >
+      @if (!isFeedbackTab()) {
+        <button
+          ahPageActions
+          ahButton="primary"
+          type="button"
+          (click)="start(null)"
+        >
+          New conversation
+        </button>
+      }
       <nav
         ahPageTabs
         class="ah-tabs ah-tabs--page"
@@ -247,19 +257,7 @@ function onFeedbackUrl(url: string): boolean {
     } @else {
       <div class="body">
         <aside class="ah-panel" aria-labelledby="product-heading">
-          <div class="ah-panel__head">
-            <h2 class="ah-panel__title" id="product-heading">Conversations</h2>
-            <div class="ah-panel__actions">
-              <button
-                ahButton="primary"
-                size="sm"
-                type="button"
-                (click)="start(null)"
-              >
-                New conversation
-              </button>
-            </div>
-          </div>
+          <h2 class="ah-sr" id="product-heading">Conversations</h2>
           <nav aria-label="Conversations">
             <h3 class="group">Recipes</h3>
             <ul>

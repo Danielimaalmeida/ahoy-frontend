@@ -112,7 +112,7 @@ const STATUS_WORDS = {
       gap: 12px;
     }
     .identity {
-      flex: 1 1 420px;
+      flex: 1 1 320px;
       display: flex;
       flex-direction: column;
       gap: 6px;
@@ -134,7 +134,8 @@ const STATUS_WORDS = {
     .actions {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      justify-content: flex-end;
+      gap: 6px;
     }
     .jira {
       display: flex;
@@ -370,12 +371,19 @@ const STATUS_WORDS = {
         </div>
         <div class="actions">
           @if (!closed()) {
-            <button ahButton type="button" [disabled]="busy()" (click)="edit()">
+            <button
+              ahButton
+              size="sm"
+              type="button"
+              [disabled]="busy()"
+              (click)="edit()"
+            >
               Edit
             </button>
           }
           <button
             ahButton
+            size="sm"
             type="button"
             [disabled]="m.topics.length === 0"
             (click)="copyConfluence()"
@@ -385,6 +393,7 @@ const STATUS_WORDS = {
           @if (m.confluencePage; as page) {
             <a
               ahButton
+              size="sm"
               [href]="page.url"
               target="_blank"
               rel="noopener noreferrer"
@@ -398,6 +407,7 @@ const STATUS_WORDS = {
           } @else {
             <button
               ahButton
+              size="sm"
               type="button"
               [disabled]="m.topics.length === 0"
               (click)="createConfluence()"
@@ -408,6 +418,7 @@ const STATUS_WORDS = {
           @if (m.status === 'planned') {
             <button
               ahButton="ghost"
+              size="sm"
               type="button"
               [disabled]="busy()"
               (click)="end('cancel')"
@@ -416,6 +427,7 @@ const STATUS_WORDS = {
             </button>
             <button
               ahButton
+              size="sm"
               type="button"
               [disabled]="busy()"
               (click)="end('done')"
@@ -424,6 +436,7 @@ const STATUS_WORDS = {
             </button>
             <button
               ahButton="primary"
+              size="sm"
               type="button"
               [disabled]="busy()"
               (click)="store.start()"
@@ -431,7 +444,13 @@ const STATUS_WORDS = {
               Start meeting
             </button>
           } @else if (m.status === 'in_progress') {
-            <button ahButton type="button" [disabled]="busy()" (click)="end()">
+            <button
+              ahButton
+              size="sm"
+              type="button"
+              [disabled]="busy()"
+              (click)="end()"
+            >
               End meeting
             </button>
           }

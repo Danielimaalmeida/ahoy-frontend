@@ -44,11 +44,11 @@ const PAGE_SIZE = 50;
 const COLUMNS: readonly SkeletonColumn[] = [
   { track: '130px', height: 20 },
   { track: 'minmax(0, 1fr)' },
-  { track: '116px' },
+  { track: '106px' },
   { track: '136px', height: 5 },
   { track: '13%' },
-  { track: '94px' },
-  { track: '182px' },
+  { track: '128px' },
+  { track: '166px' },
   { track: '98px' },
 ];
 
@@ -173,7 +173,7 @@ function describeFailure(error: ApiError): Failure {
       width: 144px;
     }
     .col-phase {
-      width: 130px;
+      width: 120px;
     }
     .col-progress {
       width: 164px;
@@ -182,10 +182,16 @@ function describeFailure(error: ApiError): Failure {
       width: 13%;
     }
     .col-owner {
-      width: 108px;
+      width: 142px;
+    }
+    /* A long e-mail ends in an ellipsis inside its column; the whole of it is the cell's tooltip. */
+    .owner {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .col-budget {
-      width: 196px;
+      width: 180px;
     }
     .col-updated {
       width: 112px;
@@ -351,7 +357,7 @@ function describeFailure(error: ApiError): Failure {
                       />
                     </td>
                     <td>{{ row.note }}</td>
-                    <td [title]="row.story.owner">
+                    <td class="owner" [title]="row.story.owner">
                       {{ ownerLabel(row.story) }}
                     </td>
                     <td ahNowrap>

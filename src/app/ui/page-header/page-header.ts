@@ -23,10 +23,10 @@ import { Component, input } from '@angular/core';
     :host {
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 6px;
       margin: calc(var(--page-pad-top, 0px) * -1)
         calc(var(--page-pad-x, 0px) * -1) 0;
-      padding: 14px var(--page-pad-x, 24px) 16px;
+      padding: 12px var(--page-pad-x, 24px) 12px;
       background: var(--surface);
       border-bottom: 1px solid var(--line);
     }
@@ -46,13 +46,13 @@ import { Component, input } from '@angular/core';
       display: flex;
       flex-wrap: wrap;
       align-items: flex-start;
-      gap: var(--space-4) var(--space-6);
+      gap: var(--space-3) var(--space-6);
     }
     .titles {
       display: flex;
       flex: 1 1 420px;
       flex-direction: column;
-      gap: var(--space-1);
+      gap: 2px;
       min-width: 0;
     }
     .eyebrow {
@@ -65,7 +65,7 @@ import { Component, input } from '@angular/core';
     }
     h1 {
       margin: 0;
-      font-size: 22px;
+      font-size: 20px;
       font-weight: 700;
       line-height: 1.25;
       letter-spacing: -0.01em;
@@ -73,7 +73,8 @@ import { Component, input } from '@angular/core';
     }
     .description {
       margin: 0;
-      max-width: 80ch;
+      max-width: 120ch;
+      font-size: 13px;
       color: var(--ink-muted);
     }
     .actions {
@@ -86,7 +87,7 @@ import { Component, input } from '@angular/core';
       display: none;
     }
     .tabs {
-      margin-top: 2px;
+      margin-top: 4px;
     }
     .tabs:empty {
       display: none;
