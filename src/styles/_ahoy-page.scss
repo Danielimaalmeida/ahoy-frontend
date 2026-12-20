@@ -1,6 +1,11 @@
 // The page pattern (page header, page tabs, toolbar filters): app extensions the design system does not have yet
 // (docs/design-system.md, "Known differences"). Values come from tokens.css.
 
+// The app bar is sticky and 56px high: an element scrolled into view or focused stops clear of it (WCAG 2.4.11).
+html {
+  scroll-padding-top: calc(56px + var(--space-2));
+}
+
 // The white band at the top of a page (the page header, the voyage page's band): it spans the page's whole width by
 // cancelling the shell's `main` padding (`--page-pad-top`, `--page-pad-x`), and sits on the page's grey.
 .ah-page-band {

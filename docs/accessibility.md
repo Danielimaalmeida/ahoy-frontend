@@ -68,13 +68,14 @@ The design system's rule, and how each component keeps it:
   fragment into a navigation to `/`.
 - Focus order follows reading order. Don't use a positive `tabindex`. `tabindex="-1"` is only for an element that
   receives focus from code (a dialog container, a heading moved to after navigation).
-- Nothing sticky may cover the focused element (WCAG 2.4.11). The side menu is sticky but sits beside the page, never
-  over it; a sticky bar over the page would need `scroll-padding-top` for its height.
+- Nothing sticky may cover the focused element (WCAG 2.4.11). The app bar is sticky over the page, so `html` has
+  `scroll-padding-top` for its 56px (`styles/_ahoy-page.scss`); the side menu is sticky beside the page, never over it.
 - **Dialogs** (`DialogService` on the CDK `Dialog`) are modal, trap focus, focus the dialog on open (`autoFocus:
 'dialog'`) and return focus to the trigger on close (`restoreFocus: true`). Escape closes them, except while they are
   busy (`disableClose`) and while one shows something that cannot be shown again (`closeByButtonOnly`: the runner key
   once generated, which only Done and the close button dismiss).
-- **Menus and popovers** close on Escape and return focus to their trigger, as the voyage header's More menu does.
+- **Menus and popovers** close on Escape and return focus to their trigger, as the account menu in the app bar and
+  the voyage header's More menu do.
 - When a whole view changes without a route change (a tab that swaps content, a step in a form), move focus to the new
   view's heading, or announce the change (see "Live regions").
 
@@ -109,7 +110,8 @@ The design system's rule, and how each component keeps it:
   is not obvious from its panel heading gets a `<caption>` (it can be `ah-sr`).
 - **Meters** (`ah-budget-meter`) are `role="meter"` with `aria-valuenow`, `aria-valuemax` and an `aria-valuetext` in
   words ("12.4 of 30 AIU").
-- **Navigation**: the side menu is `<nav aria-label="Main">` with `aria-current="page"` on the current destination;
+- **Navigation**: the app bar is the `banner` landmark (logo, search, theme, settings, account); the side menu is
+  `<nav aria-label="Main">` with `aria-current="page"` on the current destination;
   collapsed to icons, each keeps its name as visually hidden text. A detail page's path is `ah-breadcrumb`
   (`<nav aria-label="Breadcrumb">`, the current page `aria-current="page"`, separators `aria-hidden`). A
   page has one `<main>`, the app shell's, so a feature's layout uses a `<div>`, never a second `<main>`; and one `<h1>` (the page-title style), and headings don't skip levels.

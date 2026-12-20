@@ -1,10 +1,11 @@
-// The side menu. Expanded it is 236px wide; collapsed (or below 900px) it shows icons only in 60px.
+// The side menu, under the 56px app bar. Expanded it is 236px wide; collapsed (or below 900px) it shows icons only in
+// 60px.
 
 :host {
   display: block;
   position: sticky;
-  top: 0;
-  height: 100vh;
+  top: 56px;
+  height: calc(100vh - 56px);
   z-index: 10;
 }
 
@@ -25,7 +26,7 @@ svg {
   gap: var(--space-1);
   width: 236px;
   height: 100%;
-  padding: var(--space-3) var(--space-3);
+  padding: var(--space-4) var(--space-3) var(--space-3);
   box-sizing: border-box;
   overflow-y: auto;
   background: var(--surface);
@@ -37,69 +38,8 @@ svg {
   flex: none;
 }
 
-.side__brand {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-2) var(--space-3);
-}
-
-.side__icon-btn {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: var(--control-sm);
-  height: var(--control-sm);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--ink-muted);
-  cursor: pointer;
-
-  &:hover {
-    background: var(--surface-hover);
-    color: var(--ink);
-  }
-}
-
-.side__collapse {
-  margin-left: auto;
-}
-
 .side__start {
   justify-content: center;
-}
-
-.side__search {
-  position: relative;
-  margin: var(--space-2) 0 var(--space-2);
-
-  > svg {
-    position: absolute;
-    top: 50%;
-    left: var(--space-3);
-    transform: translateY(-50%);
-    color: var(--ink-muted);
-    pointer-events: none;
-  }
-
-  input {
-    width: 100%;
-    height: var(--control-md);
-    padding: 0 var(--space-3) 0 var(--space-8);
-    box-sizing: border-box;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    background: var(--bg);
-    color: var(--ink);
-    font: inherit;
-    font-size: 13px;
-  }
-}
-
-.side__search-open {
-  display: none;
 }
 
 .side__group {
@@ -131,13 +71,19 @@ svg {
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  width: 100%;
   height: var(--control-md);
   padding: 0 var(--space-3);
+  box-sizing: border-box;
+  border: 0;
   border-radius: var(--radius-md);
+  background: none;
   color: var(--ink-soft);
+  font: inherit;
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
+  cursor: pointer;
 
   &:hover {
     background: var(--surface-hover);
@@ -161,92 +107,20 @@ svg {
 }
 
 .side__foot {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
   padding-top: var(--space-2);
   border-top: 1px solid var(--line-soft);
 }
 
-.side__status {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: var(--control-md);
-  padding: 0 var(--space-1) 0 var(--space-3);
-}
-
-.side__live {
-  margin-right: auto;
-}
-
-.side__status .ah-live {
-  margin: 0;
-}
-
-.side__me {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-1) var(--space-2) var(--space-2);
-
-  .ah-avatar {
-    width: var(--control-sm);
-    height: var(--control-sm);
-    flex: none;
-    font-size: 11px;
-  }
-}
-
-.side__who {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.25;
-
-  strong {
-    overflow: hidden;
-    font-size: 13px;
-    font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-}
-
-.side__email {
-  overflow: hidden;
-  font-size: 11.5px;
+.side__collapse {
   color: var(--ink-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-// Icons only: the words stay for screen readers (as `.ah-sr`) and each control has a tooltip.
+// Icons only: the words stay for screen readers and each control has a tooltip.
 @mixin collapsed {
   .side {
     align-items: center;
     width: 60px;
     padding-inline: var(--space-2);
-  }
-
-  .side__brand {
-    flex-direction: column;
-    padding: var(--space-1) 0 var(--space-3);
-  }
-
-  // Only the mark shows: the word is clipped (it stays the link's name), with room for the focus ring.
-  .side__brand ah-logo {
-    display: block;
-    width: 24px;
-    margin: -3px;
-    padding: 3px;
-    overflow: hidden;
-  }
-
-  .side__collapse {
-    margin: 0;
-    transform: rotate(180deg);
   }
 
   .side__text {
@@ -266,19 +140,8 @@ svg {
     padding: 0;
   }
 
-  .side__search {
-    > svg,
-    input {
-      display: none;
-    }
-  }
-
-  .side__search-open {
-    display: inline-grid;
-    width: var(--control-lg);
-    height: var(--control-md);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
+  .side__collapse svg {
+    transform: rotate(180deg);
   }
 
   .side__group {
@@ -307,18 +170,9 @@ svg {
   }
 
   .side__foot {
-    align-items: center;
+    display: flex;
+    justify-content: center;
     width: 100%;
-  }
-
-  .side__status {
-    flex-direction: column;
-    padding: var(--space-1) 0;
-  }
-
-  .side__me {
-    flex-direction: column;
-    padding: var(--space-2) 0;
   }
 }
 
@@ -329,32 +183,18 @@ svg {
 @media (max-width: 900px) {
   @include collapsed;
 
-  .side__collapse {
+  .side__foot {
     display: none;
   }
 }
 
-// Christmas (temporary): delete from here to the end of the file, the tree, the toggle and the `.festive` block in the
-// template, and ChristmasService.
-.side__tree {
-  font-size: 18px;
-  line-height: 1;
-}
-
+// Christmas (temporary): delete from here to the end of the file and the `.festive` block in the template, with the
+// app bar's tree and toggle and ChristmasService.
 :host(.christmas) .side__item[aria-current='page']::after {
   content: '⭐' / '';
   margin-left: auto;
   font-size: 11px;
   line-height: 1;
-}
-
-.side__christmas {
-  font-size: 15px;
-
-  &[aria-pressed='false'] span {
-    opacity: 0.45;
-    filter: grayscale(1);
-  }
 }
 
 // The flakes drift in the empty stretch of the menu between Metrics and Team settings.
@@ -406,14 +246,12 @@ svg {
 }
 
 :host(.collapsed) {
-  .side__tree,
   .festive {
     display: none;
   }
 }
 
 @media (max-width: 900px) {
-  .side__tree,
   .festive {
     display: none;
   }

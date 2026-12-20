@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import type { LiveState, ShellUser } from '@ui/shell/shell-types';
+import { ChristmasService } from '@ui/theme/christmas.service';
 import { THEME_STORAGE } from '@ui/theme/theme.service';
 import { SIDE_NAV_STORAGE, SIDE_NAV_STORAGE_KEY, SideNav } from './side-nav';
 
@@ -10,27 +10,11 @@ class Page {}
 
 @Component({
   imports: [SideNav],
-  template: `<ah-side-nav
-    [needsYou]="needsYou()"
-    [product]="product()"
-    [live]="live()"
-    [user]="user()"
-    [(query)]="query"
-    (logout)="logouts.update(increment)"
-  />`,
+  template: `<ah-side-nav [needsYou]="needsYou()" [product]="product()" />`,
 })
 class Host {
   readonly needsYou = signal(4);
   readonly product = signal(true);
-  readonly live = signal<LiveState>('live');
-  readonly user = signal<ShellUser | null>({
-    email: 'alex@example.com',
-    name: 'Alex Morgan',
-    initials: 'AM',
-  });
-  readonly query = signal('');
-  readonly logouts = signal(0);
-  readonly increment = (count: number): number => count + 1;
 }
 
 /** A fake `localStorage` that keeps what is written in a map. */
@@ -87,7 +71,7 @@ async function render(
 describe('ah-side-nav', () => {
   afterEach(() => document.documentElement.removeAttribute('data-theme'));
 
-  it('lists the destinations in three groups, then Team settings', async () => {
+  it('lists the destinations in three groups', async () => {
     const { root, items, label } = await render();
     expect(
       Array.from(root.querySelectorAll('.side__label')).map((h) =>
@@ -102,7 +86,6 @@ describe('ah-side-nav', () => {
       'Product',
       'Crew',
       'Metrics',
-      'Team settings',
     ]);
     expect(items().map((a) => a.getAttribute('href'))).toEqual([
       '/',
@@ -112,7 +95,6 @@ describe('ah-side-nav', () => {
       '/product',
       '/crew',
       '/metrics',
-      '/settings',
     ]);
     expect(root.querySelector('nav')?.getAttribute('aria-label')).toBe('Main');
   });
@@ -128,7 +110,7 @@ describe('ah-side-nav', () => {
     await go('/voyages/PROJ-123');
     expect(current()).toEqual(['Voyages']);
     await go('/settings/setup');
-    expect(current()).toEqual(['Team settings']);
+    expect(current()).toEqual([]);
   });
 
   it('counts the voyages that need a person on In progress, and hides the count at 0', async () => {
@@ -146,73 +128,17 @@ describe('ah-side-nav', () => {
     expect(start.textContent?.trim()).toBe('Start voyage');
   });
 
-  it('emits the search text as the person types', async () => {
-    const { root, fixture } = await render();
-    const input = root.querySelector<HTMLInputElement>('input[type=search]')!;
-    expect(input.getAttribute('aria-label')).toBe('Search voyages');
-    input.value = 'PROJ-1';
-    input.dispatchEvent(new Event('input'));
-    expect(fixture.componentInstance.query()).toBe('PROJ-1');
-  });
-
-  it('says when live updates drop and when they are off', async () => {
-    const { root, fixture, settle } = await render();
-    expect(root.querySelector('.ah-live')?.textContent?.trim()).toBe('Live');
-    fixture.componentInstance.live.set('reconnecting');
-    await settle();
-    expect(root.querySelector('[role=status]')?.textContent?.trim()).toBe(
-      'Reconnecting to live updates…'
-    );
-    fixture.componentInstance.live.set('offline');
-    await settle();
-    expect(root.querySelector('[role=status]')?.textContent?.trim()).toBe(
-      'Live updates are off'
-    );
-  });
-
-  it('shows who is signed in and logs out', async () => {
-    const { root, fixture, settle } = await render();
-    expect(root.querySelector('.side__who strong')?.textContent).toBe(
-      'Alex Morgan'
-    );
-    expect(root.querySelector('.side__email')?.textContent).toBe(
-      'alex@example.com'
-    );
-    root.querySelector<HTMLButtonElement>('.side__logout')!.click();
-    expect(fixture.componentInstance.logouts()).toBe(1);
-    fixture.componentInstance.user.set(null);
-    await settle();
-    expect(root.querySelector('.side__me')).toBeNull();
-  });
-
-  it('toggles the theme', async () => {
-    const { root, settle } = await render();
-    const toggle = root.querySelector<HTMLButtonElement>(
-      'button[aria-label="Dark theme"]'
-    )!;
-    expect(toggle.getAttribute('aria-pressed')).toBe('false');
-    toggle.click();
-    await settle();
-    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
-    expect(toggle.getAttribute('aria-pressed')).toBe('true');
-  });
-
-  it('wears the Christmas decorations, hidden from screen readers, until its toggle turns them off', async () => {
+  it('lets snowflakes drift, hidden from screen readers, while the Christmas decorations are on', async () => {
     const { root, host, settle } = await render();
-    const toggle = root.querySelector<HTMLButtonElement>(
-      'button[aria-label="Christmas decorations"]'
-    )!;
-    expect(toggle.getAttribute('aria-pressed')).toBe('true');
     expect(host.classList.contains('christmas')).toBe(true);
     expect(root.querySelectorAll('.festive__flake')).toHaveLength(5);
     expect(root.querySelector('.festive')!.getAttribute('aria-hidden')).toBe(
       'true'
     );
-    toggle.click();
+    TestBed.inject(ChristmasService).set(false);
     await settle();
-    expect(toggle.getAttribute('aria-pressed')).toBe('false');
     expect(host.classList.contains('christmas')).toBe(false);
-    expect(root.querySelector('.festive, .side__tree')).toBeNull();
+    expect(root.querySelector('.festive')).toBeNull();
   });
 
   it('collapses to icons, keeps every name for screen readers, and remembers the choice', async () => {
@@ -244,17 +170,5 @@ describe('ah-side-nav', () => {
       storage: fakeStorage({ [SIDE_NAV_STORAGE_KEY]: '{"x":1}' }),
     });
     expect(odd.host.classList).not.toContain('collapsed');
-  });
-
-  it('expands the collapsed menu and puts the cursor in the search box from its search button', async () => {
-    const { root, host, settle } = await render('/', {
-      storage: fakeStorage({ [SIDE_NAV_STORAGE_KEY]: 'collapsed' }),
-    });
-    root.querySelector<HTMLButtonElement>('.side__search-open')!.click();
-    await settle();
-    expect(host.classList).not.toContain('collapsed');
-    expect(document.activeElement).toBe(
-      root.querySelector('input[type=search]')
-    );
   });
 });

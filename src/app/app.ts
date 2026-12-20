@@ -25,6 +25,7 @@ import type { StreamStatus } from '@core/realtime/event-stream-client';
 import { SetupStore } from '@core/stores/setup-store';
 import { StoriesStore } from '@core/stores/stories-store';
 import { setupBannerText, setupPercent } from '@domain/setup';
+import { AppBar } from '@ui/app-bar/app-bar';
 import { AccessDenied } from '@ui/access-denied/access-denied';
 import { Button } from '@ui/button/button';
 import { CLOCK as UI_CLOCK, type Clock } from '@ui/pipes/clock';
@@ -101,6 +102,7 @@ function isVoyagesList(tree: UrlTree): boolean {
   selector: 'ah-root',
   imports: [
     AccessDenied,
+    AppBar,
     Button,
     RouterOutlet,
     SetupBanner,
@@ -113,10 +115,11 @@ function isVoyagesList(tree: UrlTree): boolean {
       display: block;
     }
     /* The side menu beside the page, which fills the rest of the screen. */
+    /* Under the 56px app bar: the side menu, then the work. */
     .shell {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr);
-      min-height: 100vh;
+      min-height: calc(100vh - 56px);
     }
     .work {
       display: flex;
@@ -175,16 +178,15 @@ function isVoyagesList(tree: UrlTree): boolean {
       >
         Skip to content
       </button>
+      <ah-app-bar
+        [live]="live()"
+        [user]="user()"
+        [query]="query()"
+        (queryChange)="search($event)"
+        (logout)="auth.logout()"
+      />
       <div class="shell">
-        <ah-side-nav
-          [needsYou]="needsYou()"
-          [product]="true"
-          [live]="live()"
-          [user]="user()"
-          [query]="query()"
-          (queryChange)="search($event)"
-          (logout)="auth.logout()"
-        />
+        <ah-side-nav [needsYou]="needsYou()" [product]="true" />
         <div class="work">
           @if (setupBanner(); as banner) {
             <ah-setup-banner
