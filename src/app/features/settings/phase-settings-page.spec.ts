@@ -124,7 +124,7 @@ describe('the Phases section of Team settings', () => {
     const rows = [...root.querySelectorAll('[aria-label="Phases"] tbody tr')];
     expect(rows.map((r) => text(r.querySelector('th')))).toEqual([
       'PlanningStory phaseMCP servers: Jira, Confluence (set by the deployment)',
-      'DesignStory phaseMCP servers: density-mcp (built in)',
+      'Design intakeStory phaseMCP servers: density-mcp (built in)',
       "ImplementationStory phaseMCP servers: the agent profile's own",
       "ReviewStory phaseMCP servers: the agent profile's own",
     ]);
@@ -134,7 +134,7 @@ describe('the Phases section of Team settings', () => {
     expect(text(root)).toContain(
       "The agent profiles' own MCP servers, at the content repository's HEAD: ui-implementer: density-mcp · reviewer: Jira."
     );
-    expect(options('Design model')[0]).toBe('Default');
+    expect(options('Design intake model')[0]).toBe('Default');
     expect(
       text(row('Review')?.querySelector('td:nth-of-type(1) .ah-hint'))
     ).toBe('claude-sonnet-5');
@@ -142,9 +142,9 @@ describe('the Phases section of Team settings', () => {
       text(row('Planning')?.querySelector('td:nth-of-type(2) .ah-hint'))
     ).toBe('model default');
     expect(
-      text(row('Design')?.querySelector('td:nth-of-type(4) .ah-hint'))
+      text(row('Design intake')?.querySelector('td:nth-of-type(4) .ah-hint'))
     ).toBe('15 min');
-    expect(control<HTMLSelectElement>('Design model').value).toBe('');
+    expect(control<HTMLSelectElement>('Design intake model').value).toBe('');
     expect(control<HTMLSelectElement>('Planning model').value).toBe(
       'claude-sonnet-5'
     );
@@ -158,9 +158,9 @@ describe('the Phases section of Team settings', () => {
     ]);
     expect(control<HTMLSelectElement>('Planning effort').value).toBe('high');
     expect(control('Planning AIU cap per run').value).toBe('40');
-    expect(control('Design AIU cap per run').placeholder).toBe('5 AIU');
-    expect(text(row('Design'))).toContain('Up to 100 AIU');
-    expect(text(row('Design')?.querySelector('td:last-child'))).toBe('—');
+    expect(control('Design intake AIU cap per run').placeholder).toBe('5 AIU');
+    expect(text(row('Design intake'))).toContain('Up to 100 AIU');
+    expect(text(row('Design intake')?.querySelector('td:last-child'))).toBe('—');
     expect(
       root.querySelector('[aria-label="Implementation wait for CI"]')
     ).toBeNull();
@@ -179,7 +179,7 @@ describe('the Phases section of Team settings', () => {
 
   it('saves a lower cap and a longer timeout at once, with only what changed', async () => {
     await answer();
-    type(control('Design AIU cap per run'), ' 2 ');
+    type(control('Design intake AIU cap per run'), ' 2 ');
     type(control('Review timeout'), '45');
     await settle();
     expect(text(root)).toContain('Unsaved changes');
@@ -202,7 +202,7 @@ describe('the Phases section of Team settings', () => {
     await answer(updatePhaseSettings);
     expect(toasts()).toContain('Phases saved.');
     expect(text(root)).not.toContain('Unsaved changes');
-    expect(control('Design AIU cap per run').value).toBe('2');
+    expect(control('Design intake AIU cap per run').value).toBe('2');
   });
 
   it('gives a field back to the deployment with null', async () => {
@@ -272,22 +272,22 @@ describe('the Phases section of Team settings', () => {
 
   it('refuses a cap above the most allowed, a timeout that is not whole minutes, and Cancel puts the saved values back', async () => {
     await answer();
-    type(control('Design AIU cap per run'), '150');
-    type(control('Design timeout'), '2.5');
+    type(control('Design intake AIU cap per run'), '150');
+    type(control('Design intake timeout'), '2.5');
     await settle();
-    expect(text(row('Design'))).toContain('The most allowed is 100 AIU.');
-    expect(text(row('Design'))).toContain('Give a whole number of minutes.');
+    expect(text(row('Design intake'))).toContain('The most allowed is 100 AIU.');
+    expect(text(row('Design intake'))).toContain('Give a whole number of minutes.');
     expect(buttonNamed(root, 'Save').disabled).toBe(true);
     buttonNamed(root, 'Cancel').click();
     await settle();
-    expect(control('Design AIU cap per run').value).toBe('');
-    expect(control('Design timeout').value).toBe('');
+    expect(control('Design intake AIU cap per run').value).toBe('');
+    expect(control('Design intake timeout').value).toBe('');
     expect(text(root)).not.toContain('Unsaved changes');
   });
 
   it('says another admin saved first, and shows their phases instead of sending the change over them', async () => {
     await answer();
-    type(control('Design timeout'), '20');
+    type(control('Design intake timeout'), '20');
     await settle();
     buttonNamed(root, 'Save').click();
     await settle();
@@ -300,8 +300,8 @@ describe('the Phases section of Team settings', () => {
       409
     );
     await answer(updatePhaseSettings);
-    expect(control('Design AIU cap per run').value).toBe('2');
-    expect(control('Design timeout').value).toBe('');
+    expect(control('Design intake AIU cap per run').value).toBe('2');
+    expect(control('Design intake timeout').value).toBe('');
     expect(text(root)).toContain('Another admin saved the phases first');
     expect(text(root)).not.toContain('Unsaved changes');
   });
@@ -321,7 +321,7 @@ describe('the Phases section of Team settings', () => {
     expect(text(root)).toContain(
       "Caps may only go down from the deployment's."
     );
-    expect(text(row('Design'))).toContain('Up to 5 AIU');
+    expect(text(row('Design intake'))).toContain('Up to 5 AIU');
   });
 
   it('saves a catalogue the admin types, and refuses an effort it does not know', async () => {
