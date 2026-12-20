@@ -51,8 +51,11 @@ agreed), is `ahoy-hosted`'s `docs/harness-review-2026-10-20.md`; the user kept M
   Playwright e2e, 200% zoom or screen-reader check has run.
 - **On `feat/page-pattern`** (not merged, includes `feat/side-nav-layout`): a slim app bar (search, theme, settings,
   account) over a side menu of destinations, pages that fill the screen, and one page pattern: `ah-page-header`,
-  `ah-breadcrumb`, page tabs, `ah-toolbar` and `ah-filter` (debt in `docs/design-system.md`, "Page frame"). Not yet
-  checked with the real `@acme-fedev/auth`.
+  `ah-breadcrumb`, page tabs, `ah-toolbar` and `ah-filter` (debt in `docs/design-system.md`, "Page frame"). The voyage
+  page has a Flow tab (`features/voyage/tabs/flow`): the eight phases as a graph in Plan, Build and Deliver lanes, with
+  send-backs, the selected phase's crew, runs, spend and packages beside it, and the ship's log; the header stepper is
+  hidden on that tab. Seen in Chromium against the mock backend at 1440px and 390px, light and dark; unit and component
+  tests only otherwise. Not yet checked with the real `@acme-fedev/auth`.
 - **On `plan-ui-redesign`** (R3DA-15818, pull request open): the Plan tab draws the Cartographer's plan as an outline
   (`domain/plan-outline.ts`): stats line, section nav, repositories with their rows, decisions, acceptance criteria
   table, risks, a "Since revision N" box and, beside it, "Approve the plan?" with a checklist that never blocks. A plan
