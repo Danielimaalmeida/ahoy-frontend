@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { StoryStateView } from '@core/api/story-state';
 import type { GateRecord, Run, Story } from '@core/api/types';
-import { flowGraph, flowNodeId, type FlowInput } from './flow-model';
+import type { StoryPackage } from '@core/api/story-state';
+import {
+  packageStatusView,
+  type PackageRow,
+  type PackageRunRow,
+} from '../../context/work-packages';
+import {
+  flowGraph,
+  flowNodeId,
+  flowPackageId,
+  type FlowInput,
+} from './flow-model';
 
 function story(overrides: Partial<Story> = {}): Story {
   return {
@@ -67,7 +78,64 @@ function input(overrides: Partial<FlowInput> = {}): FlowInput {
     state: state(),
     packages: [],
     stoppedAt: null,
+    openQuestions: 0,
     ...overrides,
+  };
+}
+
+/** A package row as `packageRows` builds it, with `attempts` runs and the last one's report. */
+function pkgRow(
+  pkg: Partial<StoryPackage> & { id: string },
+  extra: {
+    active?: boolean;
+    attempts?: number;
+    report?: string;
+    waitingOn?: string[];
+  } = {}
+): PackageRow {
+  const full: StoryPackage = {
+    repo: 'billing-api',
+    agent: 'implementer',
+    status: 'pending',
+    openPr: true,
+    dependsOn: [],
+    ...pkg,
+  };
+  const runs = Array.from({ length: extra.attempts ?? 0 }, (_, i) => {
+    const runId = `${full.id}-r${i + 1}`;
+    const row: PackageRunRow = {
+      runId,
+      label: `${full.id} — implementation`,
+      run: run({ id: runId, phase: 'implementation' }),
+      queued: {
+        runId,
+        workPackageId: full.id,
+        phase: 'implementation',
+        queuedAt: '2026-11-05T10:20:00Z',
+      },
+      report: null,
+    };
+    return row;
+  });
+  const lastReport =
+    extra.report === undefined
+      ? null
+      : {
+          runId: 'x',
+          workPackageId: full.id,
+          status: extra.report,
+          notes: [],
+          at: '2026-11-05T10:30:00Z',
+        };
+  return {
+    pkg: full,
+    status: packageStatusView(full.status),
+    runs,
+    active: extra.active ?? false,
+    lastReport,
+    reason: null,
+    decisions: [],
+    waitingOn: extra.waitingOn ?? [],
   };
 }
 
@@ -212,5 +280,109 @@ describe('flowGraph', () => {
     expect(
       nodes(graph).find((n) => n.phase === 'implementation')?.stateLabel
     ).toBe('Halted');
+  });
+
+  it('puts each package at the level its dependencies set and draws a line from each dependency', () => {
+    const graph = flowGraph(
+      input({
+        packages: [
+          pkgRow({ id: 'WP1' }, { active: true, attempts: 1 }),
+          pkgRow(
+            { id: 'WP2', repo: 'billing-web', dependsOn: ['WP1'] },
+            { waitingOn: ['WP1'] }
+          ),
+          pkgRow({ id: 'WP3', repo: 'notifications' }),
+        ],
+      })
+    );
+    const packages =
+      nodes(graph).find((n) => n.phase === 'implementation')?.packages ?? [];
+    expect(packages.map((p) => [p.id, p.level])).toEqual([
+      ['WP1', 0],
+      ['WP2', 1],
+      ['WP3', 0],
+    ]);
+    expect(graph.links).toContainEqual({
+      from: flowPackageId('WP1'),
+      to: flowPackageId('WP2'),
+      kind: 'next',
+    });
+    expect(packages[1]).toMatchObject({
+      label: 'Waiting',
+      doing: 'Waits on WP1',
+    });
+  });
+
+  it("shows a package's steps, its attempt and what it is redoing", () => {
+    const graph = flowGraph(
+      input({
+        state: {
+          ...state(),
+          pullRequests: [
+            {
+              repo: 'billing-web',
+              url: 'https://github.com/example/billing-web/pull/24',
+              number: 24,
+            },
+          ],
+        },
+        packages: [
+          pkgRow(
+            {
+              id: 'WP1',
+              status: 'in_progress',
+              reworkNote: 'Fix the failing due date test.',
+            },
+            { active: true, attempts: 2, report: 'unverified' }
+          ),
+          pkgRow(
+            { id: 'WP2', repo: 'billing-web', status: 'done' },
+            { attempts: 1, report: 'ready' }
+          ),
+        ],
+      })
+    );
+    const [redo, done] =
+      nodes(graph).find((n) => n.phase === 'implementation')?.packages ?? [];
+    expect(redo).toMatchObject({
+      label: 'Attempt 2',
+      rework: true,
+      doing: 'Redoing it: Fix the failing due date test.',
+      steps: [
+        { name: 'Code', state: 'on' },
+        { name: 'Checks', state: 'failed' },
+        { name: 'PR', state: 'todo' },
+      ],
+    });
+    expect(done).toMatchObject({
+      label: 'Done',
+      pr: 24,
+      doing: 'Done, pull request #24',
+    });
+    expect(done?.steps.every((step) => step.state === 'done')).toBe(true);
+  });
+
+  it('says what a phase left or waits for in one line', () => {
+    const planned = flowGraph(
+      input({
+        state: state({ plan_accepted: 1 }),
+        packages: [
+          pkgRow({ id: 'WP1' }),
+          pkgRow({ id: 'WP2', repo: 'billing-web' }),
+        ],
+      })
+    );
+    const byPhase = new Map(nodes(planned).map((n) => [n.phase, n]));
+    expect(byPhase.get('planning')?.outcome).toBe('2 packages in 2 repos');
+    expect(byPhase.get('plan_review')?.outcome).toBe('Approved in round 2');
+    const asking = flowGraph(
+      input({
+        story: story({ phase: 'planning', status: 'awaiting_input' }),
+        openQuestions: 3,
+      })
+    );
+    expect(nodes(asking).find((n) => n.phase === 'planning')?.outcome).toBe(
+      '3 questions for you'
+    );
   });
 });

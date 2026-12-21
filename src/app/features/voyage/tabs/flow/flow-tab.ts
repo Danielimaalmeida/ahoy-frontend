@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   DestroyRef,
@@ -11,22 +12,27 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { formatAiu } from '@domain/aiu';
-import { Panel, PanelBody, PanelHead } from '@ui/panel/panel';
-import { ShipsLog } from '@ui/ships-log/ships-log';
 import { VoyageContext } from '../../context/voyage-context';
 import { packageRows } from '../../context/work-packages';
-import { logEntries } from '../log/log-entries';
+import { unanswered } from '../questions/question-rounds';
 import { edgePath, type Box } from './flow-edges';
 import {
   flowGraph,
   flowNodeId,
+  flowPackageId,
   type FlowLink,
   type FlowNode,
   type FlowNodeState,
+  type FlowPackage,
 } from './flow-model';
-
-/** How many of the newest events the log beside the graph shows; the Activity tab has them all. */
-export const FLOW_LOG_SIZE = 8;
+import { flowNow } from './flow-now';
+import { FlowNowStrip } from './flow-now-strip';
+import {
+  FlowPackageCard,
+  PACKAGE_BADGE,
+  packageRef,
+} from './flow-package-card';
+import { FlowSteps } from './flow-steps';
 
 /** Stroke icons of the nodes, as path data in a 24×24 box. */
 const ICON: Readonly<Record<string, string>> = {
@@ -50,15 +56,6 @@ const BADGE: Readonly<Record<FlowNodeState, string>> = {
   next: 'ah-badge--queued',
 };
 
-/** The badge class for a package's tone. */
-const PACKAGE_BADGE: Readonly<Record<string, string>> = {
-  neutral: 'ah-badge--queued',
-  active: 'ah-badge--running',
-  ok: 'ah-badge--done',
-  warn: 'ah-badge--input',
-  bad: 'ah-badge--halted',
-};
-
 /** A drawn line. */
 interface DrawnEdge {
   readonly id: string;
@@ -70,235 +67,234 @@ interface DrawnEdge {
 }
 
 /**
- * The Flow tab: the voyage's phases as a graph in three lanes (Plan, Build, Deliver), with the crew, state, runs and
- * spend of each phase, its work packages and the gates' send-backs; beside it, the chosen phase's details and the
- * newest lines of the ship's log. It reads what the voyage page already holds and decides nothing: decisions stay where
- * they are (the header's primary action, the Plan tab and the delivery decision).
+ * The Flow tab: a "Now" strip that says where the voyage stands and what it needs from you, then the voyage's phases as
+ * a graph in three lanes (Plan, Build, Deliver), each phase with its crew, state, spend and what it left, the gates'
+ * send-backs and the work packages: one package inside the implementation node, two or more as cards in the order their
+ * dependencies set. A phase or package opens the tab where its work is. It decides nothing: decisions stay where they
+ * are (the header's primary action, the Questions and Plan tabs and the delivery decision).
  */
 @Component({
   selector: 'ah-flow-tab',
-  imports: [Panel, PanelBody, PanelHead, RouterLink, ShipsLog],
+  imports: [
+    FlowNowStrip,
+    FlowPackageCard,
+    FlowSteps,
+    NgTemplateOutlet,
+    RouterLink,
+  ],
   styleUrl: './flow-tab.scss',
   template: `
-    <div class="flow-ws">
-      <section class="gp" aria-labelledby="flow-title">
-        <div class="gp__head">
-          <h2 id="flow-title">Flow</h2>
-          @if (where(); as w) {
-            <span class="ah-badge" [class]="w.badge"
-              ><span class="ah-badge__dot"></span>{{ w.text }}</span
-            >
-          }
-          <span class="ah-mono ah-muted gp__api">{{ apiLine() }}</span>
-        </div>
-        <div class="gp__canvas">
-          <div class="flow" #canvas>
-            <svg class="flow__edges" aria-hidden="true" focusable="false">
-              <defs>
-                @for (kind of arrowKinds; track kind) {
-                  <marker
-                    [id]="arrowId(kind)"
-                    viewBox="0 0 10 10"
-                    refX="9"
-                    refY="5"
-                    markerWidth="7"
-                    markerHeight="7"
-                    orient="auto-start-reverse"
-                  >
-                    <path
-                      d="M1,1 L9,5 L1,9 z"
-                      [class]="'flow__arrow flow__arrow--' + kind"
-                    />
-                  </marker>
-                }
-              </defs>
-              @for (edge of edges(); track edge.id) {
-                <path
-                  [class]="'flow__edge flow__edge--' + edge.kind"
-                  [attr.d]="edge.d"
-                  [attr.marker-end]="'url(#' + arrowId(edge.kind) + ')'"
-                />
-              }
-            </svg>
-            @for (edge of edges(); track edge.id) {
-              @if (edge.label) {
-                <span
-                  class="flow__edge-label"
-                  aria-hidden="true"
-                  [style.left.px]="edge.x"
-                  [style.top.px]="edge.y"
-                  >{{ edge.label }}</span
+    @if (now(); as n) {
+      <ah-flow-now-strip [now]="n" [voyageKey]="key()" />
+    }
+
+    <section class="gp" aria-labelledby="flow-title">
+      <div class="gp__head">
+        <h2 id="flow-title">Flow</h2>
+        <span class="ah-mono ah-muted gp__api">{{ apiLine() }}</span>
+      </div>
+      <div class="gp__canvas">
+        <div class="flow" #canvas>
+          <svg class="flow__edges" aria-hidden="true" focusable="false">
+            <defs>
+              @for (kind of arrowKinds; track kind) {
+                <marker
+                  [id]="arrowId(kind)"
+                  viewBox="0 0 10 10"
+                  refX="9"
+                  refY="5"
+                  markerWidth="7"
+                  markerHeight="7"
+                  orient="auto-start-reverse"
                 >
+                  <path
+                    d="M1,1 L9,5 L1,9 z"
+                    [class]="'flow__arrow flow__arrow--' + kind"
+                  />
+                </marker>
               }
+            </defs>
+            @for (edge of edges(); track edge.id) {
+              <path
+                [class]="'flow__edge flow__edge--' + edge.kind"
+                [attr.d]="edge.d"
+                [attr.marker-end]="'url(#' + arrowId(edge.kind) + ')'"
+              />
             }
-            @for (lane of graph()?.lanes ?? []; track lane.id) {
-              <section
-                class="lane"
-                [class.lane--back]="laneHasBack(lane.id)"
-                [attr.aria-label]="lane.label"
-                data-lane
+          </svg>
+          @for (edge of edges(); track edge.id) {
+            @if (edge.label) {
+              <span
+                class="flow__edge-label"
+                aria-hidden="true"
+                [style.left.px]="edge.x"
+                [style.top.px]="edge.y"
+                >{{ edge.label }}</span
               >
-                <h3 class="lane__name">
-                  {{ lane.label }} <span>{{ lane.route }}</span>
-                  @if (lane.spentNanoAiu > 0) {
-                    <span class="ah-mono ah-muted"
-                      >· {{ aiu(lane.spentNanoAiu) }} AIU</span
-                    >
-                  }
-                </h3>
-                <ul class="lane__row">
-                  @for (node of lane.nodes; track node.phase) {
-                    <li [id]="nodeId(node.phase)" class="lane__cell">
-                      <button
-                        type="button"
-                        class="node"
-                        [class.node--gate]="node.kind === 'gate'"
-                        [class.node--next]="node.state === 'next'"
-                        [class.node--you]="node.state === 'waiting'"
-                        [class.node--live]="node.state === 'active'"
-                        [class.node--stopped]="node.state === 'stopped'"
-                        [attr.aria-pressed]="selected()?.phase === node.phase"
+            }
+          }
+          @for (lane of graph()?.lanes ?? []; track lane.id) {
+            <section
+              class="lane"
+              [class.lane--back]="laneHasBack(lane.id)"
+              [attr.aria-label]="lane.label"
+              data-lane
+            >
+              <h3 class="lane__name">
+                {{ lane.label }} <span>{{ lane.route }}</span>
+                @if (lane.spentNanoAiu > 0) {
+                  <span class="ah-mono ah-muted"
+                    >· {{ aiu(lane.spentNanoAiu) }} AIU</span
+                  >
+                }
+              </h3>
+              <ul class="lane__row">
+                @for (node of lane.nodes; track node.phase) {
+                  <li
+                    [id]="nodeId(node.phase)"
+                    class="lane__cell"
+                    [class.lane__cell--span-2]="span(node) === 2"
+                    [class.lane__cell--span-3]="span(node) === 3"
+                  >
+                    @if (node.packages.length > 1) {
+                      <div
+                        class="pk-group"
+                        [class.pk-group--live]="node.state === 'active'"
+                        [class.pk-group--next]="node.state === 'next'"
+                        role="group"
+                        data-node
+                        [attr.data-phase]="node.phase"
                         [attr.aria-label]="nodeLabel(node)"
-                        (click)="select(node.phase)"
                       >
                         @if (node.phase === graph()?.current) {
                           <span class="node__here" aria-hidden="true">{{
                             hereLabel(node)
                           }}</span>
                         }
-                        <span class="node__top">
-                          <span class="node__ic" aria-hidden="true"
-                            ><svg viewBox="0 0 24 24">
-                              <path [attr.d]="icon(node.phase)" /></svg
-                          ></span>
-                          <span class="node__t"
-                            ><b>{{ node.label }}</b
-                            ><span>{{ node.who }}</span></span
-                          >
-                        </span>
-                        @if (node.packages.length > 0) {
-                          <span class="node__pkgs">{{
+                        <div class="pk-group__head">
+                          <ng-container
+                            *ngTemplateOutlet="
+                              title;
+                              context: { $implicit: node }
+                            "
+                          />
+                          <span class="pk-group__sum">{{
                             packageSummary(node)
                           }}</span>
-                        }
-                        <span class="node__foot">
-                          <span class="ah-badge" [class]="badge(node.state)"
-                            ><span class="ah-badge__dot"></span
-                            >{{ node.stateLabel }}</span
-                          >
-                          <span class="ah-mono">{{ footNote(node) }}</span>
-                        </span>
-                      </button>
-                    </li>
-                  }
-                </ul>
-              </section>
-            }
-          </div>
-        </div>
-        <div class="gp__foot" aria-label="Legend">
-          <span class="lg"><i class="lg__ic"></i>Agent</span>
-          <span class="lg"
-            ><i class="lg__ic lg__ic--gate"></i>Your decision</span
-          >
-          <span class="lg"><span class="lg__line"></span>Done</span>
-          <span class="lg"
-            ><span class="lg__line lg__line--next"></span>Not yet</span
-          >
-          <span class="lg"
-            ><span class="lg__line lg__line--back"></span>Sent back</span
-          >
-        </div>
-      </section>
-
-      <div class="flow-col">
-        @if (selected(); as node) {
-          <ah-panel>
-            <ah-panel-head [heading]="node.label">
-              <span class="ah-badge" [class]="badge(node.state)"
-                ><span class="ah-badge__dot"></span>{{ node.stateLabel }}</span
-              >
-              <span class="ah-mono ah-muted">{{ node.phase }}</span>
-            </ah-panel-head>
-            <ah-panel-body>
-              <dl class="facts">
-                <dt>{{ node.kind === 'gate' ? 'Decides' : 'Crew' }}</dt>
-                <dd>{{ node.who }}</dd>
-                @if (node.kind !== 'gate') {
-                  <dt>Runs</dt>
-                  <dd>{{ node.runs.length }}</dd>
-                  <dt>Spent</dt>
-                  <dd class="ah-mono">{{ aiu(node.spentNanoAiu, 2) }} AIU</dd>
-                }
-                @if (node.kind === 'gate') {
-                  <dt>Sent back</dt>
-                  <dd>
-                    {{ node.sendBacks }}
-                    {{ node.sendBacks === 1 ? 'time' : 'times' }}
-                  </dd>
-                }
-              </dl>
-              @if (node.state === 'waiting' && node.kind === 'gate') {
-                <p class="flow-note">
-                  @if (node.phase === 'plan_review') {
-                    The plan waits for your decision.
-                    <a [routerLink]="['/voyages', key(), 'plan']"
-                      >Open the plan</a
-                    >
-                  } @else {
-                    The delivery waits for your decision, above the tabs.
-                  }
-                </p>
-              }
-              @if (node.packages.length > 0) {
-                <ul class="pkgs" aria-label="Work packages">
-                  @for (pkg of node.packages; track pkg.id) {
-                    <li class="pkg" [class.pkg--live]="pkg.active">
-                      <b [title]="pkg.repo">{{ pkg.repo }}</b>
-                      <span class="ah-mono ah-muted"
-                        >{{ pkg.id }}
-                        @if (pkg.pr !== null) {
-                          · #{{ pkg.pr }}
-                        }
-                      </span>
-                      <span class="ah-badge" [class]="packageBadge(pkg.tone)"
-                        ><span class="ah-badge__dot"></span
-                        >{{ pkg.label }}</span
-                      >
-                    </li>
-                  }
-                </ul>
-              }
-              @if (node.runs.length > 0) {
-                <ul class="runs">
-                  @for (run of node.runs; track run.id) {
-                    <li>
+                        </div>
+                        <div
+                          class="pk-cols"
+                          [style.--pk-cols]="columns(node).length"
+                        >
+                          @for (col of columns(node); track $index) {
+                            <div class="pk-col">
+                              @if (columns(node).length > 1) {
+                                <p class="pk-col__h">{{ col.heading }}</p>
+                              }
+                              <ul
+                                class="pk-list"
+                                [style.--pk-per-row]="
+                                  columns(node).length > 1
+                                    ? 1
+                                    : perRow(node.packages.length)
+                                "
+                              >
+                                @for (pkg of col.packages; track pkg.id) {
+                                  <li [id]="packageId(pkg.id)">
+                                    <ah-flow-package-card
+                                      [pkg]="pkg"
+                                      [voyageKey]="key()"
+                                    />
+                                  </li>
+                                }
+                              </ul>
+                            </div>
+                          }
+                        </div>
+                      </div>
+                    } @else if (linkOf(node); as link) {
                       <a
-                        class="ah-key"
-                        [routerLink]="['/voyages', key(), 'runs', run.id]"
-                        >{{ run.id }}</a
+                        [class]="nodeClass(node)"
+                        data-node
+                        [attr.data-phase]="node.phase"
+                        [routerLink]="link"
+                        [attr.aria-label]="nodeLabel(node)"
                       >
-                      <span class="ah-muted">{{ run.status }}</span>
-                      <span class="ah-mono"
-                        >{{ aiu(run.usage.nanoAiu, 2) }} AIU</span
+                        <ng-container
+                          *ngTemplateOutlet="body; context: { $implicit: node }"
+                        />
+                      </a>
+                    } @else {
+                      <div
+                        [class]="nodeClass(node)"
+                        role="group"
+                        data-node
+                        [attr.data-phase]="node.phase"
+                        [attr.aria-label]="nodeLabel(node)"
                       >
-                    </li>
-                  }
-                </ul>
-              }
-            </ah-panel-body>
-          </ah-panel>
-        }
-        <ah-panel>
-          <ah-panel-head heading="Ship's log">
-            <a ahPanelActions [routerLink]="['/voyages', key(), 'log']"
-              >All activity</a
-            >
-          </ah-panel-head>
-          <ah-ships-log [entries]="log()" label="Newest events" />
-        </ah-panel>
+                        <ng-container
+                          *ngTemplateOutlet="body; context: { $implicit: node }"
+                        />
+                      </div>
+                    }
+                  </li>
+                }
+              </ul>
+            </section>
+          }
+        </div>
       </div>
-    </div>
+      <div class="gp__foot" aria-label="Legend">
+        <span class="lg"><i class="lg__ic"></i>Agent</span>
+        <span class="lg"><i class="lg__ic lg__ic--gate"></i>Your decision</span>
+        <span class="lg"><span class="lg__line"></span>Done</span>
+        <span class="lg"
+          ><span class="lg__line lg__line--next"></span>Not yet</span
+        >
+        <span class="lg"
+          ><span class="lg__line lg__line--back"></span>Sent back</span
+        >
+      </div>
+    </section>
+
+    <ng-template #title let-node>
+      <span class="node__ic" aria-hidden="true"
+        ><svg viewBox="0 0 24 24"><path [attr.d]="icon(node.phase)" /></svg
+      ></span>
+      <span class="node__t"
+        ><b>{{ node.label }}</b
+        ><span>{{ subtitle(node) }}</span></span
+      >
+    </ng-template>
+
+    <ng-template #body let-node>
+      @if (node.phase === graph()?.current) {
+        <span class="node__here" aria-hidden="true">{{ hereLabel(node) }}</span>
+      }
+      <span class="node__top">
+        <ng-container *ngTemplateOutlet="title; context: { $implicit: node }" />
+      </span>
+      @if (onlyPackage(node); as pkg) {
+        <ah-flow-steps [steps]="pkg.steps" />
+        @if (pkg.doing) {
+          <span class="node__out">{{ pkg.doing }}</span>
+        }
+      } @else if (node.outcome) {
+        <span class="node__out">{{ node.outcome }}</span>
+      }
+      <span class="node__foot">
+        @if (onlyPackage(node); as pkg) {
+          <span class="ah-badge" [class]="packageBadge(pkg.tone)"
+            ><span class="ah-badge__dot"></span>{{ pkg.label }}</span
+          >
+        } @else {
+          <span class="ah-badge" [class]="badge(node.state)"
+            ><span class="ah-badge__dot"></span>{{ node.stateLabel }}</span
+          >
+        }
+        <span class="ah-mono">{{ footNote(node) }}</span>
+      </span>
+    </ng-template>
   `,
 })
 export class FlowTab {
@@ -307,6 +303,10 @@ export class FlowTab {
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly key = computed(() => this.context.key() ?? '');
+
+  private readonly openQuestions = computed(() =>
+    unanswered(this.context.handle()?.questions.value() ?? [])
+  );
 
   /** The graph of the voyage; null until the story is read. */
   protected readonly graph = computed(() => {
@@ -321,47 +321,19 @@ export class FlowTab {
       state,
       packages: packageRows(state?.packages ?? [], this.context.events(), runs),
       stoppedAt: this.context.stoppedAt(),
+      openQuestions: this.openQuestions().length,
     });
   });
 
-  private readonly chosen = signal<string | null>(null);
-
-  /** The node whose details show: the one picked, else where the voyage stands, else the last. */
-  protected readonly selected = computed((): FlowNode | null => {
-    const nodes = this.graph()?.lanes.flatMap((lane) => lane.nodes) ?? [];
-    const pick = this.chosen() ?? this.graph()?.current ?? null;
-    return nodes.find((node) => node.phase === pick) ?? nodes.at(-1) ?? null;
-  });
-
-  /** The badge above the graph: where the voyage stands, in words. */
-  protected readonly where = computed(() => {
-    const graph = this.graph();
-    const node = graph?.lanes
-      .flatMap((lane) => lane.nodes)
-      .find((n) => n.phase === graph.current);
-    if (node === undefined) {
-      return graph === null ? null : { badge: BADGE.done, text: 'Delivered' };
-    }
-    const text =
-      node.state === 'waiting'
-        ? `Waiting on you at ${node.label.toLowerCase()}`
-        : node.state === 'active'
-          ? `${node.who} is working on ${node.label.toLowerCase()}`
-          : `${node.stateLabel} at ${node.label.toLowerCase()}`;
-    return { badge: BADGE[node.state], text };
-  });
+  /** The strip above the graph. */
+  protected readonly now = computed(() =>
+    flowNow(this.graph(), this.context.story(), this.openQuestions())
+  );
 
   protected readonly apiLine = computed(() => {
     const story = this.context.story();
     return story === null ? '' : `${story.status} · ${story.phase}`;
   });
-
-  protected readonly log = computed(() =>
-    logEntries(
-      this.context.events(),
-      (runId) => `/voyages/${this.key()}/runs/${runId}`
-    ).slice(0, FLOW_LOG_SIZE)
-  );
 
   protected readonly edges = signal<readonly DrawnEdge[]>([]);
 
@@ -392,10 +364,6 @@ export class FlowTab {
     return `flow-arrow-${kind}`;
   }
 
-  protected select(phase: string): void {
-    this.chosen.set(phase);
-  }
-
   protected nodeId(phase: string): string {
     return flowNodeId(phase);
   }
@@ -408,12 +376,101 @@ export class FlowTab {
     return `ah-badge ${BADGE[state]}`;
   }
 
-  protected packageBadge(tone: string): string {
-    return `ah-badge ${PACKAGE_BADGE[tone] ?? PACKAGE_BADGE['neutral'] ?? ''}`;
+  protected packageBadge(tone: FlowPackage['tone']): string {
+    return PACKAGE_BADGE[tone];
+  }
+
+  protected packageId(id: string): string {
+    return flowPackageId(id);
+  }
+
+  /** How many packages a row holds when none waits on another. */
+  protected perRow(count: number): number {
+    return Math.min(count, 3);
   }
 
   protected aiu(nanoAiu: number, decimals = 1): string {
     return formatAiu(nanoAiu, decimals);
+  }
+
+  /** The classes of a phase node. */
+  protected nodeClass(node: FlowNode): string {
+    const only = this.onlyPackage(node);
+    return [
+      'node',
+      node.kind === 'gate' ? 'node--gate' : '',
+      node.state === 'next' ? 'node--next' : '',
+      node.state === 'waiting' ? 'node--you' : '',
+      node.state === 'active' ? 'node--live' : '',
+      node.state === 'stopped' ? 'node--stopped' : '',
+      only?.active === true && only.rework ? 'node--rework' : '',
+    ]
+      .filter((c) => c !== '')
+      .join(' ');
+  }
+
+  /** The one package of implementation, shown inside its node; null with none or several. */
+  protected onlyPackage(node: FlowNode): FlowPackage | null {
+    return node.packages.length === 1 ? (node.packages[0] ?? null) : null;
+  }
+
+  /** Under a phase's name: who works there, or the one package's repository and pull request. */
+  protected subtitle(node: FlowNode): string {
+    const only = this.onlyPackage(node);
+    return only === null ? node.who : `${only.repo} · ${packageRef(only)}`;
+  }
+
+  /** How many cells of the lane a phase takes: two or three for several packages, else one. */
+  protected span(node: FlowNode): 1 | 2 | 3 {
+    const n = node.packages.length;
+    if (n < 2) return 1;
+    return n > 2 || this.columns(node).length > 1 ? 3 : 2;
+  }
+
+  /** The packages by level: what starts first, then what waits on those, each column headed by what it waits on. */
+  protected columns(
+    node: FlowNode
+  ): readonly { heading: string; packages: readonly FlowPackage[] }[] {
+    const byLevel = new Map<number, FlowPackage[]>();
+    for (const pkg of node.packages) {
+      const list = byLevel.get(pkg.level) ?? [];
+      list.push(pkg);
+      byLevel.set(pkg.level, list);
+    }
+    return [...byLevel.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([level, packages]) => ({
+        heading:
+          level === 0
+            ? 'Starts first'
+            : `After ${[...new Set(packages.flatMap((p) => p.dependsOn))].join(', ')}`,
+        packages,
+      }));
+  }
+
+  /** Where a phase opens: its questions or decision, its packages, or its last run; null when there is nothing yet. */
+  protected linkOf(node: FlowNode): readonly string[] | null {
+    const base = ['/voyages', this.key()];
+    if (
+      node.state === 'waiting' &&
+      this.context.story()?.status === 'awaiting_input'
+    ) {
+      return [...base, 'questions'];
+    }
+    switch (node.phase) {
+      case 'planning':
+      case 'plan_review':
+        if (node.state !== 'next') return [...base, 'plan'];
+        break;
+      case 'implementation':
+        if (node.packages.length > 0) return [...base, 'packages'];
+        break;
+      case 'delivery_gate':
+        if (node.state !== 'next') return [...base, 'verification'];
+        break;
+    }
+    const last = node.runs.at(-1);
+    return last === undefined ? null : [...base, 'runs', last.id];
   }
 
   protected laneHasBack(laneId: string): boolean {
@@ -430,7 +487,7 @@ export class FlowTab {
     return node.runs.length > 1 ? `${node.runs.length} runs` : '';
   }
 
-  /** "2 packages · 1 done", or "· 1 running" while one runs: the packages in one line, listed beside the graph. */
+  /** "2 packages · 1 running · 1 done": the packages in one line, at the head of their group. */
   protected packageSummary(node: FlowNode): string {
     const total = node.packages.length;
     const running = node.packages.filter((p) => p.active).length;
@@ -452,7 +509,16 @@ export class FlowTab {
   /** What a screen reader says for a node: its phase, its state, who, and whether the voyage stands there. */
   protected nodeLabel(node: FlowNode): string {
     const here = node.phase === this.graph()?.current ? ', current phase' : '';
-    return `${node.label}: ${node.stateLabel}, ${node.who}${here}`;
+    const only = this.onlyPackage(node);
+    const what =
+      only !== null
+        ? `, ${only.repo} ${only.id}: ${only.doing || only.label}`
+        : node.packages.length > 1
+          ? `, ${this.packageSummary(node)}`
+          : node.outcome !== null
+            ? `, ${node.outcome}`
+            : '';
+    return `${node.label}: ${node.stateLabel}, ${node.who}${here}${what}`;
   }
 
   /** Measures the laid-out nodes and redraws the lines; writes only when they changed. */
@@ -472,8 +538,8 @@ export class FlowTab {
     };
     const drawn: DrawnEdge[] = [];
     for (const link of graph.links) {
-      const from = host.querySelector(`#${link.from} > .node`);
-      const to = host.querySelector(`#${link.to} > .node`);
+      const from = host.querySelector(`#${link.from} [data-node]`);
+      const to = host.querySelector(`#${link.to} [data-node]`);
       const fromCell = host.querySelector(`#${link.from}`);
       const toCell = host.querySelector(`#${link.to}`);
       if (!from || !to || !fromCell || !toCell) continue;
@@ -483,7 +549,7 @@ export class FlowTab {
       if (laneA !== null && laneB !== null && laneA !== laneB) {
         gapY = (boxOf(laneA).bottom + boxOf(laneB).top) / 2;
       }
-      // A line leaves a cell from its bottom (packages included) and enters a node at its top.
+      // A line leaves a cell from its bottom and enters a node at its top.
       const a = link.kind === 'back' ? boxOf(from) : boxOf(fromCell);
       const fromNode = boxOf(from);
       const source: Box = { ...a, top: fromNode.top, right: fromNode.right };

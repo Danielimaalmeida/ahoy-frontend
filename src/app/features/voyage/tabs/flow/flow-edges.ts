@@ -1,7 +1,7 @@
 /**
  * The lines of the Flow graph, as SVG path data, from where the nodes were laid out. The nodes are laid out by CSS (a
  * grid per lane, one column on a phone), so the lines follow them instead of fixing positions: same row, a straight
- * line between the titles; a later row, down to the gap between the lanes, across and down again; a send-back, a
+ * line between the titles; in one lane, from side to side (packages in columns); a later row, down to the gap between the lanes, across and down again; a send-back, a
  * dashed loop under the two nodes. Pure: the component measures, this draws.
  */
 
@@ -90,6 +90,21 @@ export function edgePath(
       d: roundedPath([
         [a.right, y],
         [b.left - 2, y],
+      ]),
+      labelAt: null,
+    };
+  }
+  // Inside one lane (packages in columns): from the side of one to the side of the other, at their titles.
+  if (gapY === null && b.left > a.right) {
+    const sy = a.top + TITLE_OFFSET;
+    const ey = b.top + TITLE_OFFSET;
+    const mx = (a.right + b.left) / 2;
+    return {
+      d: roundedPath([
+        [a.right, sy],
+        [mx, sy],
+        [mx, ey],
+        [b.left - 2, ey],
       ]),
       labelAt: null,
     };

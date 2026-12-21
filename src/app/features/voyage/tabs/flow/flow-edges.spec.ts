@@ -33,6 +33,13 @@ describe('edgePath', () => {
     );
   });
 
+  it('joins a package to one in the next column and a lower row from side to side', () => {
+    const path = edgePath(box(0, 0), box(200, 100), false, null);
+    expect(path?.d.startsWith(`M160,${TITLE_OFFSET}`)).toBe(true);
+    expect(path?.d).toContain('180');
+    expect(path?.d.endsWith(`L198,${100 + TITLE_OFFSET}`)).toBe(true);
+  });
+
   it('loops a send-back under the two nodes and puts its label on the loop', () => {
     const path = edgePath(box(400, 0), box(200, 0), true, null);
     expect(path?.labelAt).toEqual({ x: 380, y: 80 + BACK_DROP });

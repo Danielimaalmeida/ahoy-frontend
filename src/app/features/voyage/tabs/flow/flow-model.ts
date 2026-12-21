@@ -1,7 +1,7 @@
 /**
  * The Flow tab's graph: the eight delivery phases in three lanes (Plan, Build, Deliver, the columns of In progress),
- * each phase a node with its crew, its state, its runs and what they spent, the send-backs of its gate and, for
- * implementation, one sub-node per work package. Everything comes from what the voyage page already reads: the story,
+ * each phase a node with its crew, its state, its runs and what they spent, what it left, the send-backs of its gate
+ * and, for implementation, its work packages with their steps and the order their dependencies set. Everything comes from what the voyage page already reads: the story,
  * its runs, its gate records and its state. Nothing here is fetched or decided.
  */
 import type { StoryStateView } from '@core/api/story-state';
@@ -23,15 +23,38 @@ export type FlowNodeKind = 'agent' | 'gate' | 'end';
  */
 export type FlowNodeState = 'done' | 'active' | 'waiting' | 'stopped' | 'next';
 
-/** One work package under the implementation node. */
+/** Where one step of a package stands. */
+export type PackageStepState = 'done' | 'on' | 'failed' | 'todo';
+
+/** One step of a package: writing the code, Ahoy's checks of its report, its pull request. */
+export interface PackageStep {
+  readonly name: 'Code' | 'Checks' | 'PR';
+  readonly state: PackageStepState;
+}
+
+/** One work package of the implementation node. */
 export interface FlowPackage {
   readonly id: string;
   readonly repo: string;
+  /** The badge: "Running", "Attempt 2", "Done", "Not started", ... */
   readonly label: string;
   readonly tone: 'neutral' | 'active' | 'ok' | 'warn' | 'bad';
   readonly active: boolean;
   /** Its pull request number, once the harness recorded one. */
   readonly pr: number | null;
+  /** How many runs it had. */
+  readonly attempts: number;
+  /** It is being redone: a run's report or a reviewer sent it back (`rework_note`) and it is not done. */
+  readonly rework: boolean;
+  /** Its dependencies that are not done yet, while it is not running. */
+  readonly waitingOn: readonly string[];
+  readonly dependsOn: readonly string[];
+  /** 0 for a package that depends on none of the others, else one more than the deepest it depends on. */
+  readonly level: number;
+  readonly steps: readonly PackageStep[];
+  /** What it is doing or where it stands, in one line; empty before it starts. */
+  readonly doing: string;
+  readonly spentNanoAiu: number;
 }
 
 /** One phase of the graph. */
@@ -50,6 +73,8 @@ export interface FlowNode {
   readonly spentNanoAiu: number;
   /** For a gate: how many times it sent the work back. */
   readonly sendBacks: number;
+  /** What the phase left or waits for, in one line ("4 packages in 3 repos"); null when there is nothing to say. */
+  readonly outcome: string | null;
   /** For implementation: its packages, in plan order. */
   readonly packages: readonly FlowPackage[];
 }
@@ -113,11 +138,23 @@ export interface FlowInput {
   readonly packages: readonly PackageRow[];
   /** For a blocked voyage, the phase it stopped in (G12). */
   readonly stoppedAt: string | null;
+  /** How many questions wait for an answer. */
+  readonly openQuestions: number;
 }
 
 /** The node's element id: stable, so links and the selection can name it. */
 export function flowNodeId(phase: string): string {
   return `flow-${phase}`;
+}
+
+/** A package's element id; characters an id cannot hold become `-`. */
+export function flowPackageId(id: string): string {
+  return `flow-pkg-${id.replace(/[^A-Za-z0-9_-]/g, '-')}`;
+}
+
+/** "1 package", "3 packages". */
+export function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
 }
 
 /** The phase the voyage stands at, as an index in {@link PHASES}; -1 when unknown. */
@@ -203,6 +240,78 @@ function whoOf(
   return crewLabel(phase, agent);
 }
 
+/** Report statuses that send a package back to its code: Ahoy's checks did not accept it. */
+const FAILED_REPORTS: readonly string[] = [
+  'blocked',
+  'unverified',
+  'failed',
+  'stalled',
+];
+
+/** Each package's level: 0 without dependencies among the packages, else one more than the deepest it waits on. */
+function levelsOf(rows: readonly PackageRow[]): Map<string, number> {
+  const deps = new Map(rows.map((row) => [row.pkg.id, row.pkg.dependsOn]));
+  const levels = new Map<string, number>();
+  const visit = (id: string, seen: ReadonlySet<string>): number => {
+    const known = levels.get(id);
+    if (known !== undefined) return known;
+    // A cycle, or a dependency outside the plan, adds no level.
+    const own = (deps.get(id) ?? []).filter(
+      (dep) => deps.has(dep) && !seen.has(dep)
+    );
+    const level =
+      own.length === 0
+        ? 0
+        : 1 + Math.max(...own.map((dep) => visit(dep, new Set([...seen, id]))));
+    levels.set(id, level);
+    return level;
+  };
+  for (const row of rows) visit(row.pkg.id, new Set());
+  return levels;
+}
+
+function stepsOf(row: PackageRow, pr: number | null): readonly PackageStep[] {
+  const done = row.pkg.status === 'done';
+  const report = row.lastReport?.status ?? null;
+  const failed = report !== null && FAILED_REPORTS.includes(report);
+  const code: PackageStepState = done
+    ? 'done'
+    : row.active
+      ? 'on'
+      : report !== null
+        ? 'done'
+        : 'todo';
+  const checks: PackageStepState =
+    done || report === 'ready' ? 'done' : failed ? 'failed' : 'todo';
+  const steps: PackageStep[] = [
+    { name: 'Code', state: code },
+    { name: 'Checks', state: checks },
+  ];
+  if (row.pkg.openPr) {
+    steps.push({ name: 'PR', state: pr !== null ? 'done' : 'todo' });
+  }
+  return steps;
+}
+
+function doingOf(
+  row: PackageRow,
+  pr: number | null,
+  attempts: number,
+  rework: boolean
+): string {
+  if (row.pkg.status === 'done') {
+    return pr !== null ? `Done, pull request #${pr}` : 'Done';
+  }
+  if (row.active) {
+    if (rework) return `Redoing it: ${row.pkg.reworkNote ?? ''}`.trim();
+    return attempts > 1 ? `Attempt ${attempts} is running` : 'Writing the code';
+  }
+  if (row.waitingOn.length > 0) return `Waits on ${row.waitingOn.join(', ')}`;
+  if (row.reason !== null) return row.reason;
+  // Not started: the badge already says so.
+  return row.pkg.status === 'pending' && attempts === 0 ? '' : row.status.label;
+}
+
 function packagesOf(
   rows: readonly PackageRow[],
   state: StoryStateView | null
@@ -210,17 +319,67 @@ function packagesOf(
   const prs = new Map(
     (state?.pullRequests ?? []).map((pr) => [pr.repo, pr.number ?? null])
   );
+  const levels = levelsOf(rows);
   return rows.map((row) => {
     const view = packageStatusView(row.pkg.status);
+    const pr = row.pkg.openPr ? (prs.get(row.pkg.repo) ?? null) : null;
+    const attempts = row.runs.length;
+    const rework =
+      row.pkg.status !== 'done' &&
+      row.pkg.reworkNote !== undefined &&
+      row.pkg.reworkNote.trim() !== '';
+    const label = row.active
+      ? attempts > 1
+        ? `Attempt ${attempts}`
+        : 'Running'
+      : row.waitingOn.length > 0 && row.pkg.status !== 'done'
+        ? 'Waiting'
+        : view.label;
     return {
       id: row.pkg.id,
       repo: row.pkg.repo,
-      label: row.active ? 'Running' : view.label,
+      label,
       tone: row.active ? 'active' : view.tone,
       active: row.active,
-      pr: row.pkg.openPr ? (prs.get(row.pkg.repo) ?? null) : null,
+      pr,
+      attempts,
+      rework,
+      waitingOn: row.active ? [] : row.waitingOn,
+      dependsOn: row.pkg.dependsOn,
+      level: levels.get(row.pkg.id) ?? 0,
+      steps: stepsOf(row, pr),
+      doing: doingOf(row, pr, attempts, rework),
+      spentNanoAiu: row.runs.reduce(
+        (sum, r) => sum + (r.run?.usage.nanoAiu ?? 0),
+        0
+      ),
     };
   });
+}
+
+/** What a phase left or waits for, in one line. */
+function outcomeOf(
+  phase: string,
+  state: FlowNodeState,
+  stateLabelText: string,
+  sendBacks: number,
+  input: FlowInput
+): string | null {
+  if (
+    state === 'waiting' &&
+    input.story.status === 'awaiting_input' &&
+    input.openQuestions > 0
+  ) {
+    return `${plural(input.openQuestions, 'question')} for you`;
+  }
+  if (phase === 'planning' && state === 'done' && input.packages.length > 0) {
+    const repos = new Set(input.packages.map((row) => row.pkg.repo)).size;
+    return `${plural(input.packages.length, 'package')} in ${plural(repos, 'repo')}`;
+  }
+  if (stateLabelText === 'Approved' && sendBacks > 0) {
+    return `Approved in round ${sendBacks + 1}`;
+  }
+  return null;
 }
 
 /** Builds the graph of a voyage. */
@@ -251,16 +410,20 @@ export function flowGraph(input: FlowInput): FlowGraph {
     const runs = runsByPhase.get(phase) ?? [];
     const decision =
       gate !== undefined ? lastDecision(input.gates, gate.key) : null;
+    const label = stateLabel(kind, nodeState, story, decision);
+    const sendBacks =
+      gate !== undefined ? (state?.revisions.get(gate.key) ?? 0) : 0;
     return {
       phase,
       label: phaseLabel(phase),
       kind,
       who: whoOf(phase, kind, nodeState, decision, runs),
       state: nodeState,
-      stateLabel: stateLabel(kind, nodeState, story, decision),
+      stateLabel: label,
       runs,
       spentNanoAiu: runs.reduce((sum, run) => sum + run.usage.nanoAiu, 0),
-      sendBacks: gate !== undefined ? (state?.revisions.get(gate.key) ?? 0) : 0,
+      sendBacks,
+      outcome: outcomeOf(phase, nodeState, label, sendBacks, input),
       packages:
         phase === 'implementation' ? packagesOf(input.packages, state) : [],
     };
@@ -311,6 +474,25 @@ export function flowGraph(input: FlowInput): FlowGraph {
       kind: 'back',
       label: `Sent back ×${node.sendBacks}`,
     });
+  }
+
+  // Between packages, when there are two or more: a line from each dependency to the package that waits on it.
+  const packages = nodes.find((n) => n.phase === 'implementation')?.packages;
+  if (packages !== undefined && packages.length > 1) {
+    const ids = new Set(packages.map((p) => p.id));
+    const doneIds = new Set(
+      packages.filter((p) => p.tone === 'ok').map((p) => p.id)
+    );
+    for (const pkg of packages) {
+      for (const dep of pkg.dependsOn) {
+        if (!ids.has(dep)) continue;
+        links.push({
+          from: flowPackageId(dep),
+          to: flowPackageId(pkg.id),
+          kind: doneIds.has(dep) ? 'done' : 'next',
+        });
+      }
+    }
   }
 
   const current = delivered || at === -1 ? null : (PHASES[at] ?? null);

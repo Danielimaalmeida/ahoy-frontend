@@ -71,7 +71,7 @@ function text(element: Element | null | undefined): string {
 
 /** The nodes of the graph, as "Phase: state". */
 function nodes(page: Page): string[] {
-  return [...page.root.querySelectorAll('ah-flow-tab .node')].map(
+  return [...page.root.querySelectorAll('ah-flow-tab [data-phase]')].map(
     (node) => node.getAttribute('aria-label') ?? ''
   );
 }
@@ -87,26 +87,23 @@ describe('FlowTab on the mock', () => {
       'Plan review: Needs decision, You decide, current phase'
     );
     expect(labels[7]).toMatch(/^Done: Not started/);
-    expect(text(page.root.querySelector('.gp__head'))).toContain(
-      'Waiting on you at plan review'
+    expect(text(page.root.querySelector('ah-flow-now-strip h2'))).toBe(
+      'The plan waits for your decision'
     );
   });
 
-  it('opens on the current phase and shows the one picked beside the graph', async () => {
+  it("opens the tab where a phase's work is", async () => {
     const page = await open('/voyages/PROJ-123/flow');
-    const panelTitle = () =>
-      text(page.root.querySelector('ah-flow-tab .flow-col .ah-panel__title'));
-    expect(panelTitle()).toBe('Plan review');
-    const planning = [
-      ...page.root.querySelectorAll<HTMLButtonElement>('ah-flow-tab .node'),
-    ][1];
-    planning?.click();
-    await flush(page);
-    expect(panelTitle()).toBe('Planning');
-    expect(planning?.getAttribute('aria-pressed')).toBe('true');
+    const href = (phase: string) =>
+      page.root
+        .querySelector(`ah-flow-tab [data-phase="${phase}"]`)
+        ?.getAttribute('href');
+    expect(href('planning')).toBe('/voyages/PROJ-123/plan');
+    expect(href('plan_review')).toBe('/voyages/PROJ-123/plan');
+    expect(href('done')).toBeNull();
     expect(
-      page.root.querySelectorAll('ah-flow-tab .runs a.ah-key').length
-    ).toBeGreaterThan(0);
+      page.root.querySelector('ah-flow-now-strip a')?.getAttribute('href')
+    ).toBe('/voyages/PROJ-123/plan');
   });
 
   it('leaves the stepper out of the header on Flow and keeps it on the other tabs', async () => {
@@ -121,10 +118,15 @@ describe('FlowTab on the mock', () => {
     ).not.toBeNull();
   });
 
-  it("shows the newest lines of the ship's log beside the graph", async () => {
-    const page = await open('/voyages/PROJ-123/flow');
-    const rows = page.root.querySelectorAll('ah-flow-tab .ah-log__row');
-    expect(rows.length).toBeGreaterThan(0);
-    expect(rows.length).toBeLessThanOrEqual(8);
+  it('shows the work packages in the graph while implementation runs', async () => {
+    const page = await open('/voyages/PROJ-118/flow');
+    const cards = page.root.querySelectorAll(
+      'ah-flow-tab ah-flow-package-card a'
+    );
+    const single = page.root.querySelector(
+      'ah-flow-tab [data-phase="implementation"] ah-flow-steps'
+    );
+    expect(cards.length + (single === null ? 0 : 1)).toBeGreaterThan(0);
+    expect(page.root.querySelector('ah-flow-tab .ah-log__row')).toBeNull();
   });
 });
