@@ -26,6 +26,7 @@ import {
   type FlowPackage,
 } from './flow-model';
 import { flowNow } from './flow-now';
+import { keyZoom, wheelZoom } from './flow-zoom';
 import { FlowNowStrip } from './flow-now-strip';
 import {
   FlowPackageCard,
@@ -92,9 +93,21 @@ interface DrawnEdge {
       <div class="gp__head">
         <h2 id="flow-title">Flow</h2>
         <span class="ah-mono ah-muted gp__api">{{ apiLine() }}</span>
+        @if (zoom() !== 1) {
+          <span class="ah-mono ah-muted gp__zoom" aria-live="polite"
+            >{{ zoomPercent() }}% · 0 to reset</span
+          >
+        }
       </div>
-      <div class="gp__canvas">
-        <div class="flow" #canvas>
+      <div
+        class="gp__canvas"
+        tabindex="0"
+        role="group"
+        aria-label="Flow graph. To zoom, scroll with Ctrl or Cmd held, or press plus and minus; 0 resets."
+        (wheel)="onWheel($event)"
+        (keydown)="onKey($event)"
+      >
+        <div class="flow" #canvas [style.zoom]="zoom()">
           <svg class="flow__edges" aria-hidden="true" focusable="false">
             <defs>
               @for (kind of arrowKinds; track kind) {
@@ -337,9 +350,32 @@ export class FlowTab {
 
   protected readonly edges = signal<readonly DrawnEdge[]>([]);
 
+  /** The graph's zoom, 1 at 100%; it lasts while the page is open. */
+  protected readonly zoom = signal(1);
+  protected readonly zoomPercent = computed(() =>
+    Math.round(this.zoom() * 100)
+  );
+
+  /** Ctrl or Cmd with the wheel (or a pinch) zooms the graph; plain scrolling is left to the page. */
+  protected onWheel(event: WheelEvent): void {
+    if (!event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    this.zoom.set(wheelZoom(this.zoom(), event.deltaY));
+  }
+
+  /** +, − and 0 while the graph has focus. */
+  protected onKey(event: KeyboardEvent): void {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const next = keyZoom(this.zoom(), event.key);
+    if (next === null) return;
+    event.preventDefault();
+    this.zoom.set(next);
+  }
+
   constructor() {
     afterRenderEffect(() => {
       this.graph();
+      this.zoom();
       this.layout();
     });
     afterNextRender(() => {
@@ -527,13 +563,15 @@ export class FlowTab {
     const graph = this.graph();
     if (host === undefined || graph === null) return;
     const origin = host.getBoundingClientRect();
+    // Measured on screen, zoomed; the lines are drawn inside the zoomed graph, so in its own units.
+    const scale = this.zoom();
     const boxOf = (el: Element): Box => {
       const r = el.getBoundingClientRect();
       return {
-        left: r.left - origin.left,
-        top: r.top - origin.top,
-        right: r.right - origin.left,
-        bottom: r.bottom - origin.top,
+        left: (r.left - origin.left) / scale,
+        top: (r.top - origin.top) / scale,
+        right: (r.right - origin.left) / scale,
+        bottom: (r.bottom - origin.top) / scale,
       };
     };
     const drawn: DrawnEdge[] = [];
