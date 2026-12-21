@@ -25,13 +25,15 @@ import type { StreamStatus } from '@core/realtime/event-stream-client';
 import { SetupStore } from '@core/stores/setup-store';
 import { StoriesStore } from '@core/stores/stories-store';
 import { setupBannerText, setupPercent } from '@domain/setup';
+import { AppBar } from '@ui/app-bar/app-bar';
 import { AccessDenied } from '@ui/access-denied/access-denied';
 import { Button } from '@ui/button/button';
 import { CLOCK as UI_CLOCK, type Clock } from '@ui/pipes/clock';
 import { SetupBanner } from '@ui/setup-banner/setup-banner';
 import { ThemeService } from '@ui/theme/theme.service';
 import { ToastHost } from '@ui/toast/toast';
-import { TopBar, type LiveState, type TopBarUser } from '@ui/top-bar/top-bar';
+import { SideNav } from '@ui/side-nav/side-nav';
+import type { LiveState, ShellUser } from '@ui/shell/shell-types';
 import { FedevAuthService } from '@acme-fedev/auth';
 
 /** How often the relative times ("22 m ago", "Waiting 48 m") are read again. */
@@ -59,7 +61,7 @@ function tickingClock(): Clock {
 }
 
 /**
- * Where the top bar's Live indicator stands for a stream status. The first connection shows as Live, so that the amber
+ * Where the side menu's Live indicator stands for a stream status. The first connection shows as Live, so that the amber
  * "Reconnecting" pill (and what a screen reader says about it) is only for a stream that dropped, not for every
  * start-up; if the first attempt fails, the status becomes `reconnecting` within a second.
  */
@@ -88,37 +90,57 @@ function isVoyagesList(tree: UrlTree): boolean {
 }
 
 /**
- * The shell: the top bar on every screen (the count of voyages that need a person, the Live indicator, who is signed
- * in, and the search that leads to `/voyages?q=`), the setup banner while Ahoy is not ready, the page in one `main`, and
- * the toasts. A "Skip to content" button, hidden until it has focus, is the first Tab stop and moves focus to `main`. It keeps the voyage list alive for the whole session, which holds the event stream open, so the count and
+ * The shell: the side menu on every screen (the count of voyages that need a person, the Live indicator, who is signed
+ * in, and the search that leads to `/voyages?q=`), and beside it the setup banner while Ahoy is not ready, the page in
+ * one `main` that fills the rest of the screen, and the toasts. A "Skip to content" button, hidden until it has focus, is the first Tab stop and moves focus to `main`. It keeps the voyage list alive for the whole session, which holds the event stream open, so the count and
  * the pages follow the stream.
  *
- * A user who may not use Ahoy ({@link AccessControl}) sees only "Access denied": no top bar, no page, and no call to the
+ * A user who may not use Ahoy ({@link AccessControl}) sees only "Access denied": no menu, no page, and no call to the
  * API from the shell.
  */
 @Component({
   selector: 'ah-root',
-  imports: [AccessDenied, Button, RouterOutlet, SetupBanner, ToastHost, TopBar],
+  imports: [
+    AccessDenied,
+    AppBar,
+    Button,
+    RouterOutlet,
+    SetupBanner,
+    SideNav,
+    ToastHost,
+  ],
   providers: [{ provide: UI_CLOCK, useFactory: tickingClock }],
   styles: `
     :host {
       display: block;
-      /* The app workspace is wider than the design system's preview page. */
-      --page-max: 1760px;
     }
+    /* The side menu beside the page, which fills the rest of the screen. */
+    /* Under the 56px app bar: the side menu, then the work. */
+    .shell {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      min-height: calc(100vh - 56px);
+    }
+    .work {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    /* Pages lay out their columns on the width they get (container queries), not on the window's. */
     .page {
       display: flex;
       flex-direction: column;
-      gap: 16px;
       width: 100%;
-      max-width: var(--page-max);
-      margin: 0 auto;
-      padding: 22px 24px 36px;
+      /* The page header (ah-page-header) cancels this padding to span the whole page. */
+      --page-pad-top: 22px;
+      --page-pad-x: 28px;
+      padding: var(--page-pad-top) var(--page-pad-x) 36px;
       box-sizing: border-box;
+      container-type: inline-size;
     }
     @media (max-width: 600px) {
       .page {
-        padding-inline: 16px;
+        --page-pad-x: 16px;
       }
     }
     .page:focus {
@@ -156,23 +178,26 @@ function isVoyagesList(tree: UrlTree): boolean {
       >
         Skip to content
       </button>
-      <ah-top-bar
-        [needsYou]="needsYou()"
-        [product]="true"
+      <ah-app-bar
         [live]="live()"
         [user]="user()"
         [query]="query()"
         (queryChange)="search($event)"
         (logout)="auth.logout()"
       />
-      @if (setupBanner(); as banner) {
-        <ah-setup-banner
-          [heading]="banner.heading"
-          [text]="banner.text"
-          [percent]="banner.percent"
-        />
-      }
-      <main #content class="page" tabindex="-1"><router-outlet /></main>
+      <div class="shell">
+        <ah-side-nav [needsYou]="needsYou()" [product]="true" />
+        <div class="work">
+          @if (setupBanner(); as banner) {
+            <ah-setup-banner
+              [heading]="banner.heading"
+              [text]="banner.text"
+              [percent]="banner.percent"
+            />
+          }
+          <main #content class="page" tabindex="-1"><router-outlet /></main>
+        </div>
+      </div>
       <ah-toast-host />
     }
   `,
@@ -201,7 +226,7 @@ export class App {
   });
   protected readonly needsYou = computed(() => this.stories.needsYou().length);
   protected readonly live = computed(() => liveStateOf(this.bus.status()));
-  protected readonly user = computed((): TopBarUser | null => {
+  protected readonly user = computed((): ShellUser | null => {
     const profile = this.auth.userProfile();
     if (profile === null) return null;
     const text = (key: string): string => {
@@ -249,7 +274,7 @@ export class App {
       });
   }
 
-  /** Moves focus past the top bar to the page, for keyboard and screen-reader users. */
+  /** Moves focus past the side menu to the page, for keyboard and screen-reader users. */
   protected skipToContent(): void {
     this.content()?.nativeElement.focus();
   }

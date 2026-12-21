@@ -38,6 +38,7 @@ import {
 } from './new-conversation-dialog';
 import { conversationErrorView } from './product-errors';
 import { ProductStore } from './product-store';
+import { PageHeader } from '@ui/page-header/page-header';
 
 function onFeedbackUrl(url: string): boolean {
   const path = url.split('?')[0]?.split('#')[0] ?? '';
@@ -53,6 +54,7 @@ function onFeedbackUrl(url: string): boolean {
 @Component({
   selector: 'ah-product-shell',
   imports: [
+    PageHeader,
     Banner,
     Button,
     NgTemplateOutlet,
@@ -70,42 +72,6 @@ function onFeedbackUrl(url: string): boolean {
       flex-direction: column;
       gap: 14px;
       --product-top: 0px;
-    }
-    .lead {
-      display: flex;
-      align-items: baseline;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-    .lead h1 {
-      margin: 0;
-      font-size: 20px;
-    }
-    .tabs {
-      display: flex;
-      align-items: center;
-      gap: 20px;
-      border-bottom: 1px solid var(--line);
-    }
-    .tab {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 8px 2px 10px;
-      margin-bottom: -1px;
-      border-bottom: 2px solid transparent;
-      color: var(--ink-muted);
-      font-size: 14px;
-      font-weight: 500;
-      text-decoration: none;
-    }
-    .tab:hover {
-      color: var(--ink);
-    }
-    .tab[aria-current='page'] {
-      color: var(--ink);
-      font-weight: 600;
-      border-bottom-color: var(--accent);
     }
     .tab-pill {
       display: inline-flex;
@@ -140,13 +106,13 @@ function onFeedbackUrl(url: string): boolean {
       padding: 12px 10px 4px;
       margin: 0;
     }
-    nav ul {
+    aside nav ul {
       list-style: none;
       margin: 0;
       padding: 0;
     }
-    nav {
-      padding: 0 6px 6px;
+    aside nav {
+      padding: 2px 6px 6px;
     }
     a.line,
     button.recipe {
@@ -238,45 +204,51 @@ function onFeedbackUrl(url: string): boolean {
     }
   `,
   template: `
-    <div class="lead">
-      <h1>Product</h1>
-      @if (isFeedbackTab()) {
-        <span class="ah-muted"
-          >Stakeholder topics, screenshots and review outcomes — organized by
-          section.</span
+    <ah-page-header
+      heading="Product"
+      [description]="
+        isFeedbackTab()
+          ? 'Stakeholder topics, screenshots and review outcomes, organized by section.'
+          : 'Product work with an agent: it reads the backlog, meetings, defects, designs and code, and proposes. Nothing changes until you press a button.'
+      "
+      [tabs]="true"
+    >
+      @if (!isFeedbackTab()) {
+        <button
+          ahPageActions
+          ahButton="primary"
+          type="button"
+          (click)="start(null)"
         >
-      } @else {
-        <span class="ah-muted"
-          >Product work with an agent: it reads the backlog, meetings, defects,
-          designs and code, and proposes. Nothing changes until you press a
-          button.</span
-        >
+          New conversation
+        </button>
       }
-    </div>
-
-    <nav class="tabs" aria-label="Product sections">
-      @if (isAdmin()) {
-        <a
-          class="tab"
-          routerLink="/product"
-          [attr.aria-current]="!isFeedbackTab() ? 'page' : null"
-        >
-          <span>Conversations</span>
-        </a>
-      }
-      <a
-        class="tab"
-        routerLink="/product/feedback"
-        [attr.aria-current]="isFeedbackTab() ? 'page' : null"
+      <nav
+        ahPageTabs
+        class="ah-tabs ah-tabs--page"
+        aria-label="Product sections"
       >
-        <span>Stakeholder feedback</span>
-        @if (feedback.totalToLookCount() > 0) {
-          <span class="tab-pill">
-            {{ feedback.totalToLookCount() }} to look at
-          </span>
+        @if (isAdmin()) {
+          <a
+            class="ah-tabs__item"
+            routerLink="/product"
+            [attr.aria-current]="!isFeedbackTab() ? 'page' : null"
+            >Conversations</a
+          >
         }
-      </a>
-    </nav>
+        <a
+          class="ah-tabs__item"
+          routerLink="/product/feedback"
+          [attr.aria-current]="isFeedbackTab() ? 'page' : null"
+          >Stakeholder feedback
+          @if (feedback.totalToLookCount() > 0) {
+            <span class="tab-pill">
+              {{ feedback.totalToLookCount() }} to look at
+            </span>
+          }
+        </a>
+      </nav>
+    </ah-page-header>
 
     @if (isFeedbackTab()) {
       <div class="feedback-outlet">
@@ -285,19 +257,7 @@ function onFeedbackUrl(url: string): boolean {
     } @else {
       <div class="body">
         <aside class="ah-panel" aria-labelledby="product-heading">
-          <div class="ah-panel__head">
-            <h2 class="ah-panel__title" id="product-heading">Conversations</h2>
-            <div class="ah-panel__actions">
-              <button
-                ahButton="primary"
-                size="sm"
-                type="button"
-                (click)="start(null)"
-              >
-                New conversation
-              </button>
-            </div>
-          </div>
+          <h2 class="ah-sr" id="product-heading">Conversations</h2>
           <nav aria-label="Conversations">
             <h3 class="group">Recipes</h3>
             <ul>

@@ -182,7 +182,7 @@ describe('ah-phase-stepper, full form', () => {
       'Intake',
       'Planning',
       'Plan review',
-      'Design',
+      'Design intake',
       'Implementation',
       'PR review',
       'Delivery gate',
@@ -245,7 +245,7 @@ describe('ah-phase-stepper, full form', () => {
       'Intake, done',
       'Planning, stopped',
       'Plan review, ahead',
-      'Design, ahead',
+      'Design intake, ahead',
       'Implementation, ahead',
       'PR review, ahead',
       'Delivery gate, ahead',
@@ -280,7 +280,7 @@ describe('ah-phase-stepper, full form', () => {
       'upcoming',
     ]);
     const current = root.querySelector("[aria-current='step']")!;
-    expect(current.getAttribute('aria-label')).toBe('Design, current');
+    expect(current.getAttribute('aria-label')).toBe('Design intake, current');
     expect(current.querySelector('.ah-step__n')!.textContent).toBe('4');
   });
 

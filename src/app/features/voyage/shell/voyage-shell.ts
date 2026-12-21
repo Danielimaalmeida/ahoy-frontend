@@ -7,6 +7,8 @@ import {
   input,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import type { Crumb } from '@ui/breadcrumb/breadcrumb';
+import { Breadcrumb } from '@ui/breadcrumb/breadcrumb';
 import { Title } from '@angular/platform-browser';
 import { filter } from 'rxjs';
 import {
@@ -69,6 +71,7 @@ export function runningTitle(title: string, runningKey: string | null): string {
     DeliveryDecision,
     LeaseCard,
     Banner,
+    Breadcrumb,
     Button,
     EmptyState,
     Panel,
@@ -91,19 +94,19 @@ export function runningTitle(title: string, runningKey: string | null): string {
   styleUrl: './voyage-shell.scss',
   template: `
     <div class="voyage">
-      <nav class="voyage__crumbs" aria-label="Breadcrumb">
-        <a routerLink="/voyages">Voyages</a> /
-        <span aria-current="page">{{ key() }}</span>
-      </nav>
       @switch (context.status()) {
         @case ('ready') {
-          <ah-voyage-header />
+          <!-- The page header (page pattern): breadcrumb, the voyage's header and its tabs on one band. -->
+          <div class="voyage__band ah-page-band">
+            <ah-breadcrumb [items]="crumbs()" />
+            <ah-voyage-header [stepper]="!onFlow()" />
+            <ah-voyage-nav [key]="key()" />
+          </div>
           <ah-lease-card />
           <ah-under-way-strip />
           <ah-ci-wait-banner />
           <ah-anchored-banner />
           <ah-delivery-decision />
-          <ah-voyage-nav [key]="key()" />
           <div
             class="voyage__workspace"
             [class.voyage__workspace--with-rail]="showHealthRail()"
@@ -119,6 +122,7 @@ export function runningTitle(title: string, runningKey: string | null): string {
           </div>
         }
         @case ('notFound') {
+          <ah-breadcrumb [items]="crumbs()" />
           <ah-panel>
             <ah-empty-state heading="This voyage doesn't exist"
               >There is no voyage {{ key() }}. It may have been mistyped.
@@ -161,6 +165,11 @@ export function runningTitle(title: string, runningKey: string | null): string {
 export class VoyageShell {
   /** The Jira key from `/voyages/:key`. */
   readonly key = input.required<string>();
+  /** The path above the voyage's title: Voyages › its key. */
+  protected readonly crumbs = computed((): readonly Crumb[] => [
+    { label: 'Voyages', link: '/voyages' },
+    { label: this.key() },
+  ]);
 
   protected readonly context = inject(VoyageContext);
   private readonly router = inject(Router);
@@ -168,6 +177,13 @@ export class VoyageShell {
     this.router.events.pipe(filter((event) => event instanceof NavigationEnd)),
     { initialValue: null }
   );
+
+  /** Whether the Flow tab is open: its graph shows the phases, so the header leaves out the stepper there. */
+  protected readonly onFlow = computed(() => {
+    this.navigated();
+    const cleanUrl = this.router.url.split(/[?#]/)[0] ?? '';
+    return cleanUrl.split('/').filter(Boolean)[2] === 'flow';
+  });
 
   /**
    * Show the slim Voyage Health Rail only on overview tabs (`plan`, `packages`) once the voyage has moved past

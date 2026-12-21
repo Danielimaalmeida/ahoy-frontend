@@ -62,6 +62,7 @@ import {
   modelProblem,
   normalizeKey,
 } from './start-request';
+import { PageHeader } from '@ui/page-header/page-header';
 
 /** A model slot's two controls: the model id as text and the reasoning effort. */
 function modelGroup(): FormGroup<ModelChoiceControls> {
@@ -87,6 +88,7 @@ function singleText(value: unknown): string | null {
 @Component({
   selector: 'ah-set-sail',
   imports: [
+    PageHeader,
     Banner,
     Button,
     ChoiceCardGroup,
@@ -108,13 +110,6 @@ function singleText(value: unknown): string | null {
       display: flex;
       flex-direction: column;
       gap: var(--space-4);
-    }
-    .set-sail__title {
-      margin: 6px 0 0;
-      font-size: 24px;
-      font-weight: 700;
-      letter-spacing: -0.01em;
-      line-height: 1.2;
     }
     .set-sail__layout {
       display: flex;
@@ -205,16 +200,16 @@ function singleText(value: unknown): string | null {
   `,
   template: `
     <div class="set-sail">
-      <header>
+      <ah-page-header
+        heading="Start a new voyage"
+        description="Start a Jira story in Ahoy. You become its owner, and its runs bill your personal Copilot account."
+      >
         @if (fromDocks()) {
-          <a routerLink="/docks" class="set-sail__back">← Back to Backlog</a>
+          <a ahPageEyebrow routerLink="/docks" class="set-sail__back"
+            >← Back to Backlog</a
+          >
         }
-        <h1 class="set-sail__title">Start a new voyage</h1>
-        <div class="ah-muted">
-          Start a Jira story in Ahoy. You become its owner, and its runs bill
-          your personal Copilot account.
-        </div>
-      </header>
+      </ah-page-header>
 
       <form
         class="set-sail__layout"

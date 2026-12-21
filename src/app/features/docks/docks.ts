@@ -25,7 +25,9 @@ import { Banner } from '@ui/banner/banner';
 import { Button } from '@ui/button/button';
 import { EmptyState } from '@ui/empty-state/empty-state';
 import { RelativePipe } from '@ui/pipes/relative.pipe';
+import { PageHeader } from '@ui/page-header/page-header';
 import { SectionTabs, type SectionTab } from '@ui/section-tabs/section-tabs';
+import { Filter, Toolbar } from '@ui/toolbar/toolbar';
 import {
   Skeleton,
   SkeletonRows,
@@ -137,7 +139,10 @@ interface Lane {
     Banner,
     Button,
     EmptyState,
+    Filter,
+    PageHeader,
     SectionTabs,
+    Toolbar,
     Skeleton,
     SkeletonRows,
     StatusBadge,
@@ -160,54 +165,29 @@ interface Lane {
       flex-direction: column;
       gap: 14px;
     }
-    .docks__title {
-      margin: 0;
-      font-size: 24px;
-      font-weight: 700;
-      letter-spacing: -0.01em;
-      line-height: 1.2;
-    }
-    .docks__filters {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-    }
     .docks__search {
-      flex: 1 1 280px;
-      max-width: 360px;
-      width: auto;
-    }
-    .docks__select {
-      width: auto;
-      max-width: 100%;
+      flex: 0 1 220px;
+      height: var(--control-md);
+      font-size: 13px;
     }
     /* Their options arrive with the backlog: a fixed width keeps the row still when they do. */
-    .docks__select--sprint {
-      width: 240px;
+    /* Doubled class: it outranks the global ".ah-filter .ah-input { width: auto }". */
+    .docks__select--sprint.docks__select--sprint {
+      width: 120px;
     }
-    .docks__select--status {
-      width: 180px;
+    .docks__select--status.docks__select--status {
+      width: 110px;
     }
-    .docks__select--assignee {
-      width: 220px;
-    }
-    .docks__views {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-    }
-    .docks__toggle-all {
-      margin-left: auto;
+    .docks__select--assignee.docks__select--assignee {
+      width: 130px;
     }
     /* Keeps its height while the backlog loads, so the results below do not move when the counts arrive. */
     .docks__summary {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 10px;
-      min-height: 32px;
+      gap: var(--space-3);
+      min-height: var(--control-md);
     }
     .docks__item-sprint {
       display: block;
@@ -239,40 +219,49 @@ interface Lane {
     }
     /* The ten widths add up to 100%: a column left without one collapses to ~0 under the fixed layout. */
     .docks__table th:nth-child(1) {
-      width: 8%;
-    }
-    .docks__table th:nth-child(2) {
-      width: 17%;
-    }
-    .docks__table th:nth-child(3) {
-      width: 8%;
-    }
-    .docks__table th:nth-child(4) {
-      width: 7%;
-    }
-    .docks__table th:nth-child(5) {
       width: 9%;
     }
+    .docks__table th:nth-child(2) {
+      width: 15%;
+    }
+    .docks__table th:nth-child(3) {
+      width: 10%;
+    }
+    .docks__table th:nth-child(4) {
+      width: 8%;
+    }
+    .docks__table th:nth-child(5) {
+      width: 10%;
+    }
     .docks__table th:nth-child(6) {
-      width: 6%;
+      width: 7%;
     }
     .docks__table th:nth-child(7) {
-      width: 10%;
+      width: 9%;
     }
     .docks__table th:nth-child(8) {
-      width: 10%;
+      width: 9%;
     }
     .docks__table th:nth-child(9) {
-      width: 12%;
+      width: 10%;
     }
     .docks__table th:nth-child(10) {
       width: 13%;
     }
+    /* A key and an assignee never break inside a word. */
+    .docks__table td:nth-child(1) {
+      white-space: nowrap;
+    }
+    .docks__table td:nth-child(5) {
+      overflow-wrap: normal;
+      word-break: normal;
+    }
+    /* A tag stays on one line ("In Progress"); a longer one ends in an ellipsis, with its full text as the title. */
     .docks__table .ah-tag {
       max-width: 100%;
-      height: auto;
-      min-height: 20px;
-      white-space: normal;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .docks__sprint > summary {
       list-style: none;
@@ -429,7 +418,8 @@ interface Lane {
     .docks__actions > * + * {
       margin-inline-start: 6px;
     }
-    @media (max-width: 1279px) {
+    /* Cards on the page's width, not the window's: the side menu takes its share. */
+    @container (max-width: 900px) {
       .docks__table table,
       .docks__table tbody {
         display: block;
@@ -511,13 +501,28 @@ interface Lane {
   `,
   template: `
     <div class="docks">
-      <div>
-        <h1 class="docks__title">Backlog</h1>
-        <div class="ah-muted">
-          Every user story in the team's Jira backlog, by sprint, by priority or
-          as one list, including the ones that have never been started in Ahoy.
-        </div>
-      </div>
+      <ah-page-header
+        heading="Backlog"
+        description="Every user story in the team's Jira backlog, by sprint, by priority or as one list, including the ones that have never been started in Ahoy."
+        [tabs]="true"
+      >
+        @if (!defectsOpen()) {
+          <ah-section-tabs
+            ahPageActions
+            variant="pill"
+            label="Layout"
+            [items]="layoutTabs"
+            [(selected)]="layoutId"
+          />
+        }
+        <ah-section-tabs
+          ahPageTabs
+          variant="page"
+          label="Ahoy state"
+          [items]="scopeTabs"
+          [(selected)]="scopeId"
+        />
+      </ah-page-header>
 
       @if (port.planned) {
         <ah-banner
@@ -549,8 +554,8 @@ interface Lane {
         </ah-banner>
       }
 
-      <div class="docks__filters">
-        @if (!defectsOpen()) {
+      @if (!defectsOpen()) {
+        <ah-toolbar label="Filter the backlog">
           <input
             class="ah-input docks__search"
             type="search"
@@ -558,104 +563,102 @@ interface Lane {
             placeholder="Search by key or text"
             [formControl]="search"
           />
-          <select
-            class="ah-input docks__select docks__select--sprint"
-            aria-label="Sprint"
-            [formControl]="sprint"
-          >
-            <option value="">Sprint: all</option>
-            @for (option of sprintOptions(); track option.id) {
-              <option [value]="option.id">
-                {{ option.name }} ({{ option.state }})
-              </option>
+          <ah-filter label="Sprint" controlId="docks-sprint">
+            <select
+              id="docks-sprint"
+              class="ah-input docks__select--sprint"
+              aria-label="Sprint"
+              [formControl]="sprint"
+            >
+              <option value="">all</option>
+              @for (option of sprintOptions(); track option.id) {
+                <option [value]="option.id">
+                  {{ option.name }} ({{ option.state }})
+                </option>
+              }
+              <option value="no_sprint">No sprint</option>
+            </select>
+          </ah-filter>
+          <ah-filter label="Jira status" controlId="docks-status">
+            <select
+              id="docks-status"
+              class="ah-input docks__select--status"
+              aria-label="Jira status"
+              [formControl]="jiraStatus"
+            >
+              <option value="">all</option>
+              @for (status of facets().jiraStatuses; track status) {
+                <option [value]="status">{{ status }}</option>
+              }
+            </select>
+          </ah-filter>
+          <ah-filter label="Assignee" controlId="docks-assignee">
+            <select
+              id="docks-assignee"
+              class="ah-input docks__select--assignee"
+              aria-label="Assignee"
+              [formControl]="assignee"
+            >
+              <option value="">anyone</option>
+              @for (email of facets().assignees; track email) {
+                <option [value]="email">{{ email }}</option>
+              }
+              <option [value]="unassigned">Unassigned</option>
+            </select>
+          </ah-filter>
+          <ah-filter label="Refinement" controlId="docks-refinement">
+            <select
+              id="docks-refinement"
+              class="ah-input"
+              aria-label="Refinement"
+              [formControl]="refinement"
+            >
+              <option value="">any</option>
+              <option value="refined">Refined</option>
+              <option value="not_refined">Not refined</option>
+              <option value="in_progress">In progress</option>
+              <option value="failed">Failed</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </ah-filter>
+          <ah-filter label="Harness" controlId="docks-harness">
+            <select
+              id="docks-harness"
+              class="ah-input"
+              aria-label="Harness readiness"
+              [formControl]="readiness"
+            >
+              <option value="">any</option>
+              <option value="ready">Ready</option>
+              <option value="attention">Check fit</option>
+              <option value="missing">Not ready</option>
+            </select>
+          </ah-filter>
+          <div ahToolbarEnd class="docks__summary">
+            @if (!summaryReady() && !failed()) {
+              <ah-skeleton width="220px" />
             }
-            <option value="no_sprint">No sprint</option>
-          </select>
-          <select
-            class="ah-input docks__select docks__select--status"
-            aria-label="Jira status"
-            [formControl]="jiraStatus"
-          >
-            <option value="">Jira status: all</option>
-            @for (status of facets().jiraStatuses; track status) {
-              <option [value]="status">{{ status }}</option>
+            <span class="ah-muted" aria-live="polite">{{
+              summaryReady() ? summary() : ''
+            }}</span>
+            @if (!listView()) {
+              <button
+                class="docks__toggle-all"
+                ahButton="ghost"
+                size="sm"
+                type="button"
+                [disabled]="groups().length === 0"
+                (click)="toggleAll()"
+              >
+                {{ allCollapsed() ? 'Expand all' : 'Collapse all' }}
+              </button>
             }
-          </select>
-          <select
-            class="ah-input docks__select docks__select--assignee"
-            aria-label="Assignee"
-            [formControl]="assignee"
-          >
-            <option value="">Assignee: anyone</option>
-            @for (email of facets().assignees; track email) {
-              <option [value]="email">{{ email }}</option>
-            }
-            <option [value]="unassigned">Unassigned</option>
-          </select>
-          <select
-            class="ah-input docks__select"
-            aria-label="Refinement"
-            [formControl]="refinement"
-          >
-            <option value="">Refinement: any</option>
-            <option value="refined">Refined</option>
-            <option value="not_refined">Not refined</option>
-            <option value="in_progress">In progress</option>
-            <option value="failed">Failed</option>
-            <option value="cancelled">Cancelled</option>
-          </select>
-          <select
-            class="ah-input docks__select"
-            aria-label="Harness readiness"
-            [formControl]="readiness"
-          >
-            <option value="">Harness: any</option>
-            <option value="ready">Ready</option>
-            <option value="attention">Check fit</option>
-            <option value="missing">Not ready</option>
-          </select>
-        }
-      </div>
-      <div class="docks__views">
-        <ah-section-tabs
-          variant="pill"
-          label="Ahoy state"
-          [items]="scopeTabs"
-          [(selected)]="scopeId"
-        />
-        @if (!defectsOpen()) {
-          <ah-section-tabs
-            variant="pill"
-            label="Layout"
-            [items]="layoutTabs"
-            [(selected)]="layoutId"
-          />
-        }
-      </div>
+          </div>
+        </ah-toolbar>
+      }
       @if (defectsOpen()) {
         <ah-backlog-defects />
       } @else {
-        <div class="docks__summary">
-          @if (!summaryReady() && !failed()) {
-            <ah-skeleton width="220px" />
-          }
-          <span class="ah-muted" aria-live="polite">{{
-            summaryReady() ? summary() : ''
-          }}</span>
-          @if (!listView()) {
-            <button
-              class="docks__toggle-all"
-              ahButton="ghost"
-              size="sm"
-              type="button"
-              [disabled]="groups().length === 0"
-              (click)="toggleAll()"
-            >
-              {{ allCollapsed() ? 'Expand all' : 'Collapse all' }}
-            </button>
-          }
-        </div>
-
         <section
           class="docks__results"
           aria-label="Backlog"
@@ -744,7 +747,9 @@ interface Lane {
                           }
                         </td>
                         <td ahNowrap data-label="Jira status">
-                          <span class="ah-tag">{{ item.jiraStatus }}</span>
+                          <span class="ah-tag" [title]="item.jiraStatus">{{
+                            item.jiraStatus
+                          }}</span>
                         </td>
                         <td ahNowrap data-label="Priority">
                           <span

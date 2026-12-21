@@ -12,7 +12,9 @@ import {
 import { isMetricsPeriod, METRICS_PERIODS } from '@domain/metrics';
 import { Banner } from '@ui/banner/banner';
 import { Button } from '@ui/button/button';
+import { PageHeader } from '@ui/page-header/page-header';
 import { SectionTabs, type SectionTab } from '@ui/section-tabs/section-tabs';
+import { Filter } from '@ui/toolbar/toolbar';
 import { Skeleton } from '@ui/skeleton/skeleton';
 import { MetricsStore } from './metrics-store';
 
@@ -81,6 +83,8 @@ export function metricsFailure(error: ApiError): {
     RouterOutlet,
     Banner,
     Button,
+    Filter,
+    PageHeader,
     SectionTabs,
     Skeleton,
   ],
@@ -88,26 +92,31 @@ export function metricsFailure(error: ApiError): {
   styleUrl: './metrics.scss',
   template: `
     <div class="metrics">
-      <header class="metrics__head">
-        <div>
-          <h1 class="metrics__title">Metrics</h1>
-          <p class="ah-muted metrics__lede">
-            Where the harness spends AIU, where voyages stop and which errors
-            repeat. Read-only, built from runs, gates and events.
-          </p>
-        </div>
+      <ah-page-header
+        heading="Metrics"
+        description="Where the harness spends AIU, where voyages stop and which errors repeat. Read-only, built from runs, gates and events."
+        [tabs]="true"
+      >
         <!-- The export is of the period, which the Trends section does not show. -->
         @if (!onTrends()) {
-          <div class="metrics__export" role="group" aria-label="Export">
-            <select
-              class="ah-input metrics__select"
-              aria-label="Table to export"
-              [formControl]="table"
-            >
-              @for (t of tables; track t) {
-                <option [value]="t">{{ tableLabels[t] }}</option>
-              }
-            </select>
+          <div
+            ahPageActions
+            class="metrics__export"
+            role="group"
+            aria-label="Export"
+          >
+            <ah-filter label="Table" controlId="metrics-table">
+              <select
+                id="metrics-table"
+                class="ah-input"
+                aria-label="Table to export"
+                [formControl]="table"
+              >
+                @for (t of tables; track t) {
+                  <option [value]="t">{{ tableLabels[t] }}</option>
+                }
+              </select>
+            </ah-filter>
             <button
               ahButton
               type="button"
@@ -126,9 +135,19 @@ export function metricsFailure(error: ApiError): {
             </button>
           </div>
         }
-      </header>
+        <ah-section-tabs
+          ahPageTabs
+          variant="page"
+          label="Metrics sections"
+          [items]="sections"
+        />
+      </ah-page-header>
 
-      <div class="metrics__filters">
+      <div
+        class="metrics__filters"
+        role="group"
+        aria-label="Filter the metrics"
+      >
         @if (!onTrends()) {
           <ah-section-tabs
             variant="pill"
@@ -141,39 +160,45 @@ export function metricsFailure(error: ApiError): {
         <form
           class="metrics__form"
           [formGroup]="filters"
-          (ngSubmit)="applyFilters()"
+          (change)="applyFilters()"
         >
-          <input
-            class="ah-input metrics__text"
-            type="text"
-            aria-label="Owner"
-            placeholder="Owner: everyone"
-            formControlName="owner"
-          />
-          <input
-            class="ah-input metrics__text"
-            type="text"
-            aria-label="Repository"
-            placeholder="Repository: all"
-            formControlName="repo"
-          />
-          <select
-            class="ah-input metrics__select"
-            aria-label="Model"
-            formControlName="model"
-          >
-            <option value="">Model: all</option>
-            @for (m of store.models(); track m) {
-              <option [value]="m">{{ m }}</option>
-            }
-          </select>
-          <button ahButton type="submit">Apply</button>
+          <ah-filter label="Owner" controlId="metrics-owner">
+            <input
+              id="metrics-owner"
+              class="ah-input metrics__text"
+              type="text"
+              aria-label="Owner"
+              placeholder="everyone"
+              formControlName="owner"
+            />
+          </ah-filter>
+          <ah-filter label="Repository" controlId="metrics-repo">
+            <input
+              id="metrics-repo"
+              class="ah-input metrics__text"
+              type="text"
+              aria-label="Repository"
+              placeholder="all"
+              formControlName="repo"
+            />
+          </ah-filter>
+          <ah-filter label="Model" controlId="metrics-model">
+            <select
+              id="metrics-model"
+              class="ah-input"
+              aria-label="Model"
+              formControlName="model"
+            >
+              <option value="">all</option>
+              @for (m of store.models(); track m) {
+                <option [value]="m">{{ m }}</option>
+              }
+            </select>
+          </ah-filter>
         </form>
       </div>
 
       <p class="metrics__status" role="status">{{ exportLine() }}</p>
-
-      <ah-section-tabs label="Metrics sections" [items]="sections" />
 
       @if (!onTrends()) {
         @if (failure(); as f) {
@@ -271,6 +296,7 @@ export class MetricsShell {
     if (isMetricsPeriod(days)) void this.store.setPeriod(days);
   }
 
+  /** Applies the filters as soon as one changes: a select at once, a text field when it is left or Enter is pressed. */
   protected applyFilters(): void {
     void this.store.setFilters(
       this.filters.getRawValue(),

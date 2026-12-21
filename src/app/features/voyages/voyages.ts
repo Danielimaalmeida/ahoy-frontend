@@ -17,7 +17,14 @@ import { Button } from '@ui/button/button';
 import { EmptyState } from '@ui/empty-state/empty-state';
 import { ownerLabel } from '@domain/identifiers';
 import { PHASES } from '@domain/phases';
-import { FilterChips, type StatusFilter } from '@ui/filter-chips/filter-chips';
+import {
+  isStatusFilter,
+  statusTabs,
+  type StatusFilter,
+} from '@ui/filter-chips/filter-chips';
+import { Toolbar } from '@ui/toolbar/toolbar';
+import { PageHeader } from '@ui/page-header/page-header';
+import { SectionTabs } from '@ui/section-tabs/section-tabs';
 import { Panel, PanelBody, PanelFoot } from '@ui/panel/panel';
 import { PhaseStepper } from '@ui/phase-stepper/phase-stepper';
 import { RelativePipe } from '@ui/pipes/relative.pipe';
@@ -38,11 +45,11 @@ const PAGE_SIZE = 50;
 const COLUMNS: readonly SkeletonColumn[] = [
   { track: '130px', height: 20 },
   { track: 'minmax(0, 1fr)' },
-  { track: '116px' },
+  { track: '106px' },
   { track: '136px', height: 5 },
   { track: '13%' },
-  { track: '94px' },
-  { track: '182px' },
+  { track: '128px' },
+  { track: '166px' },
   { track: '98px' },
 ];
 
@@ -129,7 +136,9 @@ function describeFailure(error: ApiError): Failure {
     BudgetMeter,
     Button,
     EmptyState,
-    FilterChips,
+    PageHeader,
+    SectionTabs,
+    Toolbar,
     Key,
     Nowrap,
     Panel,
@@ -147,17 +156,11 @@ function describeFailure(error: ApiError): Failure {
     :host {
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: var(--space-4);
     }
-    h1 {
-      font-size: 24px;
-      font-weight: 700;
-      margin: 0;
-      letter-spacing: -0.01em;
-      line-height: 1.2;
-    }
-    .lead {
-      margin: 4px 0 0;
+    .voyages__search {
+      flex: 0 1 280px;
+      height: var(--control-md);
     }
     /* The table scrolls inside this box on a phone instead of widening the page. The box is positioned so that the
        visually hidden text of a header (ah-sr is absolute) is clipped with it, not left at the table's far edge. */
@@ -176,7 +179,7 @@ function describeFailure(error: ApiError): Failure {
       width: 144px;
     }
     .col-phase {
-      width: 130px;
+      width: 120px;
     }
     .col-progress {
       width: 164px;
@@ -185,10 +188,16 @@ function describeFailure(error: ApiError): Failure {
       width: 13%;
     }
     .col-owner {
-      width: 108px;
+      width: 142px;
+    }
+    /* A long e-mail ends in an ellipsis inside its column; the whole of it is the cell's tooltip. */
+    .owner {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .col-budget {
-      width: 196px;
+      width: 180px;
     }
     .col-updated {
       width: 112px;
@@ -237,12 +246,40 @@ function describeFailure(error: ApiError): Failure {
     }
   `,
   template: `
-    <div>
-      <h1>Voyages</h1>
-      <p class="ah-muted lead">
-        Every story in Ahoy, most recently updated first.
-      </p>
-    </div>
+    <ah-page-header
+      heading="Voyages"
+      description="Every story in Ahoy, most recently updated first."
+      [tabs]="!firstUse() && !failure()"
+    >
+      @if (!firstUse() && !failure()) {
+        <ah-section-tabs
+          ahPageTabs
+          variant="page"
+          label="Filter by status"
+          [items]="tabs()"
+          [selected]="filter()"
+          (selectedChange)="selectTab($event)"
+        />
+      }
+    </ah-page-header>
+
+    @if (loaded() && !firstUse()) {
+      <ah-toolbar label="Search the voyages">
+        <input
+          class="ah-input voyages__search"
+          type="search"
+          aria-label="Search by key or title"
+          placeholder="Search by key or title"
+          [value]="query()"
+          (input)="search($event)"
+        />
+        <span ahToolbarEnd
+          >{{ matches().length }}
+          {{ matches().length === 1 ? 'voyage' : 'voyages' }} · most recently
+          updated first</span
+        >
+      </ah-toolbar>
+    }
 
     @if (failure(); as problem) {
       <ah-banner
@@ -262,14 +299,6 @@ function describeFailure(error: ApiError): Failure {
         </button>
       </ah-banner>
     } @else {
-      @if (!firstUse()) {
-        <ah-filter-chips
-          [counts]="counts()"
-          [selected]="filter()"
-          (selectedChange)="select($event)"
-        />
-      }
-
       <ah-panel>
         @if (!loaded()) {
           <ah-panel-body
@@ -352,7 +381,7 @@ function describeFailure(error: ApiError): Failure {
                       />
                     </td>
                     <td>{{ row.note }}</td>
-                    <td [title]="row.story.owner">
+                    <td class="owner" [title]="row.story.owner">
                       {{ ownerLabel(row.story) }}
                     </td>
                     <td ahNowrap>
@@ -553,6 +582,13 @@ export class VoyagesPage {
     effect(() => this.details.sync(this.rows()));
   }
 
+  /** The status filters as the page's tabs, with their counts. */
+  protected readonly tabs = computed(() => statusTabs(this.counts()));
+
+  protected selectTab(id: string | null): void {
+    if (isStatusFilter(id)) this.select(id);
+  }
+
   protected select(value: StatusFilter): void {
     void this.router.navigate(['/voyages'], {
       queryParams: { status: value === 'all' ? null : value },
@@ -562,6 +598,17 @@ export class VoyagesPage {
 
   protected showAll(): void {
     this.select('all');
+  }
+
+  /** Puts what is typed in the address as `q`, replacing the entry, so Back leaves the page rather than each letter. */
+  protected search(event: Event): void {
+    if (!(event.target instanceof HTMLInputElement)) return;
+    const q = event.target.value;
+    void this.router.navigate(['/voyages'], {
+      queryParams: { q: q === '' ? null : q },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
 
   protected clearSearch(): void {

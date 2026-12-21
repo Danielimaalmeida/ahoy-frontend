@@ -1,4 +1,5 @@
 import { Component, computed, input, model } from '@angular/core';
+import type { SectionTab } from '@ui/section-tabs/section-tabs';
 import {
   AGROUND,
   IN_PORT,
@@ -113,4 +114,26 @@ export class FilterChips {
   protected select(value: StatusFilter): void {
     if (value !== this.selected()) this.selected.set(value);
   }
+}
+
+/** Whether a tab id names a status filter: `all` or one of {@link CHIP_STATUSES}. */
+export function isStatusFilter(value: unknown): value is StatusFilter {
+  return (
+    value === 'all' || (CHIP_STATUSES as readonly unknown[]).includes(value)
+  );
+}
+
+/**
+ * The status filters as page tabs (`ah-section-tabs variant="page"`): "All", then one tab per status in plain words,
+ * each with its count. The API word is the tab's tooltip-free twin in the voyage rows, so the tabs leave it out.
+ */
+export function statusTabs(counts: StatusCounts): readonly SectionTab[] {
+  return [
+    { id: 'all', label: 'All', count: counts['all'] ?? null },
+    ...CHIP_STATUSES.map((status) => ({
+      id: status,
+      label: chipFor(status).label,
+      count: counts[status] ?? null,
+    })),
+  ];
 }

@@ -4,6 +4,7 @@ import { SetupStore } from '@core/stores/setup-store';
 import { setupProgressLabel, setupReady } from '@domain/setup';
 import { Icon } from '@ui/icon/icon';
 import { SettingsSummary, type SectionState } from './settings-summary';
+import { PageHeader } from '@ui/page-header/page-header';
 
 /** One section of the side navigation. */
 interface Section {
@@ -24,38 +25,13 @@ interface SectionGroup {
  */
 @Component({
   selector: 'ah-settings-shell',
-  imports: [Icon, RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [PageHeader, Icon, RouterLink, RouterLinkActive, RouterOutlet],
   providers: [SettingsSummary],
   styles: `
     :host {
       display: flex;
       flex-direction: column;
-      gap: 20px;
-    }
-    .head {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: flex-end;
-      justify-content: space-between;
       gap: 16px;
-    }
-    .head__text {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .head h1 {
-      margin: 0;
-      font-size: 30px;
-      font-weight: 700;
-      letter-spacing: -0.01em;
-    }
-    .head p {
-      margin: 0;
-      max-width: 680px;
-    }
-    .crumbs {
-      font-size: 12px;
     }
     .admin {
       display: inline-flex;
@@ -131,22 +107,17 @@ interface SectionGroup {
     }
   `,
   template: `
-    <div class="head">
-      <div class="head__text">
-        <span class="crumbs ah-muted">Account › Team settings</span>
-        <h1>Team settings</h1>
-        <p class="ah-muted">
-          What the team's integrations use. Anyone in Ahoy can read them; admins
-          change them, and every change is recorded with who made it.
-        </p>
-      </div>
+    <ah-page-header
+      heading="Team settings"
+      description="What the team's integrations use. Anyone in Ahoy can read them; admins change them, and every change is recorded with who made it."
+    >
       @if (summary.admin()) {
-        <span class="ah-tag ah-tag--accent admin"
+        <span ahPageActions class="ah-tag ah-tag--accent admin"
           ><ah-icon name="check" [size]="12" />You can change these ·
           admin</span
         >
       }
-    </div>
+    </ah-page-header>
 
     <div class="frame">
       <nav class="nav" aria-label="Settings sections">

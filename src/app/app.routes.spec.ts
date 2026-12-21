@@ -13,19 +13,6 @@ import {
 import { settle, testServer } from '@testing/mock-backend/spec-helpers';
 import { routes } from './app.routes';
 
-/**
- * Every route of §5.3 that is still a placeholder, with the placeholder text and the document title it must show. The
- * screens of lane 3A (`/` and `/voyages`) and the Artifacts tab are real now; their feature specs cover them.
- */
-const CASES = [
-  {
-    url: '/no/such/page',
-    text: 'Not found',
-    lane: '6A',
-    title: 'Not found · Ahoy',
-  },
-] as const;
-
 describe('app routes', () => {
   // The voyage shell (lane 4A) reads the story before it shows a tab: the mock backend answers it.
   beforeEach(() => {
@@ -50,14 +37,16 @@ describe('app routes', () => {
     return { root: harness.fixture.nativeElement as HTMLElement, harness };
   }
 
-  for (const c of CASES) {
-    it(`shows the lane ${c.lane} placeholder and its title at ${c.url}`, async () => {
-      const { root } = await open(c.url);
-      expect(root.querySelector('ah-placeholder h1')?.textContent).toBe(c.text);
-      expect(root.textContent).toContain(`Not built yet · lane ${c.lane}`);
-      expect(document.title).toBe(c.title);
-    });
-  }
+  it('shows the Not found page, with its header and a way back, at an unknown address', async () => {
+    const { root } = await open('/no/such/page');
+    expect(root.querySelector('ah-not-found h1')?.textContent).toBe(
+      'Not found'
+    );
+    expect(
+      root.querySelector('ah-not-found a[href="/"]')?.textContent
+    ).toContain('Go to In progress');
+    expect(document.title).toBe('Not found · Ahoy');
+  });
 
   it('shows the Artifacts tab instead of the retired placeholder', async () => {
     const { root } = await open('/voyages/PROJ-123/artifacts');

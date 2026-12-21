@@ -49,6 +49,14 @@ agreed), is `ahoy-hosted`'s `docs/harness-review-2026-10-20.md`; the user kept M
   1280px and 390px, in light and dark, with the keyboard path. No flow (a voyage to `done`, a gate, a Teams, Figma,
   Jira or Confluence call) has run against `npm run dev -- --simulate` end to end, a live API or TEST, and no
   Playwright e2e, 200% zoom or screen-reader check has run.
+- **On `feat/page-pattern`** (not merged, includes `feat/side-nav-layout`): a slim app bar (search, theme, settings,
+  account) over a side menu of destinations, pages that fill the screen, and one page pattern: `ah-page-header`,
+  `ah-breadcrumb`, page tabs, `ah-toolbar` and `ah-filter` (debt in `docs/design-system.md`, "Page frame"). The voyage
+  page has a Flow tab (`features/voyage/tabs/flow`): a "Now" strip with what the voyage needs from you, then the eight
+  phases as a graph in Plan, Build and Deliver lanes with send-backs and a line on what each phase left; one work
+  package sits inside the implementation node, two or more show as cards in dependency order. A phase opens the tab
+  where its work is; the header stepper is hidden on that tab. Seen in Chromium against the mock backend at 1440px and
+  390px, light and dark; unit and component tests only otherwise. Not yet checked with the real `@acme-fedev/auth`.
 - **On `plan-ui-redesign`** (R3DA-15818, pull request open): the Plan tab draws the Cartographer's plan as an outline
   (`domain/plan-outline.ts`): stats line, section nav, repositories with their rows, decisions, acceptance criteria
   table, risks, a "Since revision N" box and, beside it, "Approve the plan?" with a checklist that never blocks. A plan

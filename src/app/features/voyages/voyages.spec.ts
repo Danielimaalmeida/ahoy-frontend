@@ -224,13 +224,15 @@ async function open(
   const root = harness.fixture.nativeElement as HTMLElement;
 
   const chips = () =>
-    Array.from(root.querySelectorAll<HTMLButtonElement>('button.ah-chip')).map(
-      (button) => ({
-        text: partsText(button),
-        pressed: button.getAttribute('aria-pressed') === 'true',
-        button,
-      })
-    );
+    Array.from(
+      root.querySelectorAll<HTMLButtonElement>(
+        '[aria-label="Filter by status"] button.ah-tabs__item'
+      )
+    ).map((button) => ({
+      text: partsText(button),
+      pressed: button.getAttribute('aria-pressed') === 'true',
+      button,
+    }));
   const rows = () =>
     Array.from(root.querySelectorAll('tbody tr')).map((tr) =>
       Array.from(tr.querySelectorAll('td')).map((td) => partsText(td))
@@ -283,19 +285,19 @@ describe('Voyages', () => {
     );
   });
 
-  describe('chips', () => {
+  describe('status tabs', () => {
     it('show All, the seven statuses and Blocked with the API word and the count of each', async () => {
       const { chips } = await open('/voyages');
       expect(chips().map((chip) => chip.text)).toEqual([
         'All 8',
-        'Queued ready 1',
-        'Running running 1',
-        'Needs answers awaiting_input 1',
-        'Needs decision awaiting_decision 1',
-        'Halted halted 2',
-        'Blocked terminal · blocked 1',
-        'Ended terminal 1',
-        'Cancelled cancelled 0',
+        'Queued 1',
+        'Running 1',
+        'Needs answers 1',
+        'Needs decision 1',
+        'Halted 2',
+        'Blocked 1',
+        'Ended 1',
+        'Cancelled 0',
       ]);
     });
 
@@ -318,13 +320,13 @@ describe('Voyages', () => {
       ]);
     });
 
-    it('press the chip of the status in the address and list only those voyages', async () => {
+    it('press the tab of the status in the address and list only those voyages', async () => {
       const { chips, keys } = await open('/voyages?status=halted');
       expect(
         chips()
           .filter((chip) => chip.pressed)
           .map((chip) => chip.text)
-      ).toEqual(['Halted halted 2']);
+      ).toEqual(['Halted 2']);
       expect(keys()).toEqual(['PROJ-126', 'PROJ-118']);
     });
 
@@ -353,14 +355,13 @@ describe('Voyages', () => {
     });
 
     it('list a blocked voyage under Blocked, never under Ended with the done ones, and badge it Blocked', async () => {
-      const { root, keys } = await open('/voyages?status=blocked');
+      const { root, keys, chips } = await open('/voyages?status=blocked');
       expect(keys()).toEqual(['PROJ-102']);
-      const chip = Array.from(root.querySelectorAll('.ah-chip')).find(
-        (c) => c.getAttribute('aria-pressed') === 'true'
-      )!;
-      expect(chip.querySelector('.ah-badge')!.className).toContain(
-        'ah-badge--blocked'
-      );
+      expect(
+        chips()
+          .filter((chip) => chip.pressed)
+          .map((chip) => chip.text)
+      ).toEqual(['Blocked 1']);
       expect(root.querySelector('tbody tr .ah-badge')!.className).toContain(
         'ah-badge--blocked'
       );
@@ -383,7 +384,7 @@ describe('Voyages', () => {
         chips()
           .filter((chip) => chip.pressed)
           .map((chip) => chip.text)
-      ).toEqual(['Running running 1']);
+      ).toEqual(['Running 1']);
       expect(keys()).toEqual(['PROJ-140']);
     });
 
@@ -412,19 +413,38 @@ describe('Voyages', () => {
       expect(keys()).toEqual(['PROJ-097']);
     });
 
-    it('counts on the chips what the search leaves', async () => {
+    it('counts on the status tabs what the search leaves', async () => {
       const { chips } = await open('/voyages?q=search');
       expect(chips().map((chip) => chip.text)).toEqual([
         'All 2',
-        'Queued ready 0',
-        'Running running 0',
-        'Needs answers awaiting_input 0',
-        'Needs decision awaiting_decision 0',
-        'Halted halted 2',
-        'Blocked terminal · blocked 0',
-        'Ended terminal 0',
-        'Cancelled cancelled 0',
+        'Queued 0',
+        'Running 0',
+        'Needs answers 0',
+        'Needs decision 0',
+        'Halted 2',
+        'Blocked 0',
+        'Ended 0',
+        'Cancelled 0',
       ]);
+    });
+
+    it('searches from the box above the list, puts the text in the address and counts what is left', async () => {
+      const { root, router, keys, flush } = await open('/voyages');
+      const box = root.querySelector<HTMLInputElement>(
+        'input[aria-label="Search by key or title"]'
+      )!;
+      box.value = 'invoice';
+      box.dispatchEvent(new Event('input'));
+      await flush();
+      expect(router.url).toBe('/voyages?q=invoice');
+      expect(keys()).toEqual(['PROJ-123']);
+      expect(
+        root.querySelector('ah-toolbar')!.textContent!.replace(/\s+/g, ' ')
+      ).toContain('1 voyage · most recently updated first');
+      box.value = '';
+      box.dispatchEvent(new Event('input'));
+      await flush();
+      expect(router.url).toBe('/voyages');
     });
 
     it('combines with the status', async () => {
@@ -622,7 +642,7 @@ describe('Voyages', () => {
   });
 
   describe('states', () => {
-    it('shows skeleton rows of the table, with no counts on the chips, while the list loads', async () => {
+    it('shows skeleton rows of the table, with no counts on the status tabs, while the list loads', async () => {
       const never = new Promise<never>(() => undefined);
       const { root, chips } = await open('/voyages', EIGHT, (api) =>
         api.on('listStories', () => never)
@@ -630,14 +650,14 @@ describe('Voyages', () => {
       expect(root.querySelector('[aria-busy=true]')).not.toBeNull();
       expect(chips().map((chip) => chip.text)).toEqual([
         'All',
-        'Queued ready',
-        'Running running',
-        'Needs answers awaiting_input',
-        'Needs decision awaiting_decision',
-        'Halted halted',
-        'Blocked terminal · blocked',
-        'Ended terminal',
-        'Cancelled cancelled',
+        'Queued',
+        'Running',
+        'Needs answers',
+        'Needs decision',
+        'Halted',
+        'Blocked',
+        'Ended',
+        'Cancelled',
       ]);
       expect(root.querySelector('table')).toBeNull();
       expect(text(root)).not.toContain('No voyages');
@@ -806,10 +826,8 @@ describe('Voyages', () => {
         '',
         'Cartographer at work',
       ]);
-      expect(chips().map((chip) => chip.text)).toContain(
-        'Needs answers awaiting_input 0'
-      );
-      expect(chips().map((chip) => chip.text)).toContain('Running running 2');
+      expect(chips().map((chip) => chip.text)).toContain('Needs answers 0');
+      expect(chips().map((chip) => chip.text)).toContain('Running 2');
     });
   });
 });

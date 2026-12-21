@@ -1,0 +1,89 @@
+// A work package's card in the Flow graph. Tokens only.
+
+:host {
+  display: block;
+}
+
+.pk {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px var(--space-2\.5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--ink);
+  text-decoration: none;
+
+  &:hover {
+    border-color: var(--line-strong);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+.pk--live {
+  border: 2px solid var(--accent);
+  padding: var(--space-2) 9px;
+}
+
+.pk--rework {
+  border-color: var(--status-sendback-fg);
+}
+
+.pk--wait {
+  border-style: dashed;
+  border-color: var(--line-strong);
+  background: transparent;
+}
+
+.pk__top {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1\.5);
+  min-width: 0;
+
+  b {
+    overflow: hidden;
+    font-size: 12.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ah-mono {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--ink-muted);
+    white-space: nowrap;
+  }
+}
+
+.pk__doing {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.pk__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1\.5);
+
+  .ah-badge {
+    height: 19px;
+    padding: 0 6px;
+    font-size: 10.5px;
+  }
+
+  .ah-mono {
+    font-size: 11px;
+    color: var(--ink-muted);
+  }
+}

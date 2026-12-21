@@ -444,17 +444,12 @@ describe('Docks', () => {
       const statuses = [
         ...byLabel<HTMLSelectElement>(f, 'Jira status').options,
       ].map((o) => o.text);
-      expect(statuses).toEqual([
-        'Jira status: all',
-        'To Do',
-        'In Progress',
-        'Done',
-      ]);
+      expect(statuses).toEqual(['all', 'To Do', 'In Progress', 'Done']);
       const assignees = [
         ...byLabel<HTMLSelectElement>(f, 'Assignee').options,
       ].map((o) => o.text);
       expect(assignees).toEqual([
-        'Assignee: anyone',
+        'anyone',
         'alex@example.com',
         'jordan@example.com',
         'priya@example.com',

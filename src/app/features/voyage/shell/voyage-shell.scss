@@ -6,13 +6,12 @@
   min-width: 0;
 }
 
-.voyage__crumbs {
-  font-size: 12px;
-  color: var(--ink-muted);
-
-  a {
-    text-decoration: none;
-  }
+// The page header band (page pattern, like ah-page-header): it cancels the shell's main padding to span the page.
+.voyage__band {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
 }
 
 .voyage__skeleton {
@@ -42,11 +41,12 @@
   min-width: 0;
 }
 
-@media (min-width: 1180px) {
+// Measured on the page's width (the shell's `main` is a container), not the window's: the side menu takes part of it.
+@container (min-width: 1080px) {
   .voyage__workspace--with-rail {
     align-items: start;
     display: grid;
-    grid-template-columns: minmax(820px, 1fr) 290px;
+    grid-template-columns: minmax(0, 1fr) 290px;
   }
 
   .voyage__rail {

@@ -1,3 +1,6 @@
+import type { Crumb } from '@ui/breadcrumb/breadcrumb';
+import { Breadcrumb } from '@ui/breadcrumb/breadcrumb';
+import { PageHeader } from '@ui/page-header/page-header';
 import {
   Component,
   computed,
@@ -63,10 +66,12 @@ type PageStatus = 'loading' | 'ready' | 'notFound' | 'error';
   selector: 'ah-run-detail',
   imports: [
     Banner,
+    Breadcrumb,
     Button,
     EmptyState,
     LiveSteps,
     OutcomePill,
+    PageHeader,
     Panel,
     PanelHead,
     RouterLink,
@@ -77,26 +82,22 @@ type PageStatus = 'loading' | 'ready' | 'notFound' | 'error';
   styleUrl: './run-detail-page.scss',
   template: `
     <div class="run">
-      <nav class="run__crumbs" aria-label="Breadcrumb">
-        <a routerLink="/voyages">Voyages</a> /
-        <a [routerLink]="['/voyages', key()]">{{ key() }}</a> /
-        <a [routerLink]="['/voyages', key(), 'runs']">Runs</a> /
-        <span aria-current="page">{{ runId() }}</span>
-      </nav>
+      @if (!run()) {
+        <ah-breadcrumb [items]="crumbs()" />
+      }
 
       @switch (status()) {
         @case ('ready') {
           @if (run(); as r) {
-            <header class="run__head">
-              <div class="run__title">
-                <div class="run__badges">
-                  <ah-outcome-pill [value]="r.status" />
-                  <span class="ah-mono run__sub">{{ phaseLine() }}</span>
-                </div>
-                <h1>Run {{ r.id }} · {{ crew() }}</h1>
-                <div class="run__sub">{{ subtitle() }}</div>
-              </div>
+            <ah-page-header [heading]="'Run ' + r.id + ' · ' + crew()">
+              <ah-breadcrumb ahPageCrumbs [items]="crumbs()" />
+              <ah-outcome-pill ahPageEyebrow [value]="r.status" />
+              <span ahPageEyebrow class="ah-mono run__phase">{{
+                phaseLine()
+              }}</span>
+              <span ahPageDescription class="run__sub">{{ subtitle() }}</span>
               <div
+                ahPageActions
                 class="run__pager"
                 role="group"
                 aria-label="Runs of the voyage"
@@ -125,7 +126,7 @@ type PageStatus = 'loading' | 'ready' | 'notFound' | 'error';
                   <button ahButton size="sm" type="button" disabled>→</button>
                 }
               </div>
-            </header>
+            </ah-page-header>
 
             <ah-worker-startup [run]="r" />
 
@@ -317,6 +318,13 @@ export class RunDetailPage {
   readonly key = input.required<string>();
   /** The run id from the URL. */
   readonly runId = input.required<string>();
+  /** The path above the run's title: Voyages › the key › Runs › the run. */
+  protected readonly crumbs = computed((): readonly Crumb[] => [
+    { label: 'Voyages', link: '/voyages' },
+    { label: this.key(), link: `/voyages/${this.key()}` },
+    { label: 'Runs', link: `/voyages/${this.key()}/runs` },
+    { label: this.runId() },
+  ]);
 
   private readonly store = inject(StoryStore);
   private readonly api = inject(ApiClient);

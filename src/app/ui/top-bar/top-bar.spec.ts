@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import type { LiveState, TopBarUser } from './top-bar';
+import type { LiveState, ShellUser } from '@ui/shell/shell-types';
 import { TopBar } from './top-bar';
 import { THEME_STORAGE } from '@ui/theme/theme.service';
 
@@ -23,7 +23,7 @@ class Host {
   readonly needsYou = signal(4);
   readonly product = signal(true);
   readonly live = signal<LiveState>('live');
-  readonly user = signal<TopBarUser | null>({
+  readonly user = signal<ShellUser | null>({
     email: 'alex@example.com',
     name: 'Alex Morgan',
     initials: 'AM',

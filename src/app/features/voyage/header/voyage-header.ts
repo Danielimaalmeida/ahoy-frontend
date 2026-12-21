@@ -5,6 +5,7 @@ import {
   afterNextRender,
   computed,
   inject,
+  input,
   signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -222,12 +223,14 @@ import {
               }
             </div>
           </div>
-          <ah-phase-stepper
-            [phase]="v.story.phase"
-            [status]="v.story.status"
-            [stoppedAt]="stoppedAt()"
-            live
-          />
+          @if (stepper()) {
+            <ah-phase-stepper
+              [phase]="v.story.phase"
+              [status]="v.story.status"
+              [stoppedAt]="stoppedAt()"
+              live
+            />
+          }
           <dl class="header__meta">
             <div>
               <dt>Owner · billed</dt>
@@ -330,6 +333,9 @@ import {
   `,
 })
 export class VoyageHeader {
+  /** Whether the phase stepper shows; the Flow tab leaves it out, as its graph shows the phases. */
+  readonly stepper = input(true);
+
   private readonly context = inject(VoyageContext);
   private readonly dialogs = inject(VoyageDialogs);
   /** The owner's name, or the q-number while the name is not known; the q-number is the tooltip. */

@@ -31,6 +31,7 @@ import { crewErrorView } from './crew-errors';
 import { CrewStore } from './crew-store';
 import { MemberDialog, type MemberData } from './member-dialog';
 import { TimeOffDialog, type TimeOffData } from './time-off-dialog';
+import { PageHeader } from '@ui/page-header/page-header';
 
 /** One role's card at the top: who is on now and who is next. */
 interface DutyCard {
@@ -78,7 +79,7 @@ interface MemberLine {
  */
 @Component({
   selector: 'ah-crew-page',
-  imports: [Banner, Button, EmptyState, Skeleton],
+  imports: [PageHeader, Banner, Button, EmptyState, Skeleton],
   providers: [CrewStore],
   styles: `
     :host {
@@ -93,26 +94,10 @@ interface MemberLine {
       --crew-lunch: var(--status-sendback-fg);
       --crew-on-lunch: var(--status-sendback-bg);
     }
-    .head {
+    .actions {
       display: flex;
       flex-wrap: wrap;
-      align-items: flex-end;
-      justify-content: space-between;
-      gap: 16px;
-    }
-    .head__text {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .head h1 {
-      margin: 0;
-      font-size: 30px;
-      font-weight: 700;
-      letter-spacing: -0.01em;
-    }
-    .head p {
-      margin: 0;
+      gap: 8px;
     }
     .when {
       display: flex;
@@ -137,11 +122,6 @@ interface MemberLine {
       height: 6px;
       border-radius: 50%;
       background: var(--live);
-    }
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
     }
 
     .tag-sprint {
@@ -466,27 +446,26 @@ interface MemberLine {
     }
   `,
   template: `
-    <div class="head">
-      <div class="head__text">
-        @if (store.current(); as sprint) {
-          <div class="when ah-muted">
-            <span class="pill-now">{{ title(sprint) }}</span>
-            <span
-              >{{ dayLabel(sprint.startsOn) }} –
-              {{ dayLabel(sprint.endsOn) }}
-              @if (progress(); as p) {
-                · day {{ p.day }} of {{ p.of }}
-              }
-              @if (store.crew()?.jiraConfigured) {
-                · synced from Jira
-              }
-            </span>
-          </div>
-        }
-        <h1>Crew</h1>
-        <p class="ah-muted">Who's on duty this sprint, and who's up next.</p>
-      </div>
-      <div class="actions">
+    <ah-page-header
+      heading="Crew"
+      description="Who's on duty this sprint, and who's up next."
+    >
+      @if (store.current(); as sprint) {
+        <div ahPageEyebrow class="when ah-muted">
+          <span class="pill-now">{{ title(sprint) }}</span>
+          <span
+            >{{ dayLabel(sprint.startsOn) }} –
+            {{ dayLabel(sprint.endsOn) }}
+            @if (progress(); as p) {
+              · day {{ p.day }} of {{ p.of }}
+            }
+            @if (store.crew()?.jiraConfigured) {
+              · synced from Jira
+            }
+          </span>
+        </div>
+      }
+      <div ahPageActions class="actions">
         <button
           ahButton
           type="button"
@@ -504,7 +483,7 @@ interface MemberLine {
           Add time off
         </button>
       </div>
-    </div>
+    </ah-page-header>
 
     @if (failure(); as problem) {
       <ah-banner

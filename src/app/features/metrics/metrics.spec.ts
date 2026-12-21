@@ -293,8 +293,7 @@ describe('Metrics', () => {
       'claude-sonnet-5'
     );
     model.value = 'claude-sonnet-5';
-    model.dispatchEvent(new Event('change'));
-    button(page.root, 'Apply').click();
+    model.dispatchEvent(new Event('change', { bubbles: true }));
     await flush(page);
     const filtered = metricsQueries(page).at(-2)!;
     expect(filtered.get('owner')).toBe('alex@example.com');
@@ -410,7 +409,7 @@ describe('Metrics: Plan panel ratings', () => {
     )!;
     owner.value = 'alex@example.com';
     owner.dispatchEvent(new Event('input'));
-    button(page.root, 'Apply').click();
+    owner.dispatchEvent(new Event('change', { bubbles: true }));
     await flush(page);
     expect([...ratingsQueries(page).at(-1)!.keys()].sort()).toEqual([
       'from',
@@ -684,7 +683,7 @@ describe('Metrics: Trends', () => {
     )!;
     owner.value = 'alex@example.com';
     owner.dispatchEvent(new Event('input'));
-    button(page.root, 'Apply').click();
+    owner.dispatchEvent(new Event('change', { bubbles: true }));
     await flush(page);
     const last = trendQueries(page).at(-1)!;
     expect([last.get('weeks'), last.get('owner')]).toEqual([
@@ -723,7 +722,7 @@ describe('Metrics: Trends', () => {
     )!;
     owner.value = 'alex@example.com';
     owner.dispatchEvent(new Event('input'));
-    button(page.root, 'Apply').click();
+    owner.dispatchEvent(new Event('change', { bubbles: true }));
     await flush(page);
     expect(trendQueries(page).length).toBe(1);
     await page.harness.navigateByUrl('/metrics/trends');

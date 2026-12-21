@@ -627,7 +627,12 @@ describe('VoyageShell on the mock backend', () => {
           "nav[aria-label='Voyage sections'] .vnav__primary .vnav__item"
         ),
       ].map((el) => text(el));
-      expect(primary).toEqual(['Plan', 'Work packages 2', 'Verification']);
+      expect(primary).toEqual([
+        'Flow',
+        'Plan',
+        'Work packages 2',
+        'Verification',
+      ]);
       // PROJ-123 is in plan_review with no evaluations/PR comments yet, so Verification is disabled.
       expect(
         page.root
@@ -678,7 +683,7 @@ describe('VoyageShell on the mock backend', () => {
       expect(page.root.querySelector('ah-voyage-health-rail')).toBeNull();
       expect(
         text(page.root.querySelector("nav[aria-label='Breadcrumb']"))
-      ).toBe('Voyages / PROJ-123');
+      ).toBe('Voyages › PROJ-123');
     });
 
     it('shows the Health Rail on Plan once past plan review, and hides it on tabs with their own sidebar', async () => {
@@ -711,7 +716,7 @@ describe('VoyageShell on the mock backend', () => {
       );
       expect(page.root.querySelector("a[href='/voyages']")).not.toBeNull();
       expect(page.root.querySelector('ah-voyage-header')).toBeNull();
-      expect(page.root.querySelector('ah-placeholder')).toBeNull();
+      expect(page.root.querySelector('ah-not-found')).toBeNull();
     });
 
     it('shows Lost contact with the harbour when the API is unavailable, and Try again recovers', async () => {
