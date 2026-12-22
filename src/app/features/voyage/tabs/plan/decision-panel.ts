@@ -20,6 +20,7 @@ import { Panel, PanelBody, PanelHead } from '@ui/panel/panel';
 import { RelativePipe } from '@ui/pipes/relative.pipe';
 import { pullRequestLabel } from '../../context/pull-requests';
 import { VoyageContext } from '../../context/voyage-context';
+import { DecisionPackages } from './decision-packages';
 import { DecisionShots } from './decision-shots';
 import {
   choiceOptions,
@@ -48,6 +49,7 @@ import { PlanText } from './plan-text';
     Banner,
     Button,
     ChoiceCardGroup,
+    DecisionPackages,
     DecisionShots,
     Field,
     FieldControl,
@@ -184,6 +186,9 @@ import { PlanText } from './plan-text';
                   (paste)="pasteShots($event)"
                 ></textarea>
               </ah-field>
+              @if (choice() === 'send_back' && decision.choosesPackages()) {
+                <ah-decision-packages [decision]="decision" />
+              }
               @if (choice() === 'send_back' && decision.takesShots()) {
                 <ah-decision-shots [decision]="decision" />
               }
@@ -322,6 +327,9 @@ import { PlanText } from './plan-text';
                   (paste)="pasteShots($event)"
                 ></textarea>
               </ah-field>
+              @if (choice() === 'send_back' && decision.choosesPackages()) {
+                <ah-decision-packages [decision]="decision" />
+              }
               @if (choice() === 'send_back' && decision.takesShots()) {
                 <ah-decision-shots [decision]="decision" />
               }

@@ -33,6 +33,8 @@ import {
   decisionBody,
   decisionToast,
   outcomeWord,
+  packagesToReopen,
+  reopenablePackages,
 } from './decision-view';
 
 /** The model slot whose crew member reworks what a gate of each kind sends back; another gate names none. */
@@ -205,6 +207,30 @@ export class PlanDecision implements OnDestroy {
   /** Whether a send-back of the open gate takes screenshots: only the delivery's does. */
   readonly takesShots = computed(() => this.kind() === 'delivery');
 
+  /** The packages a delivery send-back can reopen, in plan order; empty at any other gate. */
+  readonly reopenable = computed(() =>
+    this.kind() === 'delivery' ? reopenablePackages(this.context.state()) : []
+  );
+  /** Whether the send-back offers the choice of packages: only when there are two or more to choose from. */
+  readonly choosesPackages = computed(() => this.reopenable().length > 1);
+  /** The packages the person unticked; every other one is reopened, so one that shows up later starts ticked. */
+  private readonly unticked = signal<ReadonlySet<string>>(new Set());
+  /** The ids of the packages the send-back reopens. */
+  readonly chosenPackages = computed<ReadonlySet<string>>(() => {
+    const off = this.unticked();
+    return new Set(
+      this.reopenable()
+        .map((wp) => wp.id)
+        .filter((id) => !off.has(id))
+    );
+  });
+  /** Why the send-back cannot go out as the packages stand; empty when it can. */
+  readonly packagesHint = computed(() =>
+    this.choosesPackages() && this.chosenPackages().size === 0
+      ? 'Tick at least one work package to reopen.'
+      : ''
+  );
+
   constructor() {
     const key = this.context.key();
     if (key !== null) {
@@ -321,6 +347,16 @@ export class PlanDecision implements OnDestroy {
     void this.addImages(files);
   }
 
+  /** Ticks or unticks a work package for the send-back. */
+  togglePackage(id: string): void {
+    this.unticked.update((off) => {
+      const next = new Set(off);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
   /** Takes a staged screenshot out of the send-back. */
   async removeImage(id: string): Promise<void> {
     if (this.shotBusy() || this.busy()) return;
@@ -389,6 +425,8 @@ export class PlanDecision implements OnDestroy {
       return { kind: 'skipped' };
     if (this.choice.value !== decision) this.choice.setValue(decision);
     if (!this.reasonOk(decision)) return { kind: 'skipped' };
+    if (decision === 'send_back' && this.packagesHint() !== '')
+      return { kind: 'skipped' };
     const round = this.context.revisionRound();
     const ceiling = this.context.revisionCeiling();
     const seen = this.humanRecordIds();
@@ -397,6 +435,9 @@ export class PlanDecision implements OnDestroy {
     const text = this.reason.value.trim();
     const reason = this.reason.value;
     const imageIds = this.takesShots() ? this.shots().map((s) => s.id) : [];
+    const packages = this.choosesPackages()
+      ? packagesToReopen(this.reopenable(), this.chosenPackages())
+      : [];
     this.surfaceSignal.set(surface);
     this.clearOutcome();
     this.submitting = true;
@@ -406,7 +447,14 @@ export class PlanDecision implements OnDestroy {
         (expectedVersion) =>
           this.api.decideHumanGate(
             key,
-            decisionBody(gate, decision, reason, expectedVersion, imageIds)
+            decisionBody(
+              gate,
+              decision,
+              reason,
+              expectedVersion,
+              imageIds,
+              packages
+            )
           ),
         { onOk: (accepted) => this.store.accept(accepted.story) }
       );
@@ -425,6 +473,7 @@ export class PlanDecision implements OnDestroy {
       this.toasts.show(decisionToast(decision, crew, round, ceiling, kind));
       this.reason.reset('');
       this.choice.reset(null);
+      this.unticked.set(new Set());
       void this.context.handle()?.gates.refresh();
     } else if (outcome.kind === 'decided') {
       this.conflictSignal.set(this.conflictOf(decision, text, seen, gate));
