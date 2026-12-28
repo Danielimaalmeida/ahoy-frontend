@@ -202,6 +202,35 @@ describe('Metrics', () => {
     expect(top?.getAttribute('href')).toBe('/voyages/PROJ-151');
   });
 
+  it('sets the two implementation modes side by side, with the time to the delivery gate and what it cost', async () => {
+    const page = await open('/metrics/cost');
+    expect(
+      panel(page.root, 'Implementation modes')
+        .querySelector('table')
+        ?.getAttribute('aria-label')
+    ).toBe('Implementation modes side by side');
+    expect(rows(page.root, 'Implementation modes')).toEqual([
+      ['Standard', '3', '2', '8 h 45 m', '42.00', '14.00', '4', '3', '9'],
+      ['Session', '1', '1', '3 h 30 m', '11.00', '11.00', '1', '1', '2'],
+    ]);
+  });
+
+  it('shows no implementation modes for a server older than the session', async () => {
+    const page = await open('/metrics/cost', (server) => {
+      const handle = server.handle.bind(server);
+      server.handle = (request) => {
+        const response = handle(request);
+        if (request.path !== '/metrics' || response.kind !== 'json')
+          return response;
+        const body = { ...(response.body as Record<string, unknown>) };
+        delete body['implementationModes'];
+        return { ...response, body };
+      };
+    });
+    expect(text(panel(page.root, 'By phase'))).toContain('implementation');
+    expect(() => panel(page.root, 'Implementation modes')).toThrow();
+  });
+
   it('explains each halt reason with who fixes it, and the halts a Resume did not fix', async () => {
     const page = await open('/metrics/halts');
     const reasons = rows(page.root, 'Halts by reason');

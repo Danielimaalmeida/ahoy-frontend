@@ -50,6 +50,7 @@ const TITLES: Readonly<Record<string, string>> = {
   'story.budget_changed': 'Budget changed',
   'story.models_changed': 'Models changed',
   'story.planning_mode_changed': 'Planning mode changed',
+  'story.implementation_mode_changed': 'Implementation mode changed',
   'story.phase_changed': 'Phase changed',
   'story.awaiting_input': 'Waiting for answers',
   'story.awaiting_decision': 'Waiting at the human gate',
@@ -89,6 +90,15 @@ function str(payload: Payload, key: string): string | null {
   if (typeof value !== 'string') return null;
   const line = oneLine(value);
   return line === '' ? null : line;
+}
+
+/** The non-blank strings of an array field, each on one line; empty when absent or not an array. */
+function strings(payload: Payload, key: string): readonly string[] {
+  const value = payload[key];
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) =>
+    typeof item === 'string' && oneLine(item) !== '' ? [oneLine(item)] : []
+  );
 }
 
 /** A safe-integer field; null otherwise. */
@@ -210,12 +220,18 @@ function confirmedDetails(
       const phase = str(payload, 'phase') ?? '';
       const agent = str(payload, 'agent');
       const workPackage = str(payload, 'workPackage');
+      // An implementation session (D27) names its packages; a run that could have been one says why it is not.
+      const session = strings(payload, 'workPackages');
+      const skipped = str(payload, 'sessionSkipped');
       const parts: string[] = [];
+      if (payload['session'] === true && session.length > 0)
+        parts.push(`Session: ${session.join(', ')}`);
       if (workPackage !== null) parts.push(workPackage);
       if (agent !== null) parts.push(crewLabel(phase, agent));
       parts.push(
         modelEffort(str(payload, 'model'), str(payload, 'reasoningEffort'))
       );
+      if (skipped !== null) parts.push(`not a session: ${clip(skipped)}`);
       return parts.join(' · ');
     }
     case 'run.dispatched': {

@@ -750,6 +750,32 @@
     ]
   },
   "runKinds": [],
+  "implementationModes": [
+    {
+      "mode": "standard",
+      "stories": 3,
+      "atDeliveryGate": 2,
+      "medianSecondsToDeliveryGate": 31500,
+      "nanoAiu": 42000000000,
+      "medianNanoAiu": 14000000000,
+      "ciFixes": 4,
+      "reworkRounds": 3,
+      "findings": 9,
+      "sessionRuns": 0
+    },
+    {
+      "mode": "session",
+      "stories": 1,
+      "atDeliveryGate": 1,
+      "medianSecondsToDeliveryGate": 12600,
+      "nanoAiu": 11000000000,
+      "medianNanoAiu": 11000000000,
+      "ciFixes": 1,
+      "reworkRounds": 1,
+      "findings": 2,
+      "sessionRuns": 1
+    }
+  ],
   "waits": [
     {
       "kind": "answers",

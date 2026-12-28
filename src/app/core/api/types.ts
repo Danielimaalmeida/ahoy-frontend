@@ -89,6 +89,12 @@ export const STORY_STATUSES = listOf<StoryStatus>()([
 /** How a story is planned (`PlanningMode`): by one planner, or by a panel of planners and a judge. */
 export type PlanningMode = Schemas['PlanningMode'];
 export const PLANNING_MODES = listOf<PlanningMode>()(['standard', 'panel']);
+/** How a story is implemented (`ImplementationMode`, D27): one run per work package, or one session for all of them. */
+export type ImplementationMode = Schemas['ImplementationMode'];
+export const IMPLEMENTATION_MODES = listOf<ImplementationMode>()([
+  'standard',
+  'session',
+]);
 export const PLAN_PANEL_SOURCES = listOf<PlanPanelSource>()([
   'built_in',
   'settings',
@@ -619,6 +625,10 @@ export type SetStoryModelsRequest = Schemas['SetStoryModelsRequest'];
 export type SetStoryPlanningModeRequest =
   Schemas['SetStoryPlanningModeRequest'];
 
+/** Body of `setStoryImplementationMode`. It applies from the next implementation dispatch. */
+export type SetStoryImplementationModeRequest =
+  Schemas['SetStoryImplementationModeRequest'];
+
 /**
  * One planner of a panel and what became of its draft. Free text (`rationale`, `adopted`, `leftOut`, `error`, the
  * questions, the gate's `message`, and `plan`) was written by agents: untrusted. `plan` is only in `getRunPlanPanel`.
@@ -724,6 +734,7 @@ export const METRICS_TABLES = listOf<MetricsTable>()([
   'gates',
   'errors',
   'waits',
+  'implementation',
 ]);
 
 /** The file formats `exportMetrics` serves (`format`). */

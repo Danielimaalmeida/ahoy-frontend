@@ -206,7 +206,7 @@
         "operationId": "exportMetrics",
         "tags": ["metrics"],
         "summary": "The rows behind the metrics as CSV or JSON, one table at a time.",
-        "description": "`runs`: every run in the period with its kind (why it ran: `first`, `review_rework`, `ci_fix`, `retry`,\n`repair`, ...), its work package, spend, tokens, outcome and gate verdict. `halts`: every halt, and every block\nat a ceiling, with its diagnosis, when it ended and what ended it (`endedBy`). `gates`: every automated gate\nverdict. `errors`: the grouped errors; a poll of a pull request whose CI is still running is not one. `waits`:\nevery wait on a person (answers, a human gate's decision, a halt to end) with its start, end, outcome and\nseconds. Same period and filters as `GET /metrics`. No story text or agent output is exported; messages are\nuntrusted text.\n",
+        "description": "`runs`: every run in the period with its kind (why it ran: `first`, `review_rework`, `ci_fix`, `retry`,\n`repair`, ...), its work package, spend, tokens, outcome and gate verdict. `halts`: every halt, and every block\nat a ceiling, with its diagnosis, when it ended and what ended it (`endedBy`). `gates`: every automated gate\nverdict. `errors`: the grouped errors; a poll of a pull request whose CI is still running is not one. `waits`:\nevery wait on a person (answers, a human gate's decision, a halt to end) with its start, end, outcome and\nseconds. `implementation`: each story whose implementation started in the period, with its mode (D27) and its\ntime to the delivery gate, spend, CI fixes, rework rounds and review findings until then. Same period and\nfilters as `GET /metrics`. No story text or agent output is exported; messages are\nuntrusted text.\n",
         "parameters": [
           {
             "name": "table",
@@ -214,7 +214,14 @@
             "required": true,
             "schema": {
               "type": "string",
-              "enum": ["runs", "halts", "gates", "errors", "waits"]
+              "enum": [
+                "runs",
+                "halts",
+                "gates",
+                "errors",
+                "waits",
+                "implementation"
+              ]
             }
           },
           {
@@ -1439,13 +1446,63 @@
         "operationId": "setStoryPlanningMode",
         "tags": ["stories"],
         "summary": "Choose how the story is planned: by one planner, or by a panel of planners and a judge.",
-        "description": "`standard` plans the story with one planner, as before. `panel` has three cheaper planners (the models\n`GET /models` lists under `planPanel.panelists`) each plan it on their own and in parallel, then a judge (the\nfirst of `planPanel.judge.models` the owner's Copilot account may use) reads and rates the drafts from 1 to 10\nand writes the final plan (`GET /stories/{key}/plan-panels`). The judge reads the drafts before writing its final\nplan. A panel run\ncosts more than a planner's: its cap and its deadline are the planning phase's times two, and the story's own\nbudget is still the hard stop. The model chosen for the `planning` slot is not used in panel mode.\n\nThe panel asks a person in at most two rounds, and only when it must. A planner that has questions asks them\ninstead of planning; the cheapest available completed panel model merges what\nthey asked (a question several of them asked comes once) and asks a person all of it, and the run ends\n`awaiting_input`. When the person has answered, the next run has every planner plan again with all the questions\nand all the answers, whichever of them asked, and no planner may ask again. The judge sees these answers and may\nask once after reading the drafts. The run ends `awaiting_input` with\ndrafts kept, and the judge continues with the answers and drafts. If cached drafts cannot be read, planners run\nagain. With no questions, the panel plans and the judge judges in one run.\n\nTakes effect when the reconciler next queues a planning run (the first one, a re-plan after the plan is sent\nback, or the run after the planners' questions are answered): an active run keeps what it started with. Status\nand phase do not change. Also chosen when the story starts (`startStory`).\n",
+        "description": "`standard` plans the story with one planner, as before. `panel` has three cheaper planners (the models\n`GET /models` lists under `planPanel.panelists`) each plan it on their own and in parallel, then a judge (the\nfirst of `planPanel.judge.models` the owner's Copilot account may use) reads and rates the drafts from 1 to 10\nand writes the final plan (`GET /stories/{key}/plan-panels`). A panel run\ncosts more than a planner's: its cap and its deadline are the planning phase's times two, and the story's own\nbudget is still the hard stop. The model chosen for the `planning` slot is not used in panel mode.\n\nThe panel asks a person in at most two rounds, and only when it must. A planner that has questions asks them\ninstead of planning; the cheapest available completed panel model merges what\nthey asked (a question several of them asked comes once) and asks a person all of it, and the run ends\n`awaiting_input`. When the person has answered, the next run has every planner plan again with all the questions\nand all the answers, whichever of them asked, and no planner may ask again. The judge sees these answers and may\nask once after seeing the drafts. The run ends `awaiting_input` with\ndrafts kept, and the judge continues with the answers and drafts. If cached drafts cannot be read, planners run\nagain. With no questions, the panel plans and the judge judges in one run.\n\nTakes effect when the reconciler next queues a planning run (the first one, a re-plan after the plan is sent\nback, or the run after the planners' questions are answered): an active run keeps what it started with. Status\nand phase do not change. Also chosen when the story starts (`startStory`).\n",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SetStoryPlanningModeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The story, at its new version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Story"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/stories/{key}/implementation-mode": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/StoryKey"
+        }
+      ],
+      "post": {
+        "operationId": "setStoryImplementationMode",
+        "tags": ["stories"],
+        "summary": "Choose how the story is implemented: one run per work package, or one session for all of them.",
+        "description": "`standard` implements each work package in a run of its own, in its own repository, as before. `session`\nimplements every package that is not delivered in one run: a lead agent checks out every repository of the\nplan, settles the contract between them first and hands each package to its repository's implementer (design\nD27, §6 \"Implementation session\"). Rework and CI fixes are one run per package in either mode.\n\nTakes effect when the reconciler next dispatches an implementation run: an active run keeps what it started\nwith. Status and phase do not change. Also chosen when the story starts (`startStory`).\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetStoryImplementationModeRequest"
               }
             }
           }
@@ -9649,7 +9706,7 @@
       "delete": {
         "operationId": "deleteFeedbackTopic",
         "tags": ["feedback"],
-        "summary": "Delete a feedback topic (Product team, or author while still `to_look`).",
+        "summary": "Delete a feedback topic (anyone allowed on Ahoy, in an active section).",
         "responses": {
           "204": {
             "description": "Deleted."
@@ -9743,7 +9800,7 @@
         "operationId": "createFeedbackJiraIssue",
         "tags": ["feedback"],
         "summary": "Create a Jira issue from a feedback topic and move the topic to `looked` (Product team only).",
-        "description": "Creates the issue with the team's Jira settings (summary prefix and fixed fields, as a follow-up's issue takes\nthem), labelled `ahoy-feedback`, naming the stakeholder and the section. Once: `409 invalid_state` when the topic\nis already linked to a Jira issue. `503 unavailable` when Jira is not set up or refuses. Writes to Jira; 0 AIU.\n",
+        "description": "Creates the issue with the team's Jira settings (summary prefix and fixed fields, as a follow-up's issue takes\nthem), labelled `ahoy-feedback`, naming the stakeholder and the section. Once: `409 invalid_state` when the topic\nis already linked to a Jira issue. If a prior create response was lost and Jira has not indexed the issue yet,\nAhoy refuses another POST; send `confirmNoIssue: true` only after confirming in Jira that the issue was not\ncreated. `503 unavailable` when Jira is not set up or refuses. Writes to Jira; 0 AIU.\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -10209,7 +10266,17 @@
         "operationId": "createFeedbackJiraDraftIssue",
         "tags": ["feedback"],
         "summary": "Create a ready draft in Jira and link it to its topic, which moves to `looked` (Product team only).",
-        "description": "Creates the issue with the server's Jira credentials and the team's Jira settings (summary prefix and fixed\nfields), labelled `ahoy-feedback` and `ahoy-draft-<id>`: a story as a meeting draft's (criteria in the checklist),\na defect as its summary, steps, expected and actual result, environment, screenshots and open questions; both\nname the stakeholder and the section. Then the topic's outcome is `jira` with the new key. Once only: a draft\nalready created answers its issue. Writes to Jira; 0 AIU.\n\n`409 invalid_state` when the draft is not `ready`, has no Jira project, its topic is already linked to a Jira\nissue or its section is archived; `503 unavailable` when Jira is not configured or refuses (the draft stays\n`ready` and the topic unchanged).\n",
+        "description": "Creates the issue with the server's Jira credentials and the team's Jira settings (summary prefix and fixed\nfields), labelled `ahoy-feedback` and `ahoy-draft-<id>`: a story as a meeting draft's (criteria in the checklist),\na defect as its summary, steps, expected and actual result, environment, screenshots and open questions; both\nname the stakeholder and the section. Then the topic's outcome is `jira` with the new key. Once only: a draft\nalready created answers its issue. Writes to Jira; 0 AIU.\n\nIf a prior create response was lost and Jira has not indexed the issue yet, Ahoy refuses another POST; send\n`confirmNoIssue: true` only after confirming in Jira that the issue was not created.\n`409 invalid_state` when the draft is not `ready`, has no Jira project, its topic is already linked to a Jira\nissue or its section is archived; `503 unavailable` when Jira is not configured or refuses (the draft stays\n`ready` and the topic unchanged).\n",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFeedbackJiraDraftIssueRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "The draft, created; read the topic again for its outcome.",
@@ -10944,15 +11011,28 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The oldest of `activeRunIds`, or null when no run is active."
+          },
+          "activeRunIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunId"
+            },
+            "description": "Every queued or running run of the story, oldest first. More than one only in implementation, where work packages of different repositories run at once (D16). Always sent by this server; a server older than parallel work packages sends none, which is `currentRunId` alone. `stop` and `cancel` end them all."
           },
           "planningMode": {
             "$ref": "#/components/schemas/PlanningMode",
             "description": "How the story is planned. Always sent by this server; a server older than the plan panel sends none, which is `standard`."
           },
+          "implementationMode": {
+            "$ref": "#/components/schemas/ImplementationMode",
+            "description": "How the story is implemented. Always sent by this server; a server older than the implementation session sends none, which is `standard`."
+          },
           "blindJudge": {
             "type": "boolean",
-            "description": "Historical response field; older servers used it to report whether the judge planned independently."
+            "default": false,
+            "description": "Historical story setting; ignored for new and resumed panel runs."
           },
           "followUp": {
             "oneOf": [
@@ -11206,6 +11286,10 @@
           "planningMode": {
             "$ref": "#/components/schemas/PlanningMode",
             "description": "How the story is planned: `standard` (the default) with one planner, or `panel` with a panel of planners and a judge (`setStoryPlanningMode` describes it). Can be changed later with `setStoryPlanningMode`."
+          },
+          "implementationMode": {
+            "$ref": "#/components/schemas/ImplementationMode",
+            "description": "How the story is implemented: `standard` (the default) one run per work package, or `session` one run for all of them (`setStoryImplementationMode` describes it). Can be changed later with `setStoryImplementationMode`."
           }
         }
       },
@@ -11844,6 +11928,9 @@
           },
           "planningMode": {
             "$ref": "#/components/schemas/PlanningMode"
+          },
+          "implementationMode": {
+            "$ref": "#/components/schemas/ImplementationMode"
           },
           "imageIds": {
             "type": "array",
@@ -12618,6 +12705,29 @@
           }
         }
       },
+      "ImplementationMode": {
+        "type": "string",
+        "enum": ["standard", "session"],
+        "description": "`standard`: one run per work package. `session`: one run delivers every package not delivered, a lead agent handing each to its repository's implementer (D27)."
+      },
+      "SetStoryImplementationModeRequest": {
+        "type": "object",
+        "required": ["expectedVersion", "implementationMode"],
+        "additionalProperties": false,
+        "properties": {
+          "expectedVersion": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "implementationMode": {
+            "$ref": "#/components/schemas/ImplementationMode"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
       "PlanPanelSource": {
         "type": "string",
         "enum": ["built_in", "settings", "deployment"],
@@ -12890,7 +13000,7 @@
           "summary": {
             "type": ["string", "null"],
             "maxLength": 6000,
-            "description": "How the judge says the drafts compare and what it did about them; historical records may compare them with its own initial plan."
+            "description": "How the judge says the drafts compare with its own plan and what it did about it."
           },
           "ratingsProblem": {
             "type": ["string", "null"],
@@ -12907,11 +13017,11 @@
                 "type": "null"
               }
             ],
-            "description": "Where the judge put its own questions to a person, when the run ended there. `plan` and the initial-plan sequence are retained for historical records; `compare` is after it reads the drafts. Null otherwise."
+            "description": "Where the judge put its own questions to a person, when the run ended there: `plan` before it wrote its own plan, `compare` after it read the drafts. Null otherwise."
           },
           "planChanged": {
             "type": ["boolean", "null"],
-            "description": "Whether drafts changed the judge's own plan in a historical blind-judge run; null otherwise."
+            "description": "Whether drafts changed the blind judge's own plan; null for a direct judge or unrated drafts."
           },
           "changes": {
             "type": ["string", "null"],
@@ -12921,7 +13031,7 @@
           "judgeFirstPlan": {
             "type": ["string", "null"],
             "maxLength": 200000,
-            "description": "The judge's initial implementation plan from a historical blind-judge run; only in `getRunPlanPanel`, null when not present."
+            "description": "The judge's own implementation plan, written before it saw a draft; only in `getRunPlanPanel`, null when it asked first or wrote none."
           },
           "members": {
             "type": "array",
@@ -14662,6 +14772,7 @@
           "reworkRounds",
           "followUps",
           "runKinds",
+          "implementationModes",
           "waits",
           "insights"
         ],
@@ -15254,6 +15365,63 @@
                   "$ref": "#/components/schemas/MetricsCount"
                 },
                 "nanoAiu": {
+                  "$ref": "#/components/schemas/MetricsCount"
+                }
+              }
+            }
+          },
+          "implementationModes": {
+            "type": "array",
+            "description": "The two implementation modes side by side (D27's trial): the stories whose first implementation run was created in the period, `session` when at least one session implemented them, measured from that run to their first arrival at the delivery gate (or the end of the period). Spend is the implementation and review runs' in that time; findings are the review's.",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "mode",
+                "stories",
+                "atDeliveryGate",
+                "medianSecondsToDeliveryGate",
+                "nanoAiu",
+                "medianNanoAiu",
+                "ciFixes",
+                "reworkRounds",
+                "findings",
+                "sessionRuns"
+              ],
+              "properties": {
+                "mode": {
+                  "type": "string",
+                  "enum": ["standard", "session"]
+                },
+                "stories": {
+                  "$ref": "#/components/schemas/MetricsCount"
+                },
+                "atDeliveryGate": {
+                  "$ref": "#/components/schemas/MetricsCount"
+                },
+                "medianSecondsToDeliveryGate": {
+                  "type": ["integer", "null"],
+                  "minimum": 0
+                },
+                "nanoAiu": {
+                  "$ref": "#/components/schemas/MetricsCount"
+                },
+                "medianNanoAiu": {
+                  "type": ["integer", "null"],
+                  "minimum": 0
+                },
+                "ciFixes": {
+                  "$ref": "#/components/schemas/MetricsCount"
+                },
+                "reworkRounds": {
+                  "$ref": "#/components/schemas/MetricsCount"
+                },
+                "findings": {
+                  "$ref": "#/components/schemas/MetricsCount"
+                },
+                "sessionRuns": {
                   "$ref": "#/components/schemas/MetricsCount"
                 }
               }
@@ -24290,6 +24458,20 @@
           "description": {
             "type": "string",
             "maxLength": 8000
+          },
+          "confirmNoIssue": {
+            "type": "boolean",
+            "description": "For a retry after an empty recovery search, explicitly attest that the previous create did not succeed."
+          }
+        }
+      },
+      "CreateFeedbackJiraDraftIssueRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "confirmNoIssue": {
+            "type": "boolean",
+            "description": "For a retry after an empty recovery search, explicitly attest that the previous create did not succeed."
           }
         }
       },

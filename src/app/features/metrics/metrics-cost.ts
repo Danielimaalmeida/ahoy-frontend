@@ -15,6 +15,7 @@ import {
 import { EmptyState } from '@ui/empty-state/empty-state';
 import { Panel, PanelBody, PanelHead } from '@ui/panel/panel';
 import { Api, Key, Table } from '@ui/table/table';
+import { MetricsImplementationModes } from './metrics-implementation-modes';
 import { MetricsPlanPanels } from './metrics-plan-panels';
 import { MetricsStore } from './metrics-store';
 
@@ -27,6 +28,7 @@ const NEAR_CAP_PERCENT = 90;
   imports: [
     RouterLink,
     EmptyState,
+    MetricsImplementationModes,
     MetricsPlanPanels,
     Panel,
     PanelBody,
@@ -280,6 +282,8 @@ const NEAR_CAP_PERCENT = 90;
         </ah-panel>
 
         <ah-metrics-plan-panels />
+
+        <ah-metrics-implementation-modes />
       </div>
     }
   `,

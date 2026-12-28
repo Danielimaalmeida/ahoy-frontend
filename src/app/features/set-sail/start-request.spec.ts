@@ -27,6 +27,7 @@ function values(
     title: '',
     budget: '25',
     planningMode: 'standard',
+    implementationMode: 'standard',
     models: {
       planning: BLANK,
       implementation: BLANK,
@@ -169,6 +170,19 @@ describe('the request the form sends', () => {
       models: { review: { model: 'gpt-5.6-terra' } },
       planningMode: 'panel',
     });
+  });
+
+  it('carries `implementationMode` only for a session, so a standard story is started as before (D27)', () => {
+    expect(
+      buildStartRequest(values({ implementationMode: 'session' }))
+    ).toStrictEqual({
+      key: 'PROJ-145',
+      budgetNanoAiu: 25_000_000_000,
+      implementationMode: 'session',
+    });
+    expect(
+      buildStartRequest(values({ implementationMode: 'standard' }))
+    ).not.toHaveProperty('implementationMode');
   });
 
   it('still refuses a form with a bad key, whatever the planning mode', () => {

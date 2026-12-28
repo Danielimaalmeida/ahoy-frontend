@@ -305,6 +305,7 @@ import type {
   SetStoryBudgetRequest,
   SetStoryModelsRequest,
   SetStoryPlanningModeRequest,
+  SetStoryImplementationModeRequest,
   StartStoryRequest,
   StopStoryRequest,
   CancelStoryRequest,
@@ -1182,6 +1183,23 @@ export class ApiClient {
     return this.post(
       'setStoryPlanningMode',
       `/stories/${segment(key)}/planning-mode`,
+      body,
+      isStory
+    );
+  }
+
+  /**
+   * Chooses how the story is implemented (D27): one run per work package (`standard`) or one session for all of them
+   * (`session`). It applies from the next implementation dispatch; the story's status and phase do not change. The
+   * answer (202) is the story.
+   */
+  setStoryImplementationMode(
+    key: string,
+    body: SetStoryImplementationModeRequest
+  ): Promise<ApiResult<Story>> {
+    return this.post(
+      'setStoryImplementationMode',
+      `/stories/${segment(key)}/implementation-mode`,
       body,
       isStory
     );

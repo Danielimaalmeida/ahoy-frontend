@@ -170,6 +170,7 @@ import decideWorkPackage from '@testing/fixtures/decideWorkPackage.json';
 import setStoryBudget from '@testing/fixtures/setStoryBudget.json';
 import setStoryModels from '@testing/fixtures/setStoryModels.json';
 import setStoryPlanningMode from '@testing/fixtures/setStoryPlanningMode.json';
+import setStoryImplementationMode from '@testing/fixtures/setStoryImplementationMode.json';
 import getPlanPanelMetrics from '@testing/fixtures/getPlanPanelMetrics.json';
 import getRunPlanPanel from '@testing/fixtures/getRunPlanPanel.json';
 import listStoryPlanPanels from '@testing/fixtures/listStoryPlanPanels.json';
@@ -398,6 +399,7 @@ const CLIENT_OPERATIONS: readonly (readonly [string, unknown])[] = [
   ['getStoryModels', getStoryModels],
   ['setStoryModels', setStoryModels],
   ['setStoryPlanningMode', setStoryPlanningMode],
+  ['setStoryImplementationMode', setStoryImplementationMode],
   ['listStoryRuns', listStoryRuns],
   ['listStoryPlanPanels', listStoryPlanPanels],
   ['getRunPlanPanel', getRunPlanPanel],
@@ -641,7 +643,7 @@ describe('the contract (openapi/ahoy-v1.yaml, through its JSON mirror)', () => {
     ];
     expect(members(inTheContract)).toEqual(members(expected));
     expect(CLIENT_OPERATIONS.length + NO_CONTENT_OPERATIONS.length + 8).toBe(
-      224
+      225
     );
   });
 
@@ -811,6 +813,7 @@ describe('each fixture is a valid successful answer of its operation', () => {
       'setStoryBudget',
       'setStoryModels',
       'setStoryPlanningMode',
+      'setStoryImplementationMode',
       'answerQuestion',
       'decideHumanGate',
       'decideWorkPackage',
@@ -1016,6 +1019,33 @@ describe('the request bodies the client sends', () => {
     ).toEqual([]);
     expect(
       requestViolations('startStory', { ...body, planningMode: 'duo' })
+    ).not.toEqual([]);
+  });
+
+  it('are valid for setStoryImplementationMode with and without a reason, and refuse an unknown mode', () => {
+    expect(
+      requestViolations('setStoryImplementationMode', {
+        expectedVersion: 9,
+        implementationMode: 'session',
+      })
+    ).toEqual([]);
+    expect(
+      requestViolations('setStoryImplementationMode', {
+        expectedVersion: 9,
+        implementationMode: 'standard',
+        reason: 'Back to one run per package',
+      })
+    ).toEqual([]);
+    expect(
+      requestViolations('setStoryImplementationMode', {
+        expectedVersion: 9,
+      }).join('\n')
+    ).toContain('implementationMode');
+    expect(
+      requestViolations('setStoryImplementationMode', {
+        expectedVersion: 9,
+        implementationMode: 'panel',
+      })
     ).not.toEqual([]);
   });
 

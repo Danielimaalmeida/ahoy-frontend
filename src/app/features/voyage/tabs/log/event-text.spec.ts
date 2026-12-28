@@ -156,6 +156,28 @@ describe('eventText: the types whose payload is confirmed', () => {
     });
   });
 
+  it('shows a session with its packages, and a run that is not one with why (D27)', () => {
+    const session = event('run.queued', {
+      runId: 'r-05',
+      phase: 'implementation',
+      agent: 'implementation-lead',
+      model: 'claude-sonnet-5',
+      session: true,
+      workPackages: ['WP1', 'WP2', 7],
+    });
+    expect(eventText(session).details).toMatch(/^Session: WP1, WP2 · /);
+    const single = event('run.queued', {
+      runId: 'r-06',
+      phase: 'implementation',
+      agent: 'ahoy-backend-developer',
+      workPackage: 'WP3',
+      sessionSkipped: 'rework is one run per package: WP3',
+    });
+    expect(eventText(single).details).toMatch(
+      /^WP3 · .* · not a session: rework is one run per package: WP3$/
+    );
+  });
+
   it("says a model or effort the run was not given is the agent's own", () => {
     const queued = event('run.queued', {
       runId: 'r-04',

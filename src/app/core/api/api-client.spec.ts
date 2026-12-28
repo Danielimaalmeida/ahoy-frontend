@@ -30,6 +30,7 @@ import getPlanPanelMetrics from '@testing/fixtures/getPlanPanelMetrics.json';
 import getRunPlanPanel from '@testing/fixtures/getRunPlanPanel.json';
 import listStoryPlanPanels from '@testing/fixtures/listStoryPlanPanels.json';
 import setStoryPlanningMode from '@testing/fixtures/setStoryPlanningMode.json';
+import setStoryImplementationMode from '@testing/fixtures/setStoryImplementationMode.json';
 import getStoryState from '@testing/fixtures/getStoryState.json';
 import listAgentDiagnoses from '@testing/fixtures/listAgentDiagnoses.json';
 import listKnowledgeReviews from '@testing/fixtures/listKnowledgeReviews.json';
@@ -335,6 +336,21 @@ const CASES: readonly Case[] = [
     reply: setStoryPlanningMode,
     status: 202,
     value: setStoryPlanningMode,
+    problem: 'stale_version',
+  },
+  {
+    op: 'setStoryImplementationMode',
+    call: (api) =>
+      api.setStoryImplementationMode('PROJ-123', {
+        expectedVersion: 9,
+        implementationMode: 'session',
+      }),
+    method: 'POST',
+    url: '/api/v1/stories/PROJ-123/implementation-mode',
+    body: { expectedVersion: 9, implementationMode: 'session' },
+    reply: setStoryImplementationMode,
+    status: 202,
+    value: setStoryImplementationMode,
     problem: 'stale_version',
   },
   {
@@ -965,6 +981,7 @@ describe('ApiClient', () => {
         'getStoryModels',
         'setStoryModels',
         'setStoryPlanningMode',
+        'setStoryImplementationMode',
         'listStoryRuns',
         'listStoryPlanPanels',
         'getRunPlanPanel',

@@ -492,6 +492,15 @@ function exercise(server: MockAhoyServer, advance: (ms: number) => void): void {
     expectedVersion: version('PROJ-097'),
     planningMode: 'panel',
   });
+  post('/stories/PANEL-1/implementation-mode', {
+    expectedVersion: version('PANEL-1'),
+    implementationMode: 'session',
+    reason: 'Both sides of the API at once',
+  });
+  post('/stories/PANEL-1/implementation-mode', {
+    expectedVersion: version('PANEL-1'),
+    implementationMode: 'together',
+  });
 
   // Meetings: the seeded Finance sync, a topic and notes through every command, and the carry-over at the end.
   const patch = (path: string, body: unknown) =>
@@ -640,6 +649,7 @@ describe('the mock against openapi/ahoy-v1.yaml', () => {
       'getStoryModels',
       'setStoryModels',
       'setStoryPlanningMode',
+      'setStoryImplementationMode',
       'listStoryRuns',
       'listStoryPlanPanels',
       'getRunPlanPanel',

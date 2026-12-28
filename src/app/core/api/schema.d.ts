@@ -128,7 +128,9 @@ export interface paths {
      *     at a ceiling, with its diagnosis, when it ended and what ended it (`endedBy`). `gates`: every automated gate
      *     verdict. `errors`: the grouped errors; a poll of a pull request whose CI is still running is not one. `waits`:
      *     every wait on a person (answers, a human gate's decision, a halt to end) with its start, end, outcome and
-     *     seconds. Same period and filters as `GET /metrics`. No story text or agent output is exported; messages are
+     *     seconds. `implementation`: each story whose implementation started in the period, with its mode (D27) and its
+     *     time to the delivery gate, spend, CI fixes, rework rounds and review findings until then. Same period and
+     *     filters as `GET /metrics`. No story text or agent output is exported; messages are
      *     untrusted text.
      */
     readonly get: operations['exportMetrics'];
@@ -682,8 +684,7 @@ export interface paths {
      * @description `standard` plans the story with one planner, as before. `panel` has three cheaper planners (the models
      *     `GET /models` lists under `planPanel.panelists`) each plan it on their own and in parallel, then a judge (the
      *     first of `planPanel.judge.models` the owner's Copilot account may use) reads and rates the drafts from 1 to 10
-     *     and writes the final plan (`GET /stories/{key}/plan-panels`). The judge reads the drafts before writing its final
-     *     plan. A panel run
+     *     and writes the final plan (`GET /stories/{key}/plan-panels`). A panel run
      *     costs more than a planner's: its cap and its deadline are the planning phase's times two, and the story's own
      *     budget is still the hard stop. The model chosen for the `planning` slot is not used in panel mode.
      *
@@ -692,7 +693,7 @@ export interface paths {
      *     they asked (a question several of them asked comes once) and asks a person all of it, and the run ends
      *     `awaiting_input`. When the person has answered, the next run has every planner plan again with all the questions
      *     and all the answers, whichever of them asked, and no planner may ask again. The judge sees these answers and may
-     *     ask once after reading the drafts. The run ends `awaiting_input` with
+     *     ask once after seeing the drafts. The run ends `awaiting_input` with
      *     drafts kept, and the judge continues with the answers and drafts. If cached drafts cannot be read, planners run
      *     again. With no questions, the panel plans and the judge judges in one run.
      *
@@ -701,6 +702,34 @@ export interface paths {
      *     and phase do not change. Also chosen when the story starts (`startStory`).
      */
     readonly post: operations['setStoryPlanningMode'];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly '/stories/{key}/implementation-mode': {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly key: components['parameters']['StoryKey'];
+      };
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /**
+     * Choose how the story is implemented: one run per work package, or one session for all of them.
+     * @description `standard` implements each work package in a run of its own, in its own repository, as before. `session`
+     *     implements every package that is not delivered in one run: a lead agent checks out every repository of the
+     *     plan, settles the contract between them first and hands each package to its repository's implementer (design
+     *     D27, §6 "Implementation session"). Rework and CI fixes are one run per package in either mode.
+     *
+     *     Takes effect when the reconciler next dispatches an implementation run: an active run keeps what it started
+     *     with. Status and phase do not change. Also chosen when the story starts (`startStory`).
+     */
+    readonly post: operations['setStoryImplementationMode'];
     readonly delete?: never;
     readonly options?: never;
     readonly head?: never;
@@ -4415,7 +4444,7 @@ export interface paths {
     readonly get?: never;
     readonly put?: never;
     readonly post?: never;
-    /** Delete a feedback topic (Product team, or author while still `to_look`). */
+    /** Delete a feedback topic (anyone allowed on Ahoy, in an active section). */
     readonly delete: operations['deleteFeedbackTopic'];
     readonly options?: never;
     readonly head?: never;
@@ -4457,7 +4486,9 @@ export interface paths {
      * Create a Jira issue from a feedback topic and move the topic to `looked` (Product team only).
      * @description Creates the issue with the team's Jira settings (summary prefix and fixed fields, as a follow-up's issue takes
      *     them), labelled `ahoy-feedback`, naming the stakeholder and the section. Once: `409 invalid_state` when the topic
-     *     is already linked to a Jira issue. `503 unavailable` when Jira is not set up or refuses. Writes to Jira; 0 AIU.
+     *     is already linked to a Jira issue. If a prior create response was lost and Jira has not indexed the issue yet,
+     *     Ahoy refuses another POST; send `confirmNoIssue: true` only after confirming in Jira that the issue was not
+     *     created. `503 unavailable` when Jira is not set up or refuses. Writes to Jira; 0 AIU.
      */
     readonly post: operations['createFeedbackJiraIssue'];
     readonly delete?: never;
@@ -4606,6 +4637,8 @@ export interface paths {
      *     name the stakeholder and the section. Then the topic's outcome is `jira` with the new key. Once only: a draft
      *     already created answers its issue. Writes to Jira; 0 AIU.
      *
+     *     If a prior create response was lost and Jira has not indexed the issue yet, Ahoy refuses another POST; send
+     *     `confirmNoIssue: true` only after confirming in Jira that the issue was not created.
      *     `409 invalid_state` when the draft is not `ready`, has no Jira project, its topic is already linked to a Jira
      *     issue or its section is archived; `503 unavailable` when Jira is not configured or refuses (the draft stays
      *     `ready` and the topic unchanged).
@@ -4775,10 +4808,18 @@ export interface components {
       readonly spentNanoAiu: components['schemas']['NanoAiu'];
       /** @description Control-repo commit (agents, skills, phase rules) pinned for the story's life. */
       readonly controlSha: string;
+      /** @description The oldest of `activeRunIds`, or null when no run is active. */
       readonly currentRunId: components['schemas']['RunId'] | null;
+      /** @description Every queued or running run of the story, oldest first. More than one only in implementation, where work packages of different repositories run at once (D16). Always sent by this server; a server older than parallel work packages sends none, which is `currentRunId` alone. `stop` and `cancel` end them all. */
+      readonly activeRunIds?: readonly components['schemas']['RunId'][];
       /** @description How the story is planned. Always sent by this server; a server older than the plan panel sends none, which is `standard`. */
       readonly planningMode?: components['schemas']['PlanningMode'];
-      /** @description Historical response field; older servers used it to report whether the judge planned independently. */
+      /** @description How the story is implemented. Always sent by this server; a server older than the implementation session sends none, which is `standard`. */
+      readonly implementationMode?: components['schemas']['ImplementationMode'];
+      /**
+       * @description Historical story setting; ignored for new and resumed panel runs.
+       * @default false
+       */
       readonly blindJudge?: boolean;
       /** @description Set when the story is a follow-up voyage of a done story; null for any other. Absent from an older server. */
       readonly followUp?: components['schemas']['StoryFollowUp'] | null;
@@ -4860,6 +4901,8 @@ export interface components {
       readonly models?: components['schemas']['ModelPlanRequest'];
       /** @description How the story is planned: `standard` (the default) with one planner, or `panel` with a panel of planners and a judge (`setStoryPlanningMode` describes it). Can be changed later with `setStoryPlanningMode`. */
       readonly planningMode?: components['schemas']['PlanningMode'];
+      /** @description How the story is implemented: `standard` (the default) one run per work package, or `session` one run for all of them (`setStoryImplementationMode` describes it). Can be changed later with `setStoryImplementationMode`. */
+      readonly implementationMode?: components['schemas']['ImplementationMode'];
     };
     readonly StopStoryRequest: {
       readonly expectedVersion: components['schemas']['Version'];
@@ -5044,6 +5087,7 @@ export interface components {
       readonly budgetNanoAiu: number;
       readonly models?: components['schemas']['ModelPlanRequest'];
       readonly planningMode?: components['schemas']['PlanningMode'];
+      readonly implementationMode?: components['schemas']['ImplementationMode'];
       /** @description Screenshots the actor attached to this story with `POST /stories/{key}/follow-up-images`, in the order they are shown. Each must be the actor's own, for this story and not used yet, else `400 validation_failed`. */
       readonly imageIds?: readonly string[];
       /** @constant */
@@ -5301,6 +5345,16 @@ export interface components {
       readonly reason?: string;
     };
     /**
+     * @description `standard`: one run per work package. `session`: one run delivers every package not delivered, a lead agent handing each to its repository's implementer (D27).
+     * @enum {string}
+     */
+    readonly ImplementationMode: 'standard' | 'session';
+    readonly SetStoryImplementationModeRequest: {
+      readonly expectedVersion: components['schemas']['Version'];
+      readonly implementationMode: components['schemas']['ImplementationMode'];
+      readonly reason?: string;
+    };
+    /**
      * @description Where a plan panel comes from: `built_in` (the code's), `settings` (Team settings › Phases) or `deployment` (`AHOY_PHASE_CONFIG`'s `planning.planPanel`, which wins and which the team settings cannot change).
      * @enum {string}
      */
@@ -5374,17 +5428,17 @@ export interface components {
           components['schemas']['ReasoningEffort'] | null;
         readonly usage: components['schemas']['Usage'];
       } | null;
-      /** @description How the judge says the drafts compare and what it did about them; historical records may compare them with its own initial plan. */
+      /** @description How the judge says the drafts compare with its own plan and what it did about it. */
       readonly summary: string | null;
       /** @description Why the judge's ratings could not be used, when they could not; then no draft has a score. */
       readonly ratingsProblem: string | null;
-      /** @description Where the judge put its own questions to a person, when the run ended there. `plan` and the initial-plan sequence are retained for historical records; `compare` is after it reads the drafts. Null otherwise. */
+      /** @description Where the judge put its own questions to a person, when the run ended there: `plan` before it wrote its own plan, `compare` after it read the drafts. Null otherwise. */
       readonly judgeAsked: ('plan' | 'compare') | null;
-      /** @description Whether drafts changed the judge's own plan in a historical blind-judge run; null otherwise. */
+      /** @description Whether drafts changed the blind judge's own plan; null for a direct judge or unrated drafts. */
       readonly planChanged: boolean | null;
       /** @description What changed in the judge's plan and which draft changed it; null when nothing changed or nothing was rated. */
       readonly changes: string | null;
-      /** @description The judge's initial implementation plan from a historical blind-judge run; only in `getRunPlanPanel`, null when not present. */
+      /** @description The judge's own implementation plan, written before it saw a draft; only in `getRunPlanPanel`, null when it asked first or wrote none. */
       readonly judgeFirstPlan?: string | null;
       readonly members: readonly components['schemas']['PlanPanelMember'][];
     };
@@ -6123,6 +6177,20 @@ export interface components {
           | 'repair';
         readonly runs: components['schemas']['MetricsCount'];
         readonly nanoAiu: components['schemas']['MetricsCount'];
+      }[];
+      /** @description The two implementation modes side by side (D27's trial): the stories whose first implementation run was created in the period, `session` when at least one session implemented them, measured from that run to their first arrival at the delivery gate (or the end of the period). Spend is the implementation and review runs' in that time; findings are the review's. */
+      readonly implementationModes: readonly {
+        /** @enum {string} */
+        readonly mode: 'standard' | 'session';
+        readonly stories: components['schemas']['MetricsCount'];
+        readonly atDeliveryGate: components['schemas']['MetricsCount'];
+        readonly medianSecondsToDeliveryGate: number | null;
+        readonly nanoAiu: components['schemas']['MetricsCount'];
+        readonly medianNanoAiu: number | null;
+        readonly ciFixes: components['schemas']['MetricsCount'];
+        readonly reworkRounds: components['schemas']['MetricsCount'];
+        readonly findings: components['schemas']['MetricsCount'];
+        readonly sessionRuns: components['schemas']['MetricsCount'];
       }[];
       readonly waits: readonly {
         /** @enum {string} */
@@ -8917,6 +8985,12 @@ export interface components {
       readonly issueType: components['schemas']['FeedbackJiraIssueType'];
       readonly summary: string;
       readonly description: string;
+      /** @description For a retry after an empty recovery search, explicitly attest that the previous create did not succeed. */
+      readonly confirmNoIssue?: boolean;
+    };
+    readonly CreateFeedbackJiraDraftIssueRequest: {
+      /** @description For a retry after an empty recovery search, explicitly attest that the previous create did not succeed. */
+      readonly confirmNoIssue?: boolean;
     };
     readonly AddFeedbackToMeetingRequest: {
       /** Format: uuid */
@@ -9076,7 +9150,8 @@ export interface operations {
   readonly exportMetrics: {
     readonly parameters: {
       readonly query: {
-        readonly table: 'runs' | 'halts' | 'gates' | 'errors' | 'waits';
+        readonly table:
+          'runs' | 'halts' | 'gates' | 'errors' | 'waits' | 'implementation';
         readonly format?: 'csv' | 'json';
         /** @description Start of the period (inclusive). Defaults to 30 days before `to`. */
         readonly from?: components['parameters']['MetricsFrom'];
@@ -9833,6 +9908,37 @@ export interface operations {
     readonly requestBody: {
       readonly content: {
         readonly 'application/json': components['schemas']['SetStoryPlanningModeRequest'];
+      };
+    };
+    readonly responses: {
+      /** @description The story, at its new version. */
+      readonly 202: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly 'application/json': components['schemas']['Story'];
+        };
+      };
+      readonly 400: components['responses']['Problem'];
+      readonly 401: components['responses']['Problem'];
+      readonly 403: components['responses']['Problem'];
+      readonly 404: components['responses']['Problem'];
+      readonly 409: components['responses']['Problem'];
+    };
+  };
+  readonly setStoryImplementationMode: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path: {
+        readonly key: components['parameters']['StoryKey'];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly 'application/json': components['schemas']['SetStoryImplementationModeRequest'];
       };
     };
     readonly responses: {
@@ -15657,7 +15763,11 @@ export interface operations {
       };
       readonly cookie?: never;
     };
-    readonly requestBody?: never;
+    readonly requestBody?: {
+      readonly content: {
+        readonly 'application/json': components['schemas']['CreateFeedbackJiraDraftIssueRequest'];
+      };
+    };
     readonly responses: {
       /** @description The draft, created; read the topic again for its outcome. */
       readonly 200: {

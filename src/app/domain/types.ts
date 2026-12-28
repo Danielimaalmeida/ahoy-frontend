@@ -6,6 +6,7 @@
  *
  * Every field is `readonly`. AIU amounts are integer nano-AIU (1 AIU = 1_000_000_000).
  */
+import type { ImplementationMode } from './implementation-mode';
 import type { PlanningMode } from './planning-mode';
 
 /** Lifecycle status of a voyage (`Story` in the API). */
@@ -153,10 +154,14 @@ export interface Story {
   readonly spentNanoAiu: number;
   readonly controlSha: string;
   readonly currentRunId: string | null;
+  /** Every active run, oldest first (D16). Absent from a server older than parallel packages: `currentRunId` alone. */
+  readonly activeRunIds?: readonly string[];
   /** How the story is planned. Absent from a server older than the plan panel, which plans by one planner. */
   readonly planningMode?: PlanningMode;
   /** Historical response field; retained so records from older servers remain readable. */
   readonly blindJudge?: boolean;
+  /** How the story is implemented (D27). Absent from a server older than sessions, which runs one run per package. */
+  readonly implementationMode?: ImplementationMode;
   /** Set when the story continues a done one (a follow-up voyage); absent or null for a root story. */
   readonly followUp?: StoryFollowUp | null;
   /** What Jira calls the story's issue ("Story", "Bug"); null before intake reads it, absent from an older server. */
