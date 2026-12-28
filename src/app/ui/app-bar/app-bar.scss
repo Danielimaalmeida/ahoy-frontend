@@ -7,7 +7,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  height: 56px;
+  height: var(--app-bar-height);
   padding: 0 var(--space-5) 0 var(--space-5);
   box-sizing: border-box;
   background: var(--surface);
@@ -78,6 +78,7 @@ svg {
 }
 
 .bar__live {
+  position: relative;
   margin-right: var(--space-2);
 
   .ah-live {
@@ -241,7 +242,23 @@ svg {
   }
 
   .bar__live .ah-live {
-    font-size: 0;
+    gap: 0;
+  }
+
+  .bar__live .ah-badge {
+    gap: 0;
+    width: var(--badge-height);
+    padding: 0;
+    justify-content: center;
+  }
+
+  .bar__live-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .bar__end {

@@ -45,8 +45,24 @@ describe('edgePath', () => {
     expect(path?.labelAt).toEqual({ x: 380, y: 80 + BACK_DROP });
   });
 
-  it('leaves a send-back undrawn when the nodes are not on one row', () => {
+  it('leaves a send-back undrawn when stacked in one lane or in a single-column layout', () => {
     expect(edgePath(box(0, 200), box(0, 0), true, null)).toBeNull();
+    expect(edgePath(box(0, 200), box(0, 0), true, 140, true)).toBeNull();
+    expect(edgePath(box(400, 0), box(200, 0), true, null, true)).toBeNull();
+  });
+
+  it('draws a cross-lane send-back from a lower lane up to an earlier lane with its label in the lane gap', () => {
+    const aligned = edgePath(box(0, 200), box(0, 0), true, 140);
+    expect(aligned).toEqual({
+      d: 'M40,200 L40,82',
+      labelAt: { x: 40, y: 140 },
+    });
+
+    const offset = edgePath(box(400, 200), box(0, 0), true, 140);
+    expect(offset?.d.startsWith('M440,200')).toBe(true);
+    expect(offset?.d).toContain('140');
+    expect(offset?.d.endsWith('L80,82')).toBe(true);
+    expect(offset?.labelAt).toEqual({ x: 260, y: 140 });
   });
 });
 

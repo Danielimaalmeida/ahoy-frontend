@@ -119,7 +119,7 @@ function isVoyagesList(tree: UrlTree): boolean {
     .shell {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr);
-      min-height: calc(100vh - 56px);
+      min-height: calc(100vh - var(--app-bar-height));
     }
     .work {
       display: flex;

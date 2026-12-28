@@ -11,7 +11,7 @@
   flex: none;
   width: 190px;
   position: sticky;
-  top: var(--space-4);
+  top: calc(var(--app-bar-height) + var(--space-4));
 }
 
 .plan__main {

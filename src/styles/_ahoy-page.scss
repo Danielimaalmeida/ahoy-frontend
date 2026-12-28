@@ -1,9 +1,14 @@
 // The page pattern (page header, page tabs, toolbar filters): app extensions the design system does not have yet
 // (docs/design-system.md, "Known differences"). Values come from tokens.css.
 
-// The app bar is sticky and 56px high: an element scrolled into view or focused stops clear of it (WCAG 2.4.11).
+// The app bar is sticky and 56px high: the side menu, sticky page columns and focused elements scrolled into view
+// (WCAG 2.4.11) clear it through this height.
+:root {
+  --app-bar-height: 56px;
+}
+
 html {
-  scroll-padding-top: calc(56px + var(--space-2));
+  scroll-padding-top: calc(var(--app-bar-height) + var(--space-2));
 }
 
 // The white band at the top of a page (the page header, the voyage page's band): it spans the page's whole width by
@@ -85,10 +90,15 @@ html {
   .ah-input {
     width: auto;
     height: calc(var(--control-md) - 2px);
-    padding: 0 var(--space-2) 0 var(--space-2);
+    padding-block: 0;
+    padding-inline-start: var(--space-2);
     border: 0;
     background-color: transparent;
     font-size: 12.5px;
     font-weight: 600;
+  }
+
+  .ah-input:not(select) {
+    padding-inline-end: var(--space-2);
   }
 }

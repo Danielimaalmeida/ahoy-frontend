@@ -330,6 +330,14 @@ describe('Docks', () => {
       expect(text(cell(first, 2))).toBe('To Do');
       expect(text(cell(first, 3))).toBe('High');
       expect(text(cell(first, 4))).toBe('Unassigned');
+      expect(
+        cell(first, 4).querySelector('.docks__assignee')?.getAttribute('title')
+      ).toBe('Unassigned');
+      expect(
+        cell(rowOf(f, 'PROJ-140'), 4)
+          .querySelector('.docks__assignee')
+          ?.getAttribute('title')
+      ).toBe(text(cell(rowOf(f, 'PROJ-140'), 4)));
       expect(text(cell(first, 5))).toBe('2 h ago');
       expect(text(cell(first, 6))).toBe('Refine');
       expect(text(root(f))).toContain(

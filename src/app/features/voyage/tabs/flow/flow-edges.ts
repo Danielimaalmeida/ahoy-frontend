@@ -60,29 +60,57 @@ const sameRow = (a: Box, b: Box): boolean => Math.abs(a.top - b.top) < 12;
 
 /**
  * The path from `a` to `b`. `gapY` is the middle of the gap between their lanes when they are in different lanes.
- * A send-back (`back`) is drawn only between two nodes of one row; on one column it is left to the node's words.
- * Null when there is nothing sensible to draw.
+ * A send-back (`back`) is omitted in the narrow single-column layout (`singleColumn`), where the node's words carry it;
+ * otherwise it loops under two nodes on one row, or runs back across the lane gap when `a` sits in a lower lane than
+ * `b`. Null when there is nothing sensible to draw.
  */
 export function edgePath(
   a: Box,
   b: Box,
   back: boolean,
-  gapY: number | null
+  gapY: number | null,
+  singleColumn = false
 ): EdgePath | null {
   if (back) {
-    if (!sameRow(a, b)) return null;
-    const y = Math.max(a.bottom, b.bottom) + BACK_DROP;
-    const sx = centreX(a) - 18;
-    const ex = centreX(b) + 18;
-    return {
-      d: roundedPath([
-        [sx, a.bottom],
-        [sx, y],
-        [ex, y],
-        [ex, b.bottom + 2],
-      ]),
-      labelAt: { x: (sx + ex) / 2, y },
-    };
+    if (singleColumn) return null;
+    if (sameRow(a, b)) {
+      const y = Math.max(a.bottom, b.bottom) + BACK_DROP;
+      const sx = centreX(a) - 18;
+      const ex = centreX(b) + 18;
+      return {
+        d: roundedPath([
+          [sx, a.bottom],
+          [sx, y],
+          [ex, y],
+          [ex, b.bottom + 2],
+        ]),
+        labelAt: { x: (sx + ex) / 2, y },
+      };
+    }
+    if (gapY !== null && a.top > b.bottom) {
+      // Leave the top-left quarter of `a` so the return path stays clear of the forward edge entering `a`'s centre.
+      const sx = a.left + (a.right - a.left) * 0.25;
+      const ex = sx >= b.left + 16 && sx <= b.right - 16 ? sx : centreX(b);
+      if (Math.abs(sx - ex) < 2) {
+        return {
+          d: roundedPath([
+            [sx, a.top],
+            [ex, b.bottom + 2],
+          ]),
+          labelAt: { x: sx, y: gapY },
+        };
+      }
+      return {
+        d: roundedPath([
+          [sx, a.top],
+          [sx, gapY],
+          [ex, gapY],
+          [ex, b.bottom + 2],
+        ]),
+        labelAt: { x: (sx + ex) / 2, y: gapY },
+      };
+    }
+    return null;
   }
   if (sameRow(a, b) && b.left > a.right) {
     const y = Math.max(a.top, b.top) + TITLE_OFFSET;

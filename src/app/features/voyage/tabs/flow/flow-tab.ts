@@ -93,7 +93,7 @@ interface DrawnEdge {
       <div class="gp__head">
         <h2 id="flow-title">Flow</h2>
         <span class="ah-mono ah-muted gp__api">{{ apiLine() }}</span>
-        @if (zoom() !== 1) {
+        @if (zoomPercent() !== 100) {
           <span class="ah-mono ah-muted gp__zoom" aria-live="polite"
             >{{ zoomPercent() }}% · 0 to reset</span
           >
@@ -574,6 +574,7 @@ export class FlowTab {
         bottom: (r.bottom - origin.top) / scale,
       };
     };
+    const singleColumn = this.isSingleColumn(host, boxOf);
     const drawn: DrawnEdge[] = [];
     for (const link of graph.links) {
       const from = host.querySelector(`#${link.from} [data-node]`);
@@ -585,13 +586,24 @@ export class FlowTab {
       const laneB = toCell.closest('[data-lane]');
       let gapY: number | null = null;
       if (laneA !== null && laneB !== null && laneA !== laneB) {
-        gapY = (boxOf(laneA).bottom + boxOf(laneB).top) / 2;
+        const boxA = boxOf(laneA);
+        const boxB = boxOf(laneB);
+        gapY =
+          boxA.top > boxB.bottom
+            ? (boxB.bottom + boxA.top) / 2
+            : (boxA.bottom + boxB.top) / 2;
       }
       // A line leaves a cell from its bottom and enters a node at its top.
       const a = link.kind === 'back' ? boxOf(from) : boxOf(fromCell);
       const fromNode = boxOf(from);
       const source: Box = { ...a, top: fromNode.top, right: fromNode.right };
-      const path = edgePath(source, boxOf(to), link.kind === 'back', gapY);
+      const path = edgePath(
+        source,
+        boxOf(to),
+        link.kind === 'back',
+        gapY,
+        singleColumn
+      );
       if (path === null) continue;
       drawn.push({
         id: `${link.from}-${link.to}-${link.kind}`,
@@ -605,7 +617,36 @@ export class FlowTab {
     const before = this.edges();
     const same =
       before.length === drawn.length &&
-      before.every((e, i) => e.d === drawn[i]?.d && e.kind === drawn[i]?.kind);
+      before.every((e, i) => {
+        const next = drawn[i];
+        return (
+          next !== undefined &&
+          e.id === next.id &&
+          e.d === next.d &&
+          e.kind === next.kind &&
+          e.label === next.label &&
+          e.x === next.x &&
+          e.y === next.y
+        );
+      });
     if (!same) this.edges.set(drawn);
+  }
+
+  /** Whether the lanes have collapsed into one vertical column (narrow viewport). */
+  private isSingleColumn(
+    host: HTMLElement,
+    boxOf: (el: Element) => Box
+  ): boolean {
+    for (const row of host.querySelectorAll('.lane__row')) {
+      const cells = row.querySelectorAll(':scope > .lane__cell');
+      if (cells.length < 2) continue;
+      const firstCell = cells[0];
+      const secondCell = cells[1];
+      if (firstCell === undefined || secondCell === undefined) continue;
+      const first = boxOf(firstCell);
+      const second = boxOf(secondCell);
+      return first.bottom > first.top && second.top >= first.bottom;
+    }
+    return false;
   }
 }

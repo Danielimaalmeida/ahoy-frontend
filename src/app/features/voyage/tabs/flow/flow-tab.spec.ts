@@ -10,7 +10,7 @@ import {
 import { CLOCK, type Clock } from '@core/realtime/clock';
 import type { ManualClock } from '@testing/mock-backend/clock';
 import type { MockAhoyServer } from '@testing/mock-backend/server';
-import { settle, testServer } from '@testing/mock-backend/spec-helpers';
+import { call, settle, testServer } from '@testing/mock-backend/spec-helpers';
 import { CLOCK as UI_CLOCK } from '@ui/pipes/clock';
 import { VOYAGE_ROUTES } from '../../voyage.routes';
 
@@ -128,5 +128,38 @@ describe('FlowTab on the mock', () => {
     );
     expect(cards.length + (single === null ? 0 : 1)).toBeGreaterThan(0);
     expect(page.root.querySelector('ah-flow-tab .ah-log__row')).toBeNull();
+  });
+
+  it('updates the send-back edge label when the send-back count increases without changing geometry', async () => {
+    const page = await open('/voyages/PROJ-123/flow');
+    const sendBack = () => {
+      const version = (
+        call(page.server, 'GET', '/stories/PROJ-123').body as {
+          version: number;
+        }
+      ).version;
+      const res = call(page.server, 'POST', '/stories/PROJ-123/decisions', {
+        gate: 'plan_accepted',
+        decision: 'send_back',
+        reason: 'Needs another pass',
+        expectedVersion: version,
+      });
+      expect(res.status).toBe(202);
+    };
+
+    sendBack();
+    await flush(page);
+    expect(text(page.root.querySelector('ah-flow-tab .flow__edge-label'))).toBe(
+      'Sent back ×1'
+    );
+
+    // Let the simulated planning run return the story to plan_review, then send back a second time.
+    page.clock.advance(10_000);
+    await flush(page);
+    sendBack();
+    await flush(page);
+    expect(text(page.root.querySelector('ah-flow-tab .flow__edge-label'))).toBe(
+      'Sent back ×2'
+    );
   });
 });

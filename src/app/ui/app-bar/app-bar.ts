@@ -68,15 +68,25 @@ let nextMenuId = 0;
       <span role="status" class="bar__live">
         @switch (live()) {
           @case ('live') {
-            <span class="ah-live">Live</span>
+            <span class="ah-live" title="Live"
+              ><span class="bar__live-text">Live</span></span
+            >
           }
           @case ('reconnecting') {
-            <span class="ah-badge ah-badge--input"
-              >Reconnecting to live updates…</span
+            <span
+              class="ah-badge ah-badge--input"
+              title="Reconnecting to live updates…"
+              ><span class="ah-badge__dot" aria-hidden="true"></span
+              ><span class="bar__live-text"
+                >Reconnecting to live updates…</span
+              ></span
             >
           }
           @case ('offline') {
-            <span class="ah-badge ah-badge--queued">Live updates are off</span>
+            <span class="ah-badge ah-badge--queued" title="Live updates are off"
+              ><span class="ah-badge__dot" aria-hidden="true"></span
+              ><span class="bar__live-text">Live updates are off</span></span
+            >
           }
         }
       </span>

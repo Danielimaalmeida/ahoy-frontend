@@ -1,0 +1,47 @@
+# Ahoy: dispatches the shared implementation workflow for this repository. The reconciler invokes it with
+# `gh workflow run ahoy.yml` (AHOY_ACTIONS_WORKFLOW=ahoy.yml) and finds the run by its run-name; the work is done by
+# the shared workflow, pinned by tag because `uses:` cannot take an expression.
+name: ahoy
+run-name: ahoy ${{ inputs.run_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Ahoy run id
+        required: true
+        type: string
+      owner:
+        description: Story owner (secret AHOY_COPILOT_<OWNER>)
+        required: true
+        type: string
+      control_sha:
+        description: Content repository commit
+        required: true
+        type: string
+      context:
+        description: Run context from the Ahoy reconciler
+        required: true
+        type: string
+      check:
+        description: Everything but the Copilot prompt (0 AIU)
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  ahoy:
+    uses: fio/fio-reusable-workflows/.github/workflows/ahoy-implement.yml@ahoy-v1
+    with:
+      run_id: ${{ inputs.run_id }}
+      owner: ${{ inputs.owner }}
+      control_sha: ${{ inputs.control_sha }}
+      context: ${{ inputs.context }}
+      check: ${{ inputs.check }}
+      sign_commits: ${{ vars.AHOY_SIGN_COMMITS == 'true' }}
+      verify_loop: ${{ vars.AHOY_VERIFY_LOOP == 'true' }}
+      runner: acme-ubuntu-24.04-medium
+    secrets: inherit

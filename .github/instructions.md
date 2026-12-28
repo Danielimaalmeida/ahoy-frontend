@@ -24,7 +24,9 @@ Earlier approvals, unspent budget and the presence of credentials grant nothing.
 - **Answer an agent's question, approve or send back a human gate, stop or resume a voyage, or change its budget or
   models** on a real API. Test answers must be labelled "POC test answer, not a product decision".
 - **Touch Azure or the TEST environment.**
-- **Commit, push or rewrite history.** Preserve uncommitted changes.
+- **Commit, push or rewrite history.** Preserve uncommitted changes. Exception: when dispatched by the Ahoy harness
+  (`.github/workflows/ahoy.yml` / `ahoy-implement.yml`), committing changes on the assigned work-package branch is
+  expected; still never push or rewrite history (the harness's `publish` job pushes the bundle).
 - **Add a dependency.** Only the list in `docs/architecture.md` ("Approved dependencies") is approved; anything else
   needs a new approval.
 

@@ -97,7 +97,7 @@ import { ProductStore, type PinRef } from './product-store';
       flex-direction: column;
       gap: 8px;
       position: sticky;
-      top: 12px;
+      top: calc(var(--app-bar-height) + var(--space-3));
     }
     .rail-head {
       display: flex;

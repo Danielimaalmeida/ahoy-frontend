@@ -160,7 +160,9 @@ describe('the Phases section of Team settings', () => {
     expect(control('Planning AIU cap per run').value).toBe('40');
     expect(control('Design intake AIU cap per run').placeholder).toBe('5 AIU');
     expect(text(row('Design intake'))).toContain('Up to 100 AIU');
-    expect(text(row('Design intake')?.querySelector('td:last-child'))).toBe('—');
+    expect(text(row('Design intake')?.querySelector('td:last-child'))).toBe(
+      '—'
+    );
     expect(
       root.querySelector('[aria-label="Implementation wait for CI"]')
     ).toBeNull();
@@ -275,8 +277,12 @@ describe('the Phases section of Team settings', () => {
     type(control('Design intake AIU cap per run'), '150');
     type(control('Design intake timeout'), '2.5');
     await settle();
-    expect(text(row('Design intake'))).toContain('The most allowed is 100 AIU.');
-    expect(text(row('Design intake'))).toContain('Give a whole number of minutes.');
+    expect(text(row('Design intake'))).toContain(
+      'The most allowed is 100 AIU.'
+    );
+    expect(text(row('Design intake'))).toContain(
+      'Give a whole number of minutes.'
+    );
     expect(buttonNamed(root, 'Save').disabled).toBe(true);
     buttonNamed(root, 'Cancel').click();
     await settle();

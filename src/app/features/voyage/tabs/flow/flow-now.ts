@@ -27,7 +27,7 @@ export interface FlowNow {
 export function packageSentence(packages: readonly FlowPackage[]): string {
   const [only] = packages;
   if (packages.length === 1 && only !== undefined) {
-    return `${only.repo}: ${only.doing}`;
+    return `${only.repo}: ${only.doing || only.label}`;
   }
   const done = packages.filter((p) => p.tone === 'ok' && !p.active).length;
   const running = packages.filter((p) => p.active).length;
@@ -57,6 +57,7 @@ export function flowNow(
     .find((n) => n.phase === graph.current);
   const none = { questions: [], more: null } as const;
   if (node === undefined) {
+    if (story.phase !== 'done') return null;
     return {
       tone: 'done',
       eyebrow: 'Now',
