@@ -15,7 +15,10 @@ describe('DeliveryDecision', () => {
   let story: Story;
   let fixture: ComponentFixture<DeliveryDecision>;
 
-  function setUp(changes: Partial<Story>): void {
+  function setUp(
+    changes: Partial<Story>,
+    extraState: Record<string, unknown> = {}
+  ): void {
     story = aStory('PROJ-123', {
       phase: 'delivery_gate',
       status: 'awaiting_decision',
@@ -43,6 +46,7 @@ describe('DeliveryDecision', () => {
                   pr_state: 'OPEN',
                 },
               ],
+              ...extraState,
             },
           })
         )
@@ -265,6 +269,113 @@ describe('DeliveryDecision', () => {
       },
     ]);
     expect(api.callsOf('deleteDecisionImage')).toHaveLength(0);
+  });
+
+  /** Three delivered packages, WP3 depending on WP1, and one still running, which a send-back cannot reopen. */
+  const packages = {
+    work_packages: [
+      { id: 'WP1', repo: 'billing-api', agent: 'a', status: 'done' },
+      { id: 'WP2', repo: 'billing-api', agent: 'a', status: 'awaiting_ci' },
+      {
+        id: 'WP3',
+        repo: 'billing-api',
+        agent: 'a',
+        status: 'done',
+        depends_on: ['WP1'],
+      },
+      { id: 'WP4', repo: 'billing-api', agent: 'a', status: 'in_progress' },
+    ],
+  };
+
+  const ticks = (root: ParentNode): HTMLInputElement[] => [
+    ...root.querySelectorAll<HTMLInputElement>(
+      'ah-decision-packages input[type=checkbox]'
+    ),
+  ];
+
+  async function sendBackFromDialog(): Promise<void> {
+    const confirm = [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        '.cdk-overlay-container .ah-dialog button'
+      ),
+    ].find((b) => text(b) === 'Send back');
+    confirm?.click();
+    await flush();
+  }
+
+  it('offers the delivered packages with Send back, all ticked, and sends none when all stay ticked', async () => {
+    setUp({}, packages);
+    const root = await render();
+    buttonNamed(root, 'Send back').click();
+    await flush();
+    const boxes = ticks(root);
+    expect(boxes).toHaveLength(3);
+    expect(boxes.every((b) => b.checked)).toBe(true);
+    expect(text(root.querySelector('ah-decision-packages'))).not.toContain(
+      'WP4'
+    );
+    await fillReason(root, 'The total is wrong.');
+    submit(root).click();
+    await flush();
+    await sendBackFromDialog();
+    const sent = api.callsOf('decideHumanGate').map((c) => c.args[1]);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).not.toHaveProperty('packages');
+  });
+
+  it('sends only the ticked packages, and says when a dependent stays as delivered', async () => {
+    setUp({}, packages);
+    const root = await render();
+    buttonNamed(root, 'Send back').click();
+    await flush();
+    ticks(root)[1]?.click();
+    ticks(root)[2]?.click();
+    await flush();
+    expect(text(root.querySelector('ah-decision-packages'))).toContain(
+      'Depends on WP1, which you reopen.'
+    );
+    await fillReason(root, 'The total is wrong.');
+    submit(root).click();
+    await flush();
+    await sendBackFromDialog();
+    const sent = api.callsOf('decideHumanGate').map((c) => c.args[1]);
+    expect(sent).toEqual([
+      {
+        gate: 'delivery_accepted',
+        decision: 'send_back',
+        reason: 'The total is wrong.',
+        packages: ['WP1'],
+        expectedVersion: 23,
+      },
+    ]);
+  });
+
+  it('sends nothing while no package is ticked', async () => {
+    setUp({}, packages);
+    const root = await render();
+    buttonNamed(root, 'Send back').click();
+    await flush();
+    for (const box of ticks(root)) box.click();
+    await flush();
+    expect(text(root.querySelector('ah-decision-packages'))).toContain(
+      'Tick at least one work package to reopen.'
+    );
+    await fillReason(root, 'The total is wrong.');
+    submit(root).click();
+    await flush();
+    await sendBackFromDialog();
+    expect(api.callsOf('decideHumanGate')).toHaveLength(0);
+  });
+
+  it('offers no choice with a single delivered package', async () => {
+    setUp(
+      {},
+      { work_packages: [{ id: 'WP1', repo: 'billing-api', status: 'done' }] }
+    );
+    const root = await render();
+    buttonNamed(root, 'Send back').click();
+    await flush();
+    expect(root.querySelector('ah-decision-packages')).toBeNull();
   });
 
   /** A paste of `files`, and of `plainText` when given, into `target`; returns whether the browser's paste was kept. */

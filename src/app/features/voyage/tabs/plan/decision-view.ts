@@ -3,6 +3,7 @@ import type {
   GateRecord,
   HumanDecision,
 } from '@core/api/types';
+import type { StoryPackage, StoryStateView } from '@core/api/story-state';
 import type { ChoiceOption } from '@ui/choice-card/choice-card';
 
 /** The human gate of the plan (`plan_accepted`, phase `plan_review`): the one this tab decides. */
@@ -132,17 +133,69 @@ export function confirmLabel(
   }
 }
 
+/** The statuses a delivery send-back reopens (ahoy-hosted's `REVISION_REOPENABLE`). */
+export const SEND_BACK_REOPENABLE: readonly string[] = [
+  'done',
+  'pending',
+  'awaiting_ci',
+  'unverified',
+  'stalled',
+  'failed',
+];
+
+/**
+ * The packages a delivery send-back can reopen, in plan order: in a status it reopens, and not in a repository whose pull
+ * request is merged (the API refuses those). Empty before the state is read.
+ */
+export function reopenablePackages(
+  state: StoryStateView | null
+): readonly StoryPackage[] {
+  if (state === null) return [];
+  const merged = new Set(
+    state.pullRequests
+      .filter((pr) => pr.state === 'MERGED')
+      .map((pr) => pr.repo)
+  );
+  return state.packages.filter(
+    (wp) => SEND_BACK_REOPENABLE.includes(wp.status) && !merged.has(wp.repo)
+  );
+}
+
+/**
+ * The `packages` of a delivery send-back: the chosen ones in plan order, or none when every one that can be reopened is
+ * chosen, so a send-back that keeps the default is the one the API makes without a choice.
+ */
+export function packagesToReopen(
+  reopenable: readonly StoryPackage[],
+  chosen: ReadonlySet<string>
+): readonly string[] {
+  const ids = reopenable.map((wp) => wp.id).filter((id) => chosen.has(id));
+  return ids.length === reopenable.length ? [] : ids;
+}
+
+/**
+ * Under a package left as delivered, the chosen packages it depends on: it is not reopened with them, which the person
+ * may want to know. Empty when it is chosen or depends on none of them.
+ */
+export function reopenedDependencies(
+  wp: StoryPackage,
+  chosen: ReadonlySet<string>
+): readonly string[] {
+  return chosen.has(wp.id) ? [] : wp.dependsOn.filter((id) => chosen.has(id));
+}
+
 /**
  * The body of `decideHumanGate`. The reason is trimmed and left out when empty, and out of an approval altogether (a
  * reason typed before switching to Approve is not what the person is approving with). The screenshots go only with a
- * send-back.
+ * send-back, and so do the work packages it reopens.
  */
 export function decisionBody(
   gate: string,
   decision: HumanDecision,
   reason: string,
   expectedVersion: number,
-  imageIds: readonly string[] = []
+  imageIds: readonly string[] = [],
+  packages: readonly string[] = []
 ): DecisionRequest {
   const text = reason.trim();
   return {
@@ -150,6 +203,7 @@ export function decisionBody(
     decision,
     ...(decision !== 'approve' && text !== '' ? { reason: text } : {}),
     ...(decision === 'send_back' && imageIds.length > 0 ? { imageIds } : {}),
+    ...(decision === 'send_back' && packages.length > 0 ? { packages } : {}),
     expectedVersion,
   };
 }

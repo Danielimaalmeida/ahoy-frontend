@@ -42,6 +42,7 @@ const STATUS_VIEWS: Readonly<Record<string, PackageStatusView>> = {
   failed: { label: 'Failed', tone: 'bad' },
   stalled: { label: 'Stalled', tone: 'warn' },
   unverified: { label: 'Unverified', tone: 'warn' },
+  awaiting_ci: { label: 'Waiting for CI', tone: 'active' },
 };
 
 /** The words and tone of a package status; an unknown status reads as the API wrote it. */

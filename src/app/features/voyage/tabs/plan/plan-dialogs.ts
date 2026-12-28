@@ -6,6 +6,7 @@ import { Banner } from '@ui/banner/banner';
 import { DialogService, DialogShell } from '@ui/dialog/dialog';
 import { Field, FieldControl } from '@ui/field/field';
 import type { VoyageContext } from '../../context/voyage-context';
+import { DecisionPackages } from './decision-packages';
 import { DecisionShots } from './decision-shots';
 import { confirmLabel, sendBackLead } from './decision-view';
 import type { PlanDecision } from './plan-decision';
@@ -54,6 +55,7 @@ abstract class PlanDecisionDialog {
   selector: 'ah-send-back-dialog',
   imports: [
     Banner,
+    DecisionPackages,
     DecisionShots,
     DialogShell,
     Field,
@@ -96,6 +98,9 @@ abstract class PlanDecisionDialog {
           (paste)="decision.paste($event)"
         ></textarea>
       </ah-field>
+      @if (decision.choosesPackages()) {
+        <ah-decision-packages [decision]="decision" />
+      }
       @if (decision.takesShots()) {
         <ah-decision-shots [decision]="decision" />
       }

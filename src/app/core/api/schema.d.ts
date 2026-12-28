@@ -5766,6 +5766,14 @@ export interface components {
        *     otherwise); each must be the actor's own, for this story and not yet sent.
        */
       readonly imageIds?: readonly string[];
+      /**
+       * @description The work packages a delivery send-back reopens, in place of every delivered one: the others stay as they
+       *     are, their dependents included. Only with `send_back` at `delivery_accepted`; each must be a package of the
+       *     story in a status a send-back reopens (`done`, `pending`, `awaiting_ci`, `unverified`, `stalled` or
+       *     `failed`) whose repository's pull request is not merged (`400 validation_failed` otherwise, one error per
+       *     package). Without it, the send-back reopens every package it can, as before.
+       */
+      readonly packages?: readonly components['schemas']['WorkPackageId'][];
       readonly expectedVersion: components['schemas']['Version'];
     };
     readonly DecisionAccepted: {

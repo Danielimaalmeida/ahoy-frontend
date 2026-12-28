@@ -5,6 +5,9 @@ import {
   confirmLabel,
   decidedRecord,
   decisionBody,
+  packagesToReopen,
+  reopenablePackages,
+  reopenedDependencies,
   decisionToast,
   gateKind,
   earlierSendBack,
@@ -280,5 +283,73 @@ describe('the delivery gate’s words', () => {
     expect(gateKind('delivery_accepted')).toBe('delivery');
     expect(gateKind('something_else')).toBe('other');
     expect(gateKind(null)).toBe('other');
+  });
+});
+
+describe('the packages a delivery send-back reopens', () => {
+  const wp = (
+    id: string,
+    status: string,
+    repo = 'api',
+    dependsOn: string[] = []
+  ) => ({
+    id,
+    repo,
+    agent: 'a',
+    status,
+    openPr: true,
+    dependsOn,
+  });
+  const view = {
+    repositoryAliases: ['api', 'web'],
+    criteria: [],
+    packages: [
+      wp('WP1', 'done'),
+      wp('WP2', 'in_progress'),
+      wp('WP3', 'done', 'web'),
+      wp('WP4', 'failed', 'api', ['WP1']),
+    ],
+    pullRequests: [
+      { repo: 'api', url: 'https://github.example.com/a/1', state: 'OPEN' },
+      { repo: 'web', url: 'https://github.example.com/w/2', state: 'MERGED' },
+    ],
+    humanGates: new Map(),
+    revisions: new Map(),
+    revisionCeiling: 4,
+  };
+
+  it('offers the delivered packages whose pull request is not merged', () => {
+    expect(reopenablePackages(view).map((p) => p.id)).toEqual(['WP1', 'WP4']);
+    expect(reopenablePackages(null)).toEqual([]);
+  });
+
+  it('sends none when every one is chosen, else the chosen ones in plan order', () => {
+    const all = reopenablePackages(view);
+    expect(packagesToReopen(all, new Set(['WP4', 'WP1']))).toEqual([]);
+    expect(packagesToReopen(all, new Set(['WP4']))).toEqual(['WP4']);
+  });
+
+  it('names the chosen packages an unchosen one depends on', () => {
+    const dependent = view.packages[3]!;
+    expect(reopenedDependencies(dependent, new Set(['WP1']))).toEqual(['WP1']);
+    expect(reopenedDependencies(dependent, new Set(['WP1', 'WP4']))).toEqual(
+      []
+    );
+  });
+
+  it('sends the packages only with a send-back', () => {
+    expect(
+      decisionBody('delivery_accepted', 'send_back', 'x', 3, [], ['WP1'])
+    ).toEqual({
+      gate: 'delivery_accepted',
+      decision: 'send_back',
+      reason: 'x',
+      packages: ['WP1'],
+      expectedVersion: 3,
+    });
+    expect(
+      'packages' in
+        decisionBody('delivery_accepted', 'approve', '', 3, [], ['WP1'])
+    ).toBe(false);
   });
 });
