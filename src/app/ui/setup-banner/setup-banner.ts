@@ -25,9 +25,7 @@ import { Button } from '@ui/button/button';
       flex-wrap: wrap;
       align-items: center;
       gap: 10px 16px;
-      max-width: var(--page-max);
-      margin: 0 auto;
-      padding: 10px 24px;
+      padding: 10px 28px;
       box-sizing: border-box;
     }
     .mark {

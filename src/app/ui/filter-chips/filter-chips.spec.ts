@@ -1,7 +1,12 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { StatusCounts, StatusFilter } from './filter-chips';
-import { CHIP_STATUSES, FilterChips } from './filter-chips';
+import {
+  CHIP_STATUSES,
+  FilterChips,
+  isStatusFilter,
+  statusTabs,
+} from './filter-chips';
 
 @Component({
   imports: [FilterChips],
@@ -188,5 +193,29 @@ describe('ah-filter-chips', () => {
       'false',
       'false',
     ]);
+  });
+});
+
+describe('statusTabs', () => {
+  it('gives All, then the statuses in board order, with plain labels and their counts', () => {
+    const tabs = statusTabs({ all: 4, halted: 2, blocked: 0 });
+    expect(tabs.map((t) => [t.id, t.label, t.count])).toEqual([
+      ['all', 'All', 4],
+      ['ready', 'Queued', null],
+      ['running', 'Running', null],
+      ['awaiting_input', 'Needs answers', null],
+      ['awaiting_decision', 'Needs decision', null],
+      ['halted', 'Halted', 2],
+      ['blocked', 'Blocked', 0],
+      ['terminal', 'Ended', null],
+      ['cancelled', 'Cancelled', null],
+    ]);
+  });
+});
+
+describe('isStatusFilter', () => {
+  it('accepts All and each chip status, and nothing else', () => {
+    expect(['all', ...CHIP_STATUSES].every(isStatusFilter)).toBe(true);
+    expect(['', 'done', 'ALL', null, 3].some(isStatusFilter)).toBe(false);
   });
 });

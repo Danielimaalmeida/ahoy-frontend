@@ -12,6 +12,7 @@ import {
   STORY_PROSE_MAX,
   STORY_TEXT_MAX,
   STORY_TITLE_MAX,
+  STORY_FIELD_KINDS,
   storyFieldText,
   storySentence,
   targetText,
@@ -22,10 +23,13 @@ import { Banner } from '@ui/banner/banner';
 import { formatCap } from '@ui/budget-meter/budget-meter';
 import { Button } from '@ui/button/button';
 import { DialogService, DialogShell } from '@ui/dialog/dialog';
+import {
+  InlineSection,
+  type InlineField,
+} from '@ui/inline-section/inline-section';
 import { ToastService } from '@ui/toast/toast';
 import type { MeetingsStore } from './meetings-store';
 import { SeriesJiraDialog, type SeriesJiraData } from './series-jira-dialog';
-import { StoryInlineSection, type InlineField } from './story-inline-section';
 import { storyErrorView, type StoryAction } from './story-errors';
 import type { StoryDraftsStore } from './story-drafts-store';
 import { StoryGrillDialog, type StoryGrillData } from './story-grill-dialog';
@@ -72,7 +76,7 @@ export interface StoryReviewData {
  */
 @Component({
   selector: 'ah-story-review-dialog',
-  imports: [Banner, Button, DialogShell, StoryInlineSection],
+  imports: [Banner, Button, DialogShell, InlineSection],
   styles: `
     article {
       display: flex;
@@ -250,7 +254,7 @@ export interface StoryReviewData {
                     >
                   }
                 </div>
-                <ah-story-inline-section
+                <ah-inline-section
                   heading="Title"
                   [fields]="fields().title"
                   [editable]="canEdit()"
@@ -261,8 +265,8 @@ export interface StoryReviewData {
                   (save)="saveEdit($event)"
                 >
                   <h3 class="text">{{ s.title }}</h3>
-                </ah-story-inline-section>
-                <ah-story-inline-section
+                </ah-inline-section>
+                <ah-inline-section
                   heading="User story"
                   [fields]="fields().story"
                   [editable]="canEdit()"
@@ -273,9 +277,9 @@ export interface StoryReviewData {
                   (save)="saveEdit($event)"
                 >
                   <span class="text">{{ sentence(s) }}</span>
-                </ah-story-inline-section>
+                </ah-inline-section>
                 @if (s.context !== null || d.status === 'ready') {
-                  <ah-story-inline-section
+                  <ah-inline-section
                     heading="Context"
                     [fields]="fields().context"
                     [editable]="canEdit()"
@@ -288,10 +292,10 @@ export interface StoryReviewData {
                     <span [class]="s.context === null ? 'ah-muted' : 'text'">{{
                       s.context ?? 'None'
                     }}</span>
-                  </ah-story-inline-section>
+                  </ah-inline-section>
                 }
                 @if (s.implementedFeature !== null || d.status === 'ready') {
-                  <ah-story-inline-section
+                  <ah-inline-section
                     heading="Implemented feature"
                     [fields]="fields().implementedFeature"
                     [editable]="canEdit()"
@@ -307,9 +311,9 @@ export interface StoryReviewData {
                       "
                       >{{ s.implementedFeature ?? 'None' }}</span
                     >
-                  </ah-story-inline-section>
+                  </ah-inline-section>
                 }
-                <ah-story-inline-section
+                <ah-inline-section
                   heading="Acceptance criteria"
                   [fields]="fields().acceptanceCriteria"
                   [editable]="canEdit()"
@@ -324,10 +328,10 @@ export interface StoryReviewData {
                       <li class="text">{{ criterion }}</li>
                     }
                   </ol>
-                </ah-story-inline-section>
+                </ah-inline-section>
                 <div class="two">
                   @for (list of pairOne; track list.key) {
-                    <ah-story-inline-section
+                    <ah-inline-section
                       [heading]="list.label"
                       [fields]="fields()[list.key]"
                       [editable]="canEdit()"
@@ -346,7 +350,7 @@ export interface StoryReviewData {
                           }
                         </ul>
                       }
-                    </ah-story-inline-section>
+                    </ah-inline-section>
                   }
                 </div>
                 @if (
@@ -356,7 +360,7 @@ export interface StoryReviewData {
                 ) {
                   <div class="two">
                     @for (list of pairTwo; track list.key) {
-                      <ah-story-inline-section
+                      <ah-inline-section
                         [heading]="list.label"
                         [fields]="fields()[list.key]"
                         [editable]="canEdit()"
@@ -375,7 +379,7 @@ export interface StoryReviewData {
                             }
                           </ul>
                         }
-                      </ah-story-inline-section>
+                      </ah-inline-section>
                     }
                   </div>
                 }
@@ -589,6 +593,8 @@ export class StoryReviewDialog {
         label,
         required,
         max,
+        kind: STORY_FIELD_KINDS[key],
+        singleLine: key === 'title' || key === 'role',
         text: story === null ? '' : storyFieldText(story, key),
       });
       return {

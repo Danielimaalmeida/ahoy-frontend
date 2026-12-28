@@ -108,8 +108,7 @@ export function simulatedPanel(
   storyKey: string,
   createdAt: number,
   planned: boolean,
-  earlier: number,
-  blindJudge = false
+  earlier: number
 ): PlanPanel {
   const config = listModels.planPanel;
   const members: PlanPanelMember[] = config.panelists.map((p, i) => {
@@ -164,15 +163,13 @@ export function simulatedPanel(
         }
       : null,
     summary: planned
-      ? blindJudge
-        ? 'Simulated judge: the drafts changed nothing in its own plan; no model was called.'
-        : 'Simulated judge: the final plan draws on the drafts; no model was called.'
+      ? 'Simulated judge: the final plan draws on the drafts; no model was called.'
       : null,
     ratingsProblem: null,
     judgeAsked: null,
-    planChanged: planned && blindJudge ? false : null,
+    planChanged: null,
     changes: null,
-    judgeFirstPlan: planned && blindJudge ? '# Own plan (simulated)\n' : null,
+    judgeFirstPlan: null,
     members,
   };
 }

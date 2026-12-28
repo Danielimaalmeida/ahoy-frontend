@@ -63,7 +63,7 @@ describe('phaseLabel', () => {
       'Intake',
       'Planning',
       'Plan review',
-      'Design',
+      'Design intake',
       'Implementation',
       'PR review',
       'Delivery gate',

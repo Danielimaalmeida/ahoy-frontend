@@ -13,6 +13,11 @@ export const VOYAGE_ROUTES: Routes = [
     children: [
       { path: '', pathMatch: 'full', component: VoyageDefaultTab },
       {
+        path: 'flow',
+        loadChildren: () =>
+          import('./tabs/flow/flow.routes').then((m) => m.FLOW_ROUTES),
+      },
+      {
         path: 'plan',
         loadChildren: () =>
           import('./tabs/plan/plan.routes').then((m) => m.PLAN_ROUTES),

@@ -39,6 +39,7 @@ import { Skeleton } from '@ui/skeleton/skeleton';
 import { StatusBadge } from '@ui/status-badge/status-badge';
 import { Key } from '@ui/table/table';
 import { FlowStore } from './flow-store';
+import { PageHeader } from '@ui/page-header/page-header';
 
 /** One card of the board: the item and what the card says about it. */
 interface Card {
@@ -62,6 +63,7 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
 @Component({
   selector: 'ah-flow-page',
   imports: [
+    PageHeader,
     Banner,
     Button,
     Key,
@@ -81,24 +83,11 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
       flex-direction: column;
       gap: var(--space-4);
     }
-    .flow__head {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: flex-end;
-      gap: var(--space-3) var(--space-6);
-    }
-    .flow__title {
-      margin: 0;
-      font-size: 24px;
-      font-weight: 700;
-      letter-spacing: -0.01em;
-      line-height: 1.2;
-    }
     .flow__stats {
       display: flex;
       flex-wrap: wrap;
       gap: var(--space-2) var(--space-5);
-      margin: 0 0 0 auto;
+      margin: 0;
       padding: 0;
       list-style: none;
       font-size: 12.5px;
@@ -118,12 +107,13 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
       gap: var(--space-3);
       align-items: start;
     }
-    @media (max-width: 1100px) {
+    /* Measured on the page (the shell's main is a container), not the window: the side menu takes part of it. */
+    @container (max-width: 1040px) {
       .board {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
     }
-    @media (max-width: 640px) {
+    @container (max-width: 600px) {
       .board {
         grid-template-columns: minmax(0, 1fr);
       }
@@ -360,16 +350,12 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
   `,
   template: `
     <div class="flow">
-      <div class="flow__head">
-        <div>
-          <h1 class="flow__title">In progress</h1>
-          <div class="ah-muted">
-            Every story the team has committed to, from ready to delivered, and
-            whose turn it is.
-          </div>
-        </div>
+      <ah-page-header
+        heading="In progress"
+        description="Every story the team has committed to, from ready to delivered, and whose turn it is."
+      >
         @if (store.board.value(); as board) {
-          <ul class="flow__stats" aria-label="Summary">
+          <ul ahPageActions class="flow__stats" aria-label="Summary">
             @if (waitingOnYou() > 0) {
               <li class="you">
                 <b>{{ waitingOnYou() }}</b> wait on you
@@ -394,7 +380,7 @@ const VOYAGE_COLUMNS = ['plan', 'build', 'deliver'] as const;
             }
           </ul>
         }
-      </div>
+      </ah-page-header>
 
       @if (store.board.status() === 'error') {
         <ah-banner variant="error" heading="Could not read the voyages">

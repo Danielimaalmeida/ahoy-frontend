@@ -179,7 +179,9 @@ afterEach(() => {
 describe('Meetings on the mock backend', () => {
   it('opens the meeting running now, with now, next and past on the left', async () => {
     const page = await open('/meetings');
-    expect(text(page.root.querySelector('h1'))).toBe('Finance sync');
+    expect(text(page.root.querySelector('ah-meeting-view h2.title'))).toBe(
+      'Finance sync'
+    );
     expect(text(page.root.querySelector('.identity .ah-badge'))).toBe(
       'In progress'
     );
@@ -236,7 +238,7 @@ describe('Meetings on the mock backend', () => {
     expect(loading()?.getAttribute('aria-busy')).toBe('true');
     for (let i = 0; i < 8 && !notesRead(); i++) {
       expect(loading()).not.toBeNull();
-      expect(page.root.querySelector('h1')).toBeNull();
+      expect(page.root.querySelector('ah-meeting-view h2.title')).toBeNull();
       await step();
     }
     // The mock records a request when it answers it: the meeting was answered a step before its open notes.
@@ -245,7 +247,9 @@ describe('Meetings on the mock backend', () => {
     );
     expect(notesRead()).toBe(true);
     expect(loading()).toBeNull();
-    expect(text(page.root.querySelector('h1'))).toBe('Finance sync');
+    expect(text(page.root.querySelector('ah-meeting-view h2.title'))).toBe(
+      'Finance sync'
+    );
     expect(page.root.querySelector('ah-actions-panel section')).not.toBeNull();
   });
 
@@ -953,7 +957,10 @@ describe('Meetings on the mock backend', () => {
 
   it("sets a one-off meeting's own Jira project when it is planned, and changes it after it ended", async () => {
     const page = await open('/meetings');
-    buttonNamed(page.root.querySelector('aside')!, 'New meeting').click();
+    buttonNamed(
+      page.root.querySelector('ah-page-header')!,
+      'New meeting'
+    ).click();
     await flush(page);
     type(dialog().querySelector('input[formcontrolname="name"]'), 'Workshop');
     type(dialog().querySelector('input[formcontrolname="jiraKey"]'), 'ops');
@@ -1295,7 +1302,10 @@ describe('Meetings on the mock backend', () => {
 
   it('plans a one-off meeting with stakeholders named or by e-mail', async () => {
     const page = await open('/meetings');
-    buttonNamed(page.root.querySelector('aside')!, 'New meeting').click();
+    buttonNamed(
+      page.root.querySelector('ah-page-header')!,
+      'New meeting'
+    ).click();
     await flush(page);
     const form = dialog().querySelector('form')!;
     const inputs = (name: string) =>
@@ -1350,7 +1360,9 @@ describe('Meetings on the mock backend', () => {
     ).click();
     await flush(page);
     expect(page.root.querySelector('.meetings-main > ah-banner')).toBeNull();
-    expect(text(page.root.querySelector('h1'))).toBe('Finance sync');
+    expect(text(page.root.querySelector('ah-meeting-view h2.title'))).toBe(
+      'Finance sync'
+    );
   });
 
   it("shows the series' open actions above the topics, overdue ones in red, and ticks one done", async () => {
@@ -2451,7 +2463,10 @@ describe('Meeting series', () => {
 
   it('plans a meeting that repeats every two weeks as a series, with its end time and the time zone', async () => {
     const page = await open('/meetings');
-    buttonNamed(page.root.querySelector('aside')!, 'New meeting').click();
+    buttonNamed(
+      page.root.querySelector('ah-page-header')!,
+      'New meeting'
+    ).click();
     await flush(page);
     const field = (name: string) =>
       dialog().querySelector<HTMLInputElement>(`[formcontrolname="${name}"]`);
@@ -2492,12 +2507,17 @@ describe('Meeting series', () => {
       endsAt: new Date('2026-10-20T15:00').toISOString(),
     });
     expect(created.startsAt).toBe(new Date('2026-10-20T14:00').toISOString());
-    expect(text(page.root.querySelector('h1'))).toBe('Pricing council');
+    expect(text(page.root.querySelector('ah-meeting-view h2.title'))).toBe(
+      'Pricing council'
+    );
   });
 
   it('refuses an end time before the start time', async () => {
     const page = await open('/meetings');
-    buttonNamed(page.root.querySelector('aside')!, 'New meeting').click();
+    buttonNamed(
+      page.root.querySelector('ah-page-header')!,
+      'New meeting'
+    ).click();
     await flush(page);
     const field = (name: string) =>
       dialog().querySelector<HTMLInputElement>(`[formcontrolname="${name}"]`);
@@ -2586,7 +2606,9 @@ describe('Meeting series', () => {
       cadenceDays: 14,
     });
     expect(patch.body).not.toHaveProperty('startsAt');
-    expect(text(page.root.querySelector('h1'))).toBe('Finance sync (PM)');
+    expect(text(page.root.querySelector('ah-meeting-view h2.title'))).toBe(
+      'Finance sync (PM)'
+    );
     const past = page.server.meetingDesk
       .list('ended')
       .filter((m) => m.seriesId === series.id);
@@ -2602,7 +2624,7 @@ describe('Meeting series', () => {
     });
     await page.harness.navigateByUrl(`/meetings/series/${seriesId}`);
     await flush(page);
-    expect(text(page.root.querySelector('ah-series-page h1'))).toBe(
+    expect(text(page.root.querySelector('ah-series-page h2.title'))).toBe(
       'Finance sync'
     );
     expect(text(page.root.querySelector('ah-series-page .rhythm'))).toMatch(
@@ -2717,14 +2739,17 @@ describe('Meeting series', () => {
     const patch = page.requests.find((r) => r.method === 'PATCH')!;
     expect(patch.body).toMatchObject({ name: 'Vendor review', cadenceDays: 7 });
     expect(patch.body).not.toHaveProperty('fromMeetingId');
-    expect(text(page.root.querySelector('ah-series-page h1'))).toBe(
+    expect(text(page.root.querySelector('ah-series-page h2.title'))).toBe(
       'Vendor review'
     );
   });
 
   it('starts one series and plans its first session in it when a repeating meeting is planned', async () => {
     const page = await open('/meetings');
-    buttonNamed(page.root.querySelector('aside')!, 'New meeting').click();
+    buttonNamed(
+      page.root.querySelector('ah-page-header')!,
+      'New meeting'
+    ).click();
     await flush(page);
     const field = (name: string) =>
       dialog().querySelector<HTMLInputElement>(`[formcontrolname="${name}"]`);
@@ -2766,7 +2791,10 @@ describe('Meeting series', () => {
 
   it('makes a one-off meeting repeat from its Edit dialog, after saving its own changes', async () => {
     const page = await open('/meetings');
-    buttonNamed(page.root.querySelector('aside')!, 'New meeting').click();
+    buttonNamed(
+      page.root.querySelector('ah-page-header')!,
+      'New meeting'
+    ).click();
     await flush(page);
     const field = (name: string) =>
       dialog().querySelector<HTMLInputElement>(`[formcontrolname="${name}"]`);

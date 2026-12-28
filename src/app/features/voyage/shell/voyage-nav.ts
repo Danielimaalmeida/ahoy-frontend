@@ -47,7 +47,7 @@ const INSPECT_TABS: readonly VoyageTab[] = [...TRACE_TABS, ...SYSTEM_TABS];
 
 /**
  * Tiered top navigation bar for a voyage (Model 2):
- * - Primary steering tabs on the left: Plan, Work packages, Verification, Lessons & rules (when done/halted), and
+ * - Primary steering tabs on the left: Flow (the phases as a graph), Plan, Work packages, Verification, Lessons & rules (when done/halted), and
  *   Questions when open questions exist.
  * - Secondary / diagnostic navigation on the right: quiet Questions (when 0) and an Inspect disclosure grouping
  *   Trace (Runs, Gates, Activity) and System (Artifacts, Models).
@@ -71,10 +71,7 @@ const INSPECT_TABS: readonly VoyageTab[] = [...TRACE_TABS, ...SYSTEM_TABS];
       align-items: center;
       justify-content: space-between;
       gap: var(--space-2);
-      padding: var(--space-1);
-      background: var(--surface);
-      border: 1px solid var(--line);
-      border-radius: var(--radius-lg);
+      margin: 0 calc(var(--space-3) * -1);
     }
 
     .vnav__primary,
@@ -90,10 +87,11 @@ const INSPECT_TABS: readonly VoyageTab[] = [...TRACE_TABS, ...SYSTEM_TABS];
       display: inline-flex;
       align-items: center;
       gap: var(--space-1\\.5);
-      min-height: var(--control-md);
+      position: relative;
+      min-height: var(--control-lg);
       padding: 0 var(--space-3);
       border: 0;
-      border-radius: var(--radius-md);
+      border-radius: var(--radius-sm) var(--radius-sm) 0 0;
       background: transparent;
       color: var(--ink-soft);
       font: inherit;
@@ -114,10 +112,23 @@ const INSPECT_TABS: readonly VoyageTab[] = [...TRACE_TABS, ...SYSTEM_TABS];
       outline-offset: 2px;
     }
 
+    /* The page's tabs (docs/design-system.md, page pattern): underlined on the bottom edge of the page header. */
     .vnav__item[aria-current='page'],
     .vnav__item--active {
-      background: var(--accent-soft);
+      background: none;
       color: var(--accent-text);
+    }
+
+    .vnav__item[aria-current='page']::after,
+    .vnav__item--active::after {
+      content: '';
+      position: absolute;
+      right: 8px;
+      bottom: -1px;
+      left: 8px;
+      height: 2px;
+      border-radius: 2px;
+      background: var(--accent);
     }
 
     .vnav__item--quiet {
@@ -487,6 +498,12 @@ export class VoyageNav {
       (this.comments.comments()?.rulings.length ?? 0) > 0;
 
     const items: NavItem[] = [
+      {
+        id: 'flow',
+        label: VOYAGE_TAB_LABELS.flow,
+        link: ['/voyages', key, 'flow'],
+        count: null,
+      },
       {
         id: 'plan',
         label: VOYAGE_TAB_LABELS.plan,

@@ -16,6 +16,7 @@ import type {
   ConversationContextItem,
   ConversationTurn,
 } from '@core/api/types';
+import type { ApiResult } from '@core/api/api-error';
 import { CLOCK } from '@core/realtime/clock';
 import { checkAiuLimit, formatAiu } from '@domain/aiu';
 import {
@@ -61,7 +62,7 @@ import {
 } from './delete-conversation-dialog';
 import { conversationErrorView } from './product-errors';
 import { ProductStore } from './product-store';
-import { ProposalCard } from './proposal-card';
+import { ProposalList, type ProposalFailure } from './proposal-list';
 
 /** How many of the latest things the agent read show under an answer being written. */
 const ACTIVITY_SHOWN = 6;
@@ -103,7 +104,7 @@ type ConversationMention = ConversationTurn['mentions'][number];
     FieldControl,
     Markdown,
     NgTemplateOutlet,
-    ProposalCard,
+    ProposalList,
     Skeleton,
   ],
   styles: `
@@ -359,11 +360,6 @@ type ConversationMention = ConversationTurn['mentions'][number];
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-    }
-    .proposals {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
     }
     .asks {
       display: flex;
@@ -930,22 +926,22 @@ type ConversationMention = ConversationTurn['mentions'][number];
                         <ah-markdown [source]="t.answer" />
                       }
                       @if (t.proposals.length > 0) {
-                        <div class="proposals">
-                          @for (p of t.proposals; track p.id) {
-                            <ah-proposal-card
-                              [proposal]="p"
-                              [number]="$index + 1"
-                              [canAct]="c.canAsk"
-                              [busy]="store.busy()"
-                              [defaultProject]="jiraProject()"
-                              [meetings]="store.meetings()"
-                              (createIssue)="createIssue(p.id, $event)"
-                              (addToMeeting)="addToMeeting(p.id, $event)"
-                              (meetingsWanted)="store.loadMeetings()"
-                              (apply)="applyChange(p.id)"
-                            />
-                          }
-                        </div>
+                        <ah-proposal-list
+                          [proposals]="t.proposals"
+                          [canAct]="c.canAsk"
+                          [busy]="store.busy()"
+                          [defaultProject]="jiraProject()"
+                          [meetings]="store.meetings()"
+                          [failure]="proposalFailure()"
+                          (createIssue)="
+                            createIssue($event.proposalId, $event.projectKey)
+                          "
+                          (addToMeeting)="
+                            addToMeeting($event.proposalId, $event.meetingId)
+                          "
+                          (meetingsWanted)="store.loadMeetings()"
+                          (apply)="applyChange($event)"
+                        />
                       }
                       @if (t.questions.length > 0) {
                         <div class="asks">
@@ -1592,19 +1588,27 @@ export class ConversationView {
     return c?.jiraProject ?? defaultJiraProject(c?.context ?? []);
   });
 
+  /** The last proposal command that failed, so its card says so; cleared by the next one. */
+  protected readonly proposalFailure = signal<ProposalFailure | null>(null);
+
   /** Creates a story proposal in Jira; the card then shows the issue. */
   protected async createIssue(
     proposalId: string,
     projectKey: string
   ): Promise<void> {
     if (this.store.busy()) return;
-    await this.store.createIssue(proposalId, projectKey);
+    this.proposalFailure.set(null);
+    this.noteFailure(
+      proposalId,
+      await this.store.createIssue(proposalId, projectKey)
+    );
   }
 
   /** Applies a Jira change proposal; the card then says what was done. */
   protected async applyChange(proposalId: string): Promise<void> {
     if (this.store.busy()) return;
-    await this.store.applyChange(proposalId);
+    this.proposalFailure.set(null);
+    this.noteFailure(proposalId, await this.store.applyChange(proposalId));
   }
 
   /** Adds a proposal to a meeting; the card then links to it. */
@@ -1613,7 +1617,17 @@ export class ConversationView {
     meetingId: string
   ): Promise<void> {
     if (this.store.busy()) return;
-    await this.store.addToMeeting(proposalId, meetingId);
+    this.proposalFailure.set(null);
+    this.noteFailure(
+      proposalId,
+      await this.store.addToMeeting(proposalId, meetingId)
+    );
+  }
+
+  private noteFailure(proposalId: string, result: ApiResult<unknown>): void {
+    if (result.ok) return;
+    const view = conversationErrorView(result.error);
+    this.proposalFailure.set({ proposalId, text: view.text ?? view.heading });
   }
 
   /** Sends the question; the answer streams in as the page reads the conversation again. */

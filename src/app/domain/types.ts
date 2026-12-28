@@ -154,8 +154,11 @@ export interface Story {
   readonly spentNanoAiu: number;
   readonly controlSha: string;
   readonly currentRunId: string | null;
+  /** Every active run, oldest first (D16). Absent from a server older than parallel packages: `currentRunId` alone. */
+  readonly activeRunIds?: readonly string[];
   /** How the story is planned. Absent from a server older than the plan panel, which plans by one planner. */
   readonly planningMode?: PlanningMode;
+  /** Historical response field; retained so records from older servers remain readable. */
   readonly blindJudge?: boolean;
   /** How the story is implemented (D27). Absent from a server older than sessions, which runs one run per package. */
   readonly implementationMode?: ImplementationMode;

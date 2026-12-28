@@ -3,13 +3,24 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   ElementRef,
   inject,
+  signal,
+  untracked,
 } from '@angular/core';
-import { Router, RouterLink, RouterOutlet } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import {
+  NavigationEnd,
+  Router,
+  RouterLink,
+  RouterOutlet,
+} from '@angular/router';
+import { filter } from 'rxjs';
 import { CONVERSATION_RECIPES, type ConversationRecipe } from '@core/api/types';
 import { AccessControl } from '@core/auth/access-control';
 import { CurrentUser } from '@core/auth/current-user';
+import { SetupStore } from '@core/stores/setup-store';
 import { normalizeQnumber } from '@domain/access';
 import {
   conversationGroups,
@@ -20,22 +31,30 @@ import { Banner } from '@ui/banner/banner';
 import { Button } from '@ui/button/button';
 import { DialogService } from '@ui/dialog/dialog';
 import { Skeleton } from '@ui/skeleton/skeleton';
+import { FeedbackStore } from './feedback-store';
 import {
   NewConversationDialog,
   type NewConversationData,
 } from './new-conversation-dialog';
 import { conversationErrorView } from './product-errors';
 import { ProductStore } from './product-store';
+import { PageHeader } from '@ui/page-header/page-header';
+
+function onFeedbackUrl(url: string): boolean {
+  const path = url.split('?')[0]?.split('#')[0] ?? '';
+  return path === '/product/feedback' || path.startsWith('/product/feedback/');
+}
 
 /**
- * Product (`/product`): conversations with an agent that reads the backlog, meetings, defects, designs and code, and
- * proposes. The left column starts one (blank or from a recipe) and lists the person's own and those shared with the
- * team; the right shows the one in the address. The shell reads the list once and provides the `ProductStore` the
- * conversation view shares. Starting one and reading are 0 AIU; only asking spends.
+ * Product (`/product`): top underline tabs separating `Conversations` (admin-only agent workspace) and
+ * `Stakeholder feedback` (shared feedback sections for stakeholders and Product). Provides both `ProductStore` and
+ * `FeedbackStore` so the warm `N to look at` pill stays live across tabs and feedback items can be pinned directly
+ * into Product conversations. Starting/reading here is 0 AIU; only asking in a conversation spends.
  */
 @Component({
   selector: 'ah-product-shell',
   imports: [
+    PageHeader,
     Banner,
     Button,
     NgTemplateOutlet,
@@ -43,7 +62,10 @@ import { ProductStore } from './product-store';
     RouterOutlet,
     Skeleton,
   ],
-  providers: [ProductStore],
+  providers: [ProductStore, FeedbackStore],
+  host: {
+    '[class.feedback-mode]': 'isFeedbackTab()',
+  },
   styles: `
     :host {
       display: flex;
@@ -51,20 +73,25 @@ import { ProductStore } from './product-store';
       gap: 14px;
       --product-top: 0px;
     }
-    .lead {
-      display: flex;
-      align-items: baseline;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-    .lead h1 {
-      margin: 0;
-      font-size: 20px;
+    .tab-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 8px;
+      border-radius: var(--radius-pill);
+      background: var(--status-input-bg);
+      color: var(--status-input-fg);
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.45;
     }
     .body {
       display: flex;
       gap: 16px;
       align-items: flex-start;
+    }
+    .feedback-outlet {
+      display: block;
+      min-width: 0;
     }
     aside {
       width: 270px;
@@ -79,13 +106,13 @@ import { ProductStore } from './product-store';
       padding: 12px 10px 4px;
       margin: 0;
     }
-    nav ul {
+    aside nav ul {
       list-style: none;
       margin: 0;
       padding: 0;
     }
-    nav {
-      padding: 0 6px 6px;
+    aside nav {
+      padding: 2px 6px 6px;
     }
     a.line,
     button.recipe {
@@ -97,6 +124,7 @@ import { ProductStore } from './product-store';
       color: var(--ink);
       text-decoration: none;
       width: 100%;
+      box-sizing: border-box;
       text-align: left;
       background: none;
       border: 0;
@@ -137,9 +165,9 @@ import { ProductStore } from './product-store';
       flex-direction: column;
       gap: 14px;
     }
-    /* Wide enough for the two columns: the page is the height of the screen and the panels scroll inside it. */
+    /* Wide enough for the two-column conversations workspace: panels scroll inside the viewport height. */
     @media (min-width: 761px) {
-      :host {
+      :host(:not(.feedback-mode)) {
         height: max(30rem, calc(100dvh - var(--product-top) - 16px));
         /* The page leaves 36px under its content; only 16px of that stays, so the page itself does not scroll. */
         margin-block-end: -20px;
@@ -176,112 +204,146 @@ import { ProductStore } from './product-store';
     }
   `,
   template: `
-    <div class="lead">
-      <h1>Product</h1>
-      <span class="ah-muted"
-        >Product work with an agent: it reads the backlog, meetings, defects,
-        designs and code, and proposes. Nothing changes until you press a
-        button.</span
+    <ah-page-header
+      heading="Product"
+      [description]="
+        isFeedbackTab()
+          ? 'Stakeholder topics, screenshots and review outcomes, organized by section.'
+          : 'Product work with an agent: it reads the backlog, meetings, defects, designs and code, and proposes. Nothing changes until you press a button.'
+      "
+      [tabs]="true"
+    >
+      @if (!isFeedbackTab()) {
+        <button
+          ahPageActions
+          ahButton="primary"
+          type="button"
+          (click)="start(null)"
+        >
+          New conversation
+        </button>
+      }
+      <nav
+        ahPageTabs
+        class="ah-tabs ah-tabs--page"
+        aria-label="Product sections"
       >
-    </div>
-    <div class="body">
-      <aside class="ah-panel" aria-labelledby="product-heading">
-        <div class="ah-panel__head">
-          <h2 class="ah-panel__title" id="product-heading">Conversations</h2>
-          <div class="ah-panel__actions">
-            <button
-              ahButton="primary"
-              size="sm"
-              type="button"
-              (click)="start(null)"
-            >
-              New conversation
-            </button>
-          </div>
-        </div>
-        <nav aria-label="Conversations">
-          <h3 class="group">Recipes</h3>
-          <ul>
-            @for (r of recipes; track r) {
-              <li>
-                <button type="button" class="recipe" (click)="start(r)">
-                  <span class="title">{{ words[r].label }}</span>
-                  <span class="ah-hint">{{ words[r].hint }}</span>
-                </button>
-              </li>
-            }
-          </ul>
-          @if (store.loading() && !store.loaded()) {
-            <div class="loading" aria-label="Loading conversations">
-              <ah-skeleton width="70%" />
-              <ah-skeleton width="50%" />
-            </div>
-          } @else if (store.loaded()) {
-            <h3 class="group">My conversations</h3>
-            @if (groups().mine.length === 0) {
-              <p class="status-line ah-hint">
-                None yet. Start one above, blank or from a recipe.
-              </p>
-            } @else {
-              <ul>
-                @for (c of groups().mine; track c.id) {
-                  <ng-container
-                    *ngTemplateOutlet="
-                      lineTpl;
-                      context: { $implicit: c, mine: true }
-                    "
-                  />
-                }
-              </ul>
-            }
-            @if (groups().shared.length > 0) {
-              <h3 class="group">Shared with the team</h3>
-              <ul>
-                @for (c of groups().shared; track c.id) {
-                  <ng-container
-                    *ngTemplateOutlet="
-                      lineTpl;
-                      context: { $implicit: c, mine: false }
-                    "
-                  />
-                }
-              </ul>
-            }
-          }
-        </nav>
-        <ng-template #lineTpl let-c let-mine="mine">
-          <li>
-            <a
-              class="line"
-              [routerLink]="['/product', c.id]"
-              [attr.aria-current]="c.id === store.openId() ? 'page' : null"
-            >
-              <span class="title">{{ c.title }}</span>
-              <span class="ah-hint">{{ sub(c, mine) }}</span>
-            </a>
-          </li>
-        </ng-template>
-      </aside>
-      <div class="product-main">
-        @if (listFailure(); as problem) {
-          <ah-banner
-            [variant]="problem.variant"
-            [heading]="problem.heading"
-            [tech]="problem.tech ?? ''"
+        @if (isAdmin()) {
+          <a
+            class="ah-tabs__item"
+            routerLink="/product"
+            [attr.aria-current]="!isFeedbackTab() ? 'page' : null"
+            >Conversations</a
           >
-            {{ problem.text }}
-            <button ahButton size="sm" type="button" (click)="store.load()">
-              Try again
-            </button>
-          </ah-banner>
         }
+        <a
+          class="ah-tabs__item"
+          routerLink="/product/feedback"
+          [attr.aria-current]="isFeedbackTab() ? 'page' : null"
+          >Stakeholder feedback
+          @if (feedback.totalToLookCount() > 0) {
+            <span class="tab-pill">
+              {{ feedback.totalToLookCount() }} to look at
+            </span>
+          }
+        </a>
+      </nav>
+    </ah-page-header>
+
+    @if (isFeedbackTab()) {
+      <div class="feedback-outlet">
         <router-outlet />
       </div>
-    </div>
+    } @else {
+      <div class="body">
+        <aside class="ah-panel" aria-labelledby="product-heading">
+          <h2 class="ah-sr" id="product-heading">Conversations</h2>
+          <nav aria-label="Conversations">
+            <h3 class="group">Recipes</h3>
+            <ul>
+              @for (r of recipes; track r) {
+                <li>
+                  <button type="button" class="recipe" (click)="start(r)">
+                    <span class="title">{{ words[r].label }}</span>
+                    <span class="ah-hint">{{ words[r].hint }}</span>
+                  </button>
+                </li>
+              }
+            </ul>
+            @if (store.loading() && !store.loaded()) {
+              <div class="loading" aria-label="Loading conversations">
+                <ah-skeleton width="70%" />
+                <ah-skeleton width="50%" />
+              </div>
+            } @else if (store.loaded()) {
+              <h3 class="group">My conversations</h3>
+              @if (groups().mine.length === 0) {
+                <p class="status-line ah-hint">
+                  None yet. Start one above, blank or from a recipe.
+                </p>
+              } @else {
+                <ul>
+                  @for (c of groups().mine; track c.id) {
+                    <ng-container
+                      *ngTemplateOutlet="
+                        lineTpl;
+                        context: { $implicit: c, mine: true }
+                      "
+                    />
+                  }
+                </ul>
+              }
+              @if (groups().shared.length > 0) {
+                <h3 class="group">Shared with the team</h3>
+                <ul>
+                  @for (c of groups().shared; track c.id) {
+                    <ng-container
+                      *ngTemplateOutlet="
+                        lineTpl;
+                        context: { $implicit: c, mine: false }
+                      "
+                    />
+                  }
+                </ul>
+              }
+            }
+          </nav>
+          <ng-template #lineTpl let-c let-mine="mine">
+            <li>
+              <a
+                class="line"
+                [routerLink]="['/product', c.id]"
+                [attr.aria-current]="c.id === store.openId() ? 'page' : null"
+              >
+                <span class="title">{{ c.title }}</span>
+                <span class="ah-hint">{{ sub(c, mine) }}</span>
+              </a>
+            </li>
+          </ng-template>
+        </aside>
+        <div class="product-main">
+          @if (listFailure(); as problem) {
+            <ah-banner
+              [variant]="problem.variant"
+              [heading]="problem.heading"
+              [tech]="problem.tech ?? ''"
+            >
+              {{ problem.text }}
+              <button ahButton size="sm" type="button" (click)="store.load()">
+                Try again
+              </button>
+            </ah-banner>
+          }
+          <router-outlet />
+        </div>
+      </div>
+    }
   `,
 })
 export class ProductShell {
   protected readonly store = inject(ProductStore);
+  protected readonly feedback = inject(FeedbackStore);
+  private readonly setup = inject(SetupStore);
   private readonly dialogs = inject(DialogService);
   private readonly router = inject(Router);
   private readonly access = inject(AccessControl);
@@ -290,6 +352,11 @@ export class ProductShell {
   protected readonly recipes = CONVERSATION_RECIPES;
   protected readonly words = RECIPE_WORDS;
   protected readonly sub = conversationSub;
+
+  protected readonly isAdmin = computed(
+    () => this.setup.setup()?.canEdit === true
+  );
+  protected readonly isFeedbackTab = signal(onFeedbackUrl(this.router.url));
 
   /** The person's own conversations (by the id the API records: an e-mail locally, the qnumber signed in) and the team's. */
   protected readonly groups = computed(() => {
@@ -306,7 +373,27 @@ export class ProductShell {
   });
 
   constructor() {
-    void this.store.load();
+    if (this.setup.setup() === null) void this.setup.load();
+    void this.feedback.load();
+
+    let conversationsLoaded = false;
+    effect(() => {
+      if (conversationsLoaded || !this.isAdmin()) return;
+      conversationsLoaded = true;
+      untracked(() => {
+        void this.store.load();
+      });
+    });
+
+    this.router.events
+      .pipe(
+        filter((e): e is NavigationEnd => e instanceof NavigationEnd),
+        takeUntilDestroyed()
+      )
+      .subscribe((e) => {
+        this.isFeedbackTab.set(onFeedbackUrl(e.urlAfterRedirects));
+      });
+
     this.measureTop();
   }
 

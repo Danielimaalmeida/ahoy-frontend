@@ -30,7 +30,7 @@ export const PHASE_LABELS = {
   intake: 'Intake',
   planning: 'Planning',
   plan_review: 'Plan review',
-  design: 'Design',
+  design: 'Design intake',
   implementation: 'Implementation',
   pr_review: 'PR review',
   delivery_gate: 'Delivery gate',

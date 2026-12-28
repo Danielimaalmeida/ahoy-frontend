@@ -1,6 +1,6 @@
 # Ahoy frontend · progress
 
-Updated 2026-12-18. The one status page: what is proven and how, what is not, and what comes next. Replace it after
+Updated 2026-12-28. The one status page: what is proven and how, what is not, and what comes next. Replace it after
 each item; never append to it. The detail of a change (its checks, test counts and screenshots) goes in its commit and
 pull request, and git history keeps every earlier version of this page (`git show cbb8f39:docs/progress.md` is the last
 long one, with an entry per branch since 2026-10-30). The review of both repositories, with its proposals (not yet
@@ -35,11 +35,28 @@ agreed), is `ahoy-hosted`'s `docs/harness-review-2026-10-20.md`; the user kept M
   widths, centring and absence of page overflow were checked in local Chromium at 390, 1512, 1920 and 3440px,
   with intercepted API fixtures only; Product's mobile stacking and fixed desktop sidebar were preserved.
   Build, typecheck, lint, all 4,486 tests and format pass on Node 24 with the real dependencies.
-  No API or TEST was contacted for these checks. On 2026-11-07 every page was opened in Chromium on `ng serve` against a local
+  No live API or TEST was contacted. On 2026-12-16, Chromium loaded Product › Stakeholder feedback, added a topic and
+  uploaded and downloaded a screenshot against the standalone HTTP mock (`npm run mock:api` + `npm run start:local`).
+  The same day it ran against a local `ahoy-hosted` from `product-feedback-backend` (`fe1d6de`, `AHOY_AUTH=dev`, a
+  throwaway Postgres): as an admin and as a stakeholder the page loaded the board, a stakeholder added a topic with a
+  screenshot, and the raw API checks passed (stakeholder 403s on sections, triage and Conversations; pin and unpin of
+  a topic; Jira 503 when unconfigured; archived and non-empty sections refused). Not run on TEST. A topic's Jira
+  issue is now drafted by the agent as in Meetings (contract synced from backend `8b0260f`): the row asks for a
+  defect or story draft (AIU cap, `confirmSpend`), polls while it is written, and "Review draft" opens it for inline
+  edits, project/type, rewrite or discard before an explicit Create in Jira; "Already in Jira: link it…" is unchanged.
+  Covered by mock and UI tests only (4,528 tests pass); not yet run against a local API. On 2026-11-07 every page was opened in Chromium on `ng serve` against a local
   `ahoy-hosted` with fictional data, for layout only; the inline story edit was seen in Chromium against a local API at
   1280px and 390px, in light and dark, with the keyboard path. No flow (a voyage to `done`, a gate, a Teams, Figma,
   Jira or Confluence call) has run against `npm run dev -- --simulate` end to end, a live API or TEST, and no
   Playwright e2e, 200% zoom or screen-reader check has run.
+- **On `feat/page-pattern`** (not merged, includes `feat/side-nav-layout`): a slim app bar (search, theme, settings,
+  account) over a side menu of destinations, pages that fill the screen, and one page pattern: `ah-page-header`,
+  `ah-breadcrumb`, page tabs, `ah-toolbar` and `ah-filter` (debt in `docs/design-system.md`, "Page frame"). The voyage
+  page has a Flow tab (`features/voyage/tabs/flow`): a "Now" strip with what the voyage needs from you, then the eight
+  phases as a graph in Plan, Build and Deliver lanes with send-backs and a line on what each phase left; one work
+  package sits inside the implementation node, two or more show as cards in dependency order. A phase opens the tab
+  where its work is; the header stepper is hidden on that tab. Seen in Chromium against the mock backend at 1440px and
+  390px, light and dark; unit and component tests only otherwise. Not yet checked with the real `@acme-fedev/auth`.
 - **On `plan-ui-redesign`** (R3DA-15818, pull request open): the Plan tab draws the Cartographer's plan as an outline
   (`domain/plan-outline.ts`): stats line, section nav, repositories with their rows, decisions, acceptance criteria
   table, risks, a "Since revision N" box and, beside it, "Approve the plan?" with a checklist that never blocks. A plan
@@ -96,6 +113,9 @@ agreed), is `ahoy-hosted`'s `docs/harness-review-2026-10-20.md`; the user kept M
 
 What each feature still needs beyond the tests above. Its pull request has the detail.
 
+- **Manual TEST release:** verify the first authorized run from `main` publishes the tagged commit and updates the
+  TEST Helm values on fio-ops `develop`. No remote release has been run.
+
 | Feature                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Not checked yet                                                                                                                                           |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | In progress (`/`): a board of five equal columns (Ready to start, Plan, Build, Deliver, Done) from `GET /flow`, with each card's turn, pull requests, slot and release; Ready to start sorted and grouped (readiness, Jira status, sprint) as chosen and remembered on the browser, three a group with Show N more and Not ready closed at first; Done three with Show N more and "still open" on an open pull request; Team settings › Jira › Ready to start | Board interactions in a browser; an API with ahoy-hosted's `GET /flow` and migration 0077; a screen reader                                                |
@@ -124,7 +144,7 @@ What each feature still needs beyond the tests above. Its pull request has the d
 | Team settings navigation in groups (Connections, Delivery, Testing, Team) with lines between them                                                                                                                                                                                                                                                                                                                                                             | A browser (unit-tested only)                                                                                                                              |
 | Team settings › Test files (add, replace, remove, limits); the files an evaluation used, under its results                                                                                                                                                                                                                                                                                                                                                    | A browser; an API with `ahoy-hosted` PR #145 (migration 0075); an evaluation that uploaded a file; a screen reader                                        |
 | Team settings › Pull request comments › Copilot review (comment or native); Assess comments counts Copilot's                                                                                                                                                                                                                                                                                                                                                  | None of the repo's checks ran (no `@acme-fedev` registry in the cloud session); a browser; an API with ahoy-hosted's `copilotComment`                      |
-| Implementation mode (D27, `release/implementation-session`): Set sail, Models › Implementation, the Log, Metrics                                                                                                                                                                                                                                                                                                                                              | The repo's checks with the real `@acme-fedev` packages; a browser; `--simulate` on hosted's release branch |
+| Implementation mode (D27, `release/implementation-session`): Set sail, Models › Implementation, the Log, Metrics | The repo's checks with the real `@acme-fedev` packages; a browser; `--simulate` on hosted's release branch |
 | Silent access-token renewal                                                                                                                                                                                                                                                                                                                                                                                                                                   | After deployment, verify `grant_type=refresh_token` in the browser's Network tab after 45–65 minutes; no TEST verification has run yet                    |
 
 ## Proof

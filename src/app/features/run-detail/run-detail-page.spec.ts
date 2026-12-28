@@ -204,22 +204,22 @@ describe('RunDetailPage on the mock backend', () => {
 
     it("shows the breadcrumb, the title with the crew member and the voyage's title", async () => {
       const { p, id } = await openLast();
-      const crumbs = page(p).querySelector('.run__crumbs');
-      expect(text(crumbs)).toBe(`Voyages / PROJ-123 / Runs / ${id}`);
+      const crumbs = page(p).querySelector("nav[aria-label='Breadcrumb']");
+      expect(text(crumbs)).toBe(`Voyages › PROJ-123 › Runs › ${id}`);
       expect(text(page(p).querySelector('h1'))).toBe(
         `Run ${id} · Cartographer`
       );
-      expect(text(page(p).querySelector('.run__title > .run__sub'))).toBe(
+      expect(text(page(p).querySelector('ah-page-header .run__sub'))).toBe(
         'PROJ-123 · Show invoice due date on the billing page'
       );
-      expect(text(page(p).querySelector('.run__badges ah-outcome-pill'))).toBe(
-        'succeeded'
-      );
+      expect(
+        text(page(p).querySelector('ah-page-header ah-outcome-pill'))
+      ).toBe('succeeded');
     });
 
     it("says 'planning · revision round 2' because the plan was sent back once before this run", async () => {
       const { p } = await openLast();
-      expect(text(page(p).querySelector('.run__badges .run__sub'))).toBe(
+      expect(text(page(p).querySelector('ah-page-header .run__phase'))).toBe(
         'planning · revision round 2'
       );
     });
@@ -319,7 +319,7 @@ describe('RunDetailPage on the mock backend', () => {
     expect(pager?.querySelectorAll('a')[1]?.getAttribute('href')).toBe(
       `/voyages/PROJ-123/runs/${ids[1]}`
     );
-    expect(text(page(p).querySelector('.run__badges .run__sub'))).toBe(
+    expect(text(page(p).querySelector('ah-page-header .run__phase'))).toBe(
       'intake'
     );
     expect(text(page(p).querySelector('h1'))).toContain('Navigator');

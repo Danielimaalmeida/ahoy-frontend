@@ -52,7 +52,10 @@ describe('planningModeChoices', () => {
     expect(panel?.value).toBe('panel');
     expect(panel?.title).toBe('Panel · three planners and a judge');
     expect(panel?.description).toContain('costs more AIU');
-    expect(panel?.description).toContain('rates every draft from 1 to 10');
+    expect(panel?.description).toContain(
+      'the judge reads every draft before writing the final plan'
+    );
+    expect(panel?.description).toContain('rates each from 1 to 10');
   });
 
   it('does not invent a number of planners before the catalogue is read', () => {

@@ -1,0 +1,52 @@
+// The steps of a work package as a row of short bars, each with its name. Tokens only.
+
+:host {
+  display: block;
+}
+
+.pipe {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 3px;
+}
+
+.pipe__step {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ink-muted);
+
+  &::before {
+    content: '';
+    height: 4px;
+    border: 1px solid var(--line-strong);
+    border-radius: 2px;
+    background: var(--surface-sunken);
+  }
+}
+
+.pipe__step--done::before {
+  border-color: var(--status-done-fg);
+  background: var(--status-done-fg);
+}
+
+.pipe__step--on {
+  color: var(--ink);
+
+  &::before {
+    border-color: var(--accent);
+    background: var(--accent);
+  }
+}
+
+.pipe__step--failed {
+  color: var(--ink);
+
+  &::before {
+    border-color: var(--status-sendback-fg);
+    background: var(--status-sendback-fg);
+  }
+}

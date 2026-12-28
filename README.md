@@ -46,6 +46,7 @@ docs/design/                                  copies of the wireframes and the d
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `npm start`                | `ng serve` on <http://localhost:4200> with the API proxy (`src/proxy.conf.json`).                                     |
 | `npm run start:local`      | `ng serve` with the `local` configuration: the same proxy, signed in as a fixed local user, no WebEAM (below).        |
+| `npm run mock:api`         | Run the standalone mock API on `127.0.0.1:8080` with Node 24 and fictional data.                                      |
 | `npm run start:test`       | `ng serve` with the `test` configuration and the checked-in TEST API proxy (`src/proxy.conf.test.json`).              |
 | `npm run build`            | Production build into `dist/ahoy-frontend/`.                                                                          |
 | `npm test`                 | Unit and component tests (Vitest through `ng test`, jsdom), once.                                                     |
@@ -84,6 +85,27 @@ The browser only calls the relative `/api/v1`. `src/proxy.conf.json` forwards `/
 WebEAM session the app sends `Authorization: Bearer` (F8, `docs/architecture.md`). `npm run start:test` is the explicit
 exception for a local browser session against TEST; do not use it for unit/e2e validation or mutating actions without
 approval.
+
+## Running against the mock API
+
+From this frontend checkout, run `npm run mock:api` with Node 24 in one terminal and `npm run start:local` in another.
+Open <http://localhost:4200/product/feedback> to try Stakeholder Feedback. Stop any real local API on port 8080 first.
+The mock uses fictional data, makes no real Jira or agent calls, and resets when restarted.
+
+## Releasing to TEST
+
+Run **Actions → Bump version and Release to TEST → Run workflow** from `main` and choose `patch` (default), `minor` or `major`.
+The workflow bumps `package.json`, creates `vX.Y.Z`, builds the TEST image from that Git tag, publishes it to TEST
+ACR under the same tag, then commits and pushes the new image tag to `fio/fio-ops`'s `develop` branch.
+
+If publishing or updating ops fails after the Git tag was pushed, use **Re-run failed jobs** to retry the same
+release without bumping the version again.
+
+The release bot and TEST registry come from organization settings: the variables `RELEASE_BOT_APP_ID`,
+`FIO_ACR_URL_TEST` and `FIO_ACR_USERNAME_TEST`, and the secrets `RELEASE_BOT_PRIVATE_KEY` and `FIO_ACR_SECRET_TEST`.
+The bot is installed on every repository and must be allowed to push directly to the protected release refs (`main`
+and release tags here, `develop` in ops). **Create Branch Image & Publish to ACR** is unchanged for feature-branch
+builds.
 
 ## Status
 

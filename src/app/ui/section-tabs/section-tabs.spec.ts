@@ -221,3 +221,31 @@ describe('ah-section-tabs, pill variant of buttons', () => {
     expect(pressed()).toEqual(['false', 'false', 'false']);
   });
 });
+
+describe('ah-section-tabs, page variant', () => {
+  it('draws route tabs as page tabs, with the page class beside ah-tabs', async () => {
+    const view = await render();
+    view.fixture.componentInstance.variant.set('page');
+    view.fixture.detectChanges();
+    const nav = view.root.querySelector('nav')!;
+    expect(nav.className).toBe('ah-tabs ah-tabs--page');
+    expect(view.current()).toEqual(['Plan']);
+  });
+
+  it('draws button tabs as page tabs that press the selected one', async () => {
+    const view = await render();
+    view.fixture.componentInstance.items.set([
+      { id: 'all', label: 'All', count: 8 },
+      { id: 'halted', label: 'Halted', count: 2 },
+    ]);
+    view.fixture.componentInstance.variant.set('page');
+    view.fixture.componentInstance.selected.set('halted');
+    view.fixture.detectChanges();
+    const group = view.root.querySelector('[role=group]')!;
+    expect(group.className).toBe('ah-tabs ah-tabs--page');
+    expect(view.items().map((i) => i.getAttribute('aria-pressed'))).toEqual([
+      'false',
+      'true',
+    ]);
+  });
+});

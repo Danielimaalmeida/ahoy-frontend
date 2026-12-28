@@ -22,6 +22,7 @@ import { meetingErrorView } from './meeting-errors';
 import { MeetingsStore } from './meetings-store';
 import { StoryDraftsStore } from './story-drafts-store';
 import { openNewMeeting } from './new-meeting-dialog';
+import { PageHeader } from '@ui/page-header/page-header';
 
 /** One line of the left column. */
 interface MeetingLine {
@@ -89,6 +90,7 @@ export const SERIES_PAGE = 3;
 @Component({
   selector: 'ah-meetings-shell',
   imports: [
+    PageHeader,
     Banner,
     Button,
     NgTemplateOutlet,
@@ -99,6 +101,11 @@ export const SERIES_PAGE = 3;
   providers: [MeetingsStore, StoryDraftsStore],
   styles: `
     :host {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .frame {
       display: flex;
       gap: 16px;
       align-items: flex-start;
@@ -215,7 +222,7 @@ export const SERIES_PAGE = 3;
     /* On a narrow screen the list goes above the meeting instead of squeezing it, and scrolls on its own so the
        meeting opened from it starts within the first screen. */
     @media (max-width: 760px) {
-      :host {
+      .frame {
         flex-direction: column;
         align-items: stretch;
       }
@@ -235,251 +242,266 @@ export const SERIES_PAGE = 3;
     }
   `,
   template: `
-    <aside class="ah-panel" aria-labelledby="meetings-heading">
-      <div class="ah-panel__head">
-        <h2 class="ah-panel__title" id="meetings-heading">Meetings</h2>
-        <div class="ah-panel__actions">
-          <button
-            ahButton
-            size="sm"
-            type="button"
-            [disabled]="!loaded()"
-            (click)="newMeeting()"
-          >
-            New meeting
-          </button>
-        </div>
-      </div>
-      @if (loading() && !loaded()) {
-        <div class="loading" aria-label="Loading meetings">
-          <ah-skeleton width="70%" />
-          <ah-skeleton width="50%" />
-          <ah-skeleton width="60%" />
-        </div>
-      } @else if (loaded() && total() === 0) {
-        <p class="empty ah-muted">Your meetings will be listed here.</p>
-      } @else {
-        <div class="search" role="search">
-          <label class="ah-sr" for="meeting-search"
-            >Search meetings, topics and notes</label
-          >
-          <input
-            id="meeting-search"
-            class="ah-input"
-            type="search"
-            autocomplete="off"
-            placeholder="Search meetings, topics, notes"
-            maxlength="100"
-            [value]="query()"
-            (input)="find(inputText($event))"
-            (keydown.escape)="find('')"
-          />
-        </div>
-        @if (query().trim().length >= 2) {
-          <nav aria-label="Search results">
-            @if (store.searchError() !== null) {
-              <p class="status-line ah-hint" role="status">
-                The search failed. Try again in a moment.
-              </p>
-            } @else if (!store.searching() && results(); as r) {
-              @if (r.meetings.length + r.topics.length + r.notes.length === 0) {
-                <p class="status-line ah-hint" role="status">
-                  Nothing matches “{{ r.q }}”.
-                </p>
-              }
-              @if (r.meetings.length > 0) {
-                <h3 class="group">Meetings</h3>
-                <ul>
-                  @for (m of r.meetings; track m.id) {
-                    <li>
-                      <a class="line" [routerLink]="['/meetings', m.id]">
-                        <span class="title">{{ m.title }}</span>
-                        <span class="ah-hint">{{ line(m).sub }}</span>
-                      </a>
-                    </li>
-                  }
-                </ul>
-              }
-              @if (r.topics.length > 0) {
-                <h3 class="group">Topics</h3>
-                <ul>
-                  @for (t of r.topics; track t.id) {
-                    <li>
-                      <a class="line" [routerLink]="['/meetings', t.meetingId]">
-                        <span class="title found">{{ t.title }}</span>
-                        <span class="ah-hint"
-                          >{{ t.meetingTitle }} ·
-                          {{ day(t.meetingStartsAt) }}</span
-                        >
-                      </a>
-                    </li>
-                  }
-                </ul>
-              }
-              @if (r.notes.length > 0) {
-                <h3 class="group">Notes</h3>
-                <ul>
-                  @for (n of r.notes; track n.note.id) {
-                    <li>
-                      <a class="line" [routerLink]="['/meetings', n.meetingId]">
-                        <span class="title found">{{ n.note.text }}</span>
-                        <span class="ah-hint"
-                          >{{ n.topicTitle }} · {{ n.meetingTitle }} ·
-                          {{ day(n.meetingStartsAt) }}</span
-                        >
-                      </a>
-                    </li>
-                  }
-                </ul>
-              }
-            } @else {
-              <p class="status-line ah-hint" role="status">Searching…</p>
-            }
-          </nav>
+    <ah-page-header
+      heading="Meetings"
+      description="The weekly meetings with stakeholders: topics, notes, decisions and actions, and the stories they turn into."
+    >
+      <button
+        ahPageActions
+        ahButton="primary"
+        type="button"
+        [disabled]="!loaded()"
+        (click)="newMeeting()"
+      >
+        New meeting
+      </button>
+    </ah-page-header>
+    <div class="frame">
+      <aside class="ah-panel" aria-labelledby="meetings-heading">
+        <h2 class="ah-sr" id="meetings-heading">All meetings</h2>
+        @if (loading() && !loaded()) {
+          <div class="loading" aria-label="Loading meetings">
+            <ah-skeleton width="70%" />
+            <ah-skeleton width="50%" />
+            <ah-skeleton width="60%" />
+          </div>
+        } @else if (loaded() && total() === 0) {
+          <p class="empty ah-muted">Your meetings will be listed here.</p>
         } @else {
-          <nav aria-label="Meetings">
-            @if (now().length > 0) {
-              <h3 class="group">Now</h3>
-              <ul>
-                @for (line of now(); track line.id) {
-                  <ng-container
-                    *ngTemplateOutlet="lineTpl; context: { $implicit: line }"
-                  />
+          <div class="search" role="search">
+            <label class="ah-sr" for="meeting-search"
+              >Search meetings, topics and notes</label
+            >
+            <input
+              id="meeting-search"
+              class="ah-input"
+              type="search"
+              autocomplete="off"
+              placeholder="Search meetings, topics, notes"
+              maxlength="100"
+              [value]="query()"
+              (input)="find(inputText($event))"
+              (keydown.escape)="find('')"
+            />
+          </div>
+          @if (query().trim().length >= 2) {
+            <nav aria-label="Search results">
+              @if (store.searchError() !== null) {
+                <p class="status-line ah-hint" role="status">
+                  The search failed. Try again in a moment.
+                </p>
+              } @else if (!store.searching() && results(); as r) {
+                @if (
+                  r.meetings.length + r.topics.length + r.notes.length === 0
+                ) {
+                  <p class="status-line ah-hint" role="status">
+                    Nothing matches “{{ r.q }}”.
+                  </p>
                 }
-              </ul>
-            }
-            <div class="views" role="group" aria-label="Which meetings to list">
-              @for (v of views; track v) {
-                <button
-                  ahButton="ghost"
-                  size="sm"
-                  type="button"
-                  [attr.aria-pressed]="view() === v"
-                  (click)="chosenView.set(v)"
-                >
-                  {{ viewLabel[v] }}
-                </button>
+                @if (r.meetings.length > 0) {
+                  <h3 class="group">Meetings</h3>
+                  <ul>
+                    @for (m of r.meetings; track m.id) {
+                      <li>
+                        <a class="line" [routerLink]="['/meetings', m.id]">
+                          <span class="title">{{ m.title }}</span>
+                          <span class="ah-hint">{{ line(m).sub }}</span>
+                        </a>
+                      </li>
+                    }
+                  </ul>
+                }
+                @if (r.topics.length > 0) {
+                  <h3 class="group">Topics</h3>
+                  <ul>
+                    @for (t of r.topics; track t.id) {
+                      <li>
+                        <a
+                          class="line"
+                          [routerLink]="['/meetings', t.meetingId]"
+                        >
+                          <span class="title found">{{ t.title }}</span>
+                          <span class="ah-hint"
+                            >{{ t.meetingTitle }} ·
+                            {{ day(t.meetingStartsAt) }}</span
+                          >
+                        </a>
+                      </li>
+                    }
+                  </ul>
+                }
+                @if (r.notes.length > 0) {
+                  <h3 class="group">Notes</h3>
+                  <ul>
+                    @for (n of r.notes; track n.note.id) {
+                      <li>
+                        <a
+                          class="line"
+                          [routerLink]="['/meetings', n.meetingId]"
+                        >
+                          <span class="title found">{{ n.note.text }}</span>
+                          <span class="ah-hint"
+                            >{{ n.topicTitle }} · {{ n.meetingTitle }} ·
+                            {{ day(n.meetingStartsAt) }}</span
+                          >
+                        </a>
+                      </li>
+                    }
+                  </ul>
+                }
+              } @else {
+                <p class="status-line ah-hint" role="status">Searching…</p>
               }
-            </div>
-            @if (view() === 'series' && seriesLines().length > 0) {
-              <ul aria-label="Series">
-                @for (s of seriesLines(); track s.id) {
-                  <li>
-                    <a class="line" [routerLink]="['/meetings/series', s.id]">
-                      <span class="title">{{ s.name }}</span>
-                      <span class="rhythm"
-                        >{{ s.repeats ? '↻ ' : '' }}{{ s.rhythm }}</span
+            </nav>
+          } @else {
+            <nav aria-label="Meetings">
+              @if (now().length > 0) {
+                <h3 class="group">Now</h3>
+                <ul>
+                  @for (line of now(); track line.id) {
+                    <ng-container
+                      *ngTemplateOutlet="lineTpl; context: { $implicit: line }"
+                    />
+                  }
+                </ul>
+              }
+              <div
+                class="views"
+                role="group"
+                aria-label="Which meetings to list"
+              >
+                @for (v of views; track v) {
+                  <button
+                    ahButton="ghost"
+                    size="sm"
+                    type="button"
+                    [attr.aria-pressed]="view() === v"
+                    (click)="chosenView.set(v)"
+                  >
+                    {{ viewLabel[v] }}
+                  </button>
+                }
+              </div>
+              @if (view() === 'series' && seriesLines().length > 0) {
+                <ul aria-label="Series">
+                  @for (s of seriesLines(); track s.id) {
+                    <li>
+                      <a class="line" [routerLink]="['/meetings/series', s.id]">
+                        <span class="title">{{ s.name }}</span>
+                        <span class="rhythm"
+                          >{{ s.repeats ? '↻ ' : '' }}{{ s.rhythm }}</span
+                        >
+                        <span class="ah-hint">{{ s.sub }}</span>
+                      </a>
+                    </li>
+                  }
+                </ul>
+              }
+              @for (section of sections(); track section.key) {
+                <h3 class="group">{{ section.label }}</h3>
+                <ul>
+                  @for (line of section.lines; track line.id) {
+                    <ng-container
+                      *ngTemplateOutlet="lineTpl; context: { $implicit: line }"
+                    />
+                  }
+                </ul>
+                @if (section.hidden > 0) {
+                  <button
+                    ahButton="ghost"
+                    size="sm"
+                    type="button"
+                    class="more"
+                    (click)="showAll(section.key)"
+                  >
+                    Show all {{ section.hidden + section.lines.length }}
+                  </button>
+                }
+              } @empty {
+                @if (lastMeeting(); as last) {
+                  <div class="nothing">
+                    <p class="title">Nothing scheduled</p>
+                    <p class="ah-hint">
+                      The last meeting was
+                      <a [routerLink]="['/meetings', last.id]">{{
+                        last.seriesName ?? last.title
+                      }}</a>
+                      on {{ day(last.startsAt) }}.
+                    </p>
+                    @if (last.seriesId !== null) {
+                      <button
+                        ahButton="soft"
+                        size="sm"
+                        type="button"
+                        [disabled]="store.busy()"
+                        (click)="scheduleNext(last)"
                       >
-                      <span class="ah-hint">{{ s.sub }}</span>
-                    </a>
-                  </li>
+                        Schedule next {{ last.seriesName ?? 'meeting' }}
+                      </button>
+                    }
+                    <button
+                      ahButton="ghost"
+                      size="sm"
+                      type="button"
+                      (click)="chosenView.set('past')"
+                    >
+                      See past meetings ({{ store.groups().past.length }})
+                    </button>
+                  </div>
+                } @else if (emptyText() !== '') {
+                  <p class="status-line ah-hint">{{ emptyText() }}</p>
                 }
-              </ul>
-            }
-            @for (section of sections(); track section.key) {
-              <h3 class="group">{{ section.label }}</h3>
-              <ul>
-                @for (line of section.lines; track line.id) {
-                  <ng-container
-                    *ngTemplateOutlet="lineTpl; context: { $implicit: line }"
-                  />
-                }
-              </ul>
-              @if (section.hidden > 0) {
+              }
+              @if (olderHidden() > 0) {
                 <button
                   ahButton="ghost"
                   size="sm"
                   type="button"
                   class="more"
-                  (click)="showAll(section.key)"
+                  (click)="pastShown.set(pastShown() + pastPage)"
                 >
-                  Show all {{ section.hidden + section.lines.length }}
+                  Show older ({{ olderHidden() }})
                 </button>
               }
-            } @empty {
-              @if (lastMeeting(); as last) {
-                <div class="nothing">
-                  <p class="title">Nothing scheduled</p>
-                  <p class="ah-hint">
-                    The last meeting was
-                    <a [routerLink]="['/meetings', last.id]">{{
-                      last.seriesName ?? last.title
-                    }}</a>
-                    on {{ day(last.startsAt) }}.
-                  </p>
-                  @if (last.seriesId !== null) {
-                    <button
-                      ahButton="soft"
-                      size="sm"
-                      type="button"
-                      [disabled]="store.busy()"
-                      (click)="scheduleNext(last)"
-                    >
-                      Schedule next {{ last.seriesName ?? 'meeting' }}
-                    </button>
-                  }
-                  <button
-                    ahButton="ghost"
-                    size="sm"
-                    type="button"
-                    (click)="chosenView.set('past')"
-                  >
-                    See past meetings ({{ store.groups().past.length }})
-                  </button>
-                </div>
-              } @else if (emptyText() !== '') {
-                <p class="status-line ah-hint">{{ emptyText() }}</p>
-              }
-            }
-            @if (olderHidden() > 0) {
-              <button
-                ahButton="ghost"
-                size="sm"
-                type="button"
-                class="more"
-                (click)="pastShown.set(pastShown() + pastPage)"
-              >
-                Show older ({{ olderHidden() }})
-              </button>
-            }
-          </nav>
+            </nav>
+          }
         }
-      }
-      <ng-template #lineTpl let-line>
-        <li>
-          <a
-            class="line"
-            [routerLink]="['/meetings', line.id]"
-            [attr.aria-current]="line.id === openId() ? 'page' : null"
+        <ng-template #lineTpl let-line>
+          <li>
+            <a
+              class="line"
+              [routerLink]="['/meetings', line.id]"
+              [attr.aria-current]="line.id === openId() ? 'page' : null"
+            >
+              <span class="title">
+                @if (line.live) {
+                  <span class="dot" aria-hidden="true"></span>
+                }
+                {{ line.title }}
+                @if (line.repeat !== null) {
+                  <span class="ah-tag ah-tag--accent">↻ {{ line.repeat }}</span>
+                }
+              </span>
+              <span class="ah-hint">{{ line.sub }}</span>
+            </a>
+          </li>
+        </ng-template>
+      </aside>
+      <div class="meetings-main">
+        @if (listFailure(); as problem) {
+          <ah-banner
+            [variant]="problem.variant"
+            [heading]="problem.heading"
+            [tech]="problem.tech ?? ''"
           >
-            <span class="title">
-              @if (line.live) {
-                <span class="dot" aria-hidden="true"></span>
-              }
-              {{ line.title }}
-              @if (line.repeat !== null) {
-                <span class="ah-tag ah-tag--accent">↻ {{ line.repeat }}</span>
-              }
-            </span>
-            <span class="ah-hint">{{ line.sub }}</span>
-          </a>
-        </li>
-      </ng-template>
-    </aside>
-    <div class="meetings-main">
-      @if (listFailure(); as problem) {
-        <ah-banner
-          [variant]="problem.variant"
-          [heading]="problem.heading"
-          [tech]="problem.tech ?? ''"
-        >
-          {{ problem.text }}
-          <button ahButton size="sm" type="button" (click)="store.load()">
-            Try again
-          </button>
-        </ah-banner>
-      }
-      <router-outlet />
+            {{ problem.text }}
+            <button ahButton size="sm" type="button" (click)="store.load()">
+              Try again
+            </button>
+          </ah-banner>
+        }
+        <router-outlet />
+      </div>
     </div>
   `,
 })

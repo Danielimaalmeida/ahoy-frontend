@@ -424,6 +424,13 @@ describe('isStory', () => {
     );
   });
 
+  it('accepts absent or listed activeRunIds but rejects other values', () => {
+    const run = 'proj-123-implementation-004';
+    expect(isStory({ ...getStory, activeRunIds: [] })).toBe(true);
+    expect(isStory({ ...getStory, activeRunIds: [run] })).toBe(true);
+    expect(isStory({ ...getStory, activeRunIds: run })).toBe(false);
+  });
+
   it('accepts an absent or boolean blindJudge but rejects other values', () => {
     expect(isStory(getStory)).toBe(true);
     expect(isStory({ ...getStory, blindJudge: true })).toBe(true);

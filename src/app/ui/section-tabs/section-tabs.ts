@@ -19,8 +19,11 @@ export interface SectionTab {
   readonly live?: string;
 }
 
-/** `tabs` is the segmented bar of a voyage's sections; `pill` is the compact control (All / Not started / In Ahoy). */
-export type SectionTabsVariant = 'tabs' | 'pill';
+/**
+ * `tabs` is the segmented bar; `pill` is the compact control (View / Compare); `page` is the underlined tabs of a page's
+ * sections, on the bottom edge of `ah-page-header` (styles/_ahoy-page.scss).
+ */
+export type SectionTabsVariant = 'tabs' | 'pill' | 'page';
 
 const EXACT = { exact: true } as const;
 const PREFIX = { exact: false } as const;
@@ -112,14 +115,15 @@ export class SectionTabs {
   readonly items = input.required<readonly SectionTab[]>();
   /** The accessible name of the group ("Voyage sections"). */
   readonly label = input.required<string>();
-  /** The look: the segmented bar or the compact pill. */
+  /** The look: the segmented bar, the compact pill or the page's underlined tabs. */
   readonly variant = input<SectionTabsVariant>('tabs');
   /** For button tabs: the `id` of the one that is on. */
   readonly selected = model<string | null>(null);
 
-  protected readonly classes = computed(() =>
-    this.variant() === 'pill' ? 'ah-tabs ah-tabs--pill' : 'ah-tabs'
-  );
+  protected readonly classes = computed(() => {
+    const variant = this.variant();
+    return variant === 'tabs' ? 'ah-tabs' : `ah-tabs ah-tabs--${variant}`;
+  });
   protected readonly hasLinks = computed(() =>
     this.items().some((tab) => tab.link !== undefined)
   );

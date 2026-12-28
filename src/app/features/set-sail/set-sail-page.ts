@@ -27,7 +27,6 @@ import {
   PLAN_PANEL_ORIGIN_LABELS,
 } from '@domain/plan-panel';
 import {
-  BLIND_JUDGE_HELP,
   DEFAULT_PLANNING_MODE,
   plannersLabel,
   planningModeChoices,
@@ -69,6 +68,7 @@ import {
   modelProblem,
   normalizeKey,
 } from './start-request';
+import { PageHeader } from '@ui/page-header/page-header';
 
 /** A model slot's two controls: the model id as text and the reasoning effort. */
 function modelGroup(): FormGroup<ModelChoiceControls> {
@@ -94,6 +94,7 @@ function singleText(value: unknown): string | null {
 @Component({
   selector: 'ah-set-sail',
   imports: [
+    PageHeader,
     Banner,
     Button,
     ChoiceCardGroup,
@@ -115,13 +116,6 @@ function singleText(value: unknown): string | null {
       display: flex;
       flex-direction: column;
       gap: var(--space-4);
-    }
-    .set-sail__title {
-      margin: 6px 0 0;
-      font-size: 24px;
-      font-weight: 700;
-      letter-spacing: -0.01em;
-      line-height: 1.2;
     }
     .set-sail__layout {
       display: flex;
@@ -212,16 +206,16 @@ function singleText(value: unknown): string | null {
   `,
   template: `
     <div class="set-sail">
-      <header>
+      <ah-page-header
+        heading="Start a new voyage"
+        description="Start a Jira story in Ahoy. You become its owner, and its runs bill your personal Copilot account."
+      >
         @if (fromDocks()) {
-          <a routerLink="/docks" class="set-sail__back">← Back to Backlog</a>
+          <a ahPageEyebrow routerLink="/docks" class="set-sail__back"
+            >← Back to Backlog</a
+          >
         }
-        <h1 class="set-sail__title">Start a new voyage</h1>
-        <div class="ah-muted">
-          Start a Jira story in Ahoy. You become its owner, and its runs bill
-          your personal Copilot account.
-        </div>
-      </header>
+      </ah-page-header>
 
       <form
         class="set-sail__layout"
@@ -303,19 +297,6 @@ function singleText(value: unknown): string | null {
                 [options]="planningChoices()"
                 formControlName="planningMode"
               />
-              @if (values().planningMode === 'panel') {
-                <label>
-                  <input
-                    type="checkbox"
-                    formControlName="blindJudge"
-                    aria-describedby="set-sail-blind-help"
-                  />
-                  Blind judge
-                </label>
-                <span class="ah-hint" id="set-sail-blind-help">{{
-                  blindJudgeHelp
-                }}</span>
-              }
               @if (panelModels(); as panel) {
                 <dl class="set-sail__facts">
                   <dt>Panel planners</dt>
@@ -519,7 +500,6 @@ export class SetSailPage {
     planningMode: new FormControl<PlanningMode>(DEFAULT_PLANNING_MODE, {
       nonNullable: true,
     }),
-    blindJudge: new FormControl(false, { nonNullable: true }),
     implementationMode: new FormControl<ImplementationMode>(
       DEFAULT_IMPLEMENTATION_MODE,
       { nonNullable: true }
@@ -571,8 +551,6 @@ export class SetSailPage {
   protected readonly planningChoices = computed(() =>
     planningModeChoices(this.catalog()?.planPanel?.panelists.length ?? null)
   );
-  protected readonly blindJudgeHelp = BLIND_JUDGE_HELP;
-
   /** The panel's planners and judge in the catalogue's words; null while the catalogue is not read or lists no panel. */
   protected readonly panelModels = computed(() => {
     const catalog = this.catalog();
@@ -602,7 +580,7 @@ export class SetSailPage {
   /** "Before you sail": how the voyage will be planned. */
   protected readonly planningSummary = computed(() =>
     this.values().planningMode === 'panel'
-      ? `A panel, ${plannersLabel(this.catalog()?.planPanel?.panelists.length ?? null).toLowerCase()} and a judge${this.values().blindJudge ? ' · blind judge' : ''}`
+      ? `A panel, ${plannersLabel(this.catalog()?.planPanel?.panelists.length ?? null).toLowerCase()} and a judge who sees their plans before writing the final plan`
       : 'One planner'
   );
 

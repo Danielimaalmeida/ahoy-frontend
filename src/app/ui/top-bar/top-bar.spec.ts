@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import type { LiveState, TopBarUser } from './top-bar';
+import type { LiveState, ShellUser } from '@ui/shell/shell-types';
 import { TopBar } from './top-bar';
 import { THEME_STORAGE } from '@ui/theme/theme.service';
 
@@ -23,7 +23,7 @@ class Host {
   readonly needsYou = signal(4);
   readonly product = signal(true);
   readonly live = signal<LiveState>('live');
-  readonly user = signal<TopBarUser | null>({
+  readonly user = signal<ShellUser | null>({
     email: 'alex@example.com',
     name: 'Alex Morgan',
     initials: 'AM',
@@ -111,7 +111,7 @@ describe('ah-top-bar', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
   });
 
-  it('links the logo home and the destinations to In progress, Meetings, Product, Voyages, Backlog, Metrics and Crew', async () => {
+  it('links the logo home and the destinations to In progress, Meetings, Product, Voyages, Backlog and Metrics', async () => {
     const { root, nav } = await render();
     expect(root.querySelector('a.ah-logo')!.getAttribute('href')).toBe('/');
     expect(root.querySelector('nav')!.getAttribute('aria-label')).toBe('Main');
@@ -122,7 +122,6 @@ describe('ah-top-bar', () => {
       '/voyages',
       '/docks',
       '/metrics',
-      '/crew',
     ]);
   });
 
@@ -143,7 +142,6 @@ describe('ah-top-bar', () => {
     ['/voyages/PROJ-123/plan', 'Voyages'],
     ['/docks', 'Backlog'],
     ['/metrics/halts', 'Metrics'],
-    ['/crew', 'Crew'],
   ] as const)
     it(`marks only ${destination} as the current destination at ${url}`, async () => {
       const { current } = await render(url);
@@ -177,7 +175,7 @@ describe('ah-top-bar', () => {
     const { nav } = await render();
     expect(
       nav().map((a) => a.querySelector('.ah-soon')?.textContent ?? null)
-    ).toEqual([null, null, null, null, null, null, null]);
+    ).toEqual([null, null, null, null, null, null]);
   });
 
   it('has Start voyage as its only primary button, a link to the form with the sail icon', async () => {
@@ -291,19 +289,35 @@ describe('ah-top-bar, person and search', () => {
     expect(root.querySelector('.account__menu')).toBeNull();
   });
 
-  it('links Team settings from the dropdown and closes it on the way there', async () => {
-    const { fixture, root } = await render();
-    root.querySelector<HTMLButtonElement>('.account__trigger')!.click();
-    fixture.detectChanges();
-    const link = root.querySelector<HTMLAnchorElement>('.account__item')!;
-    expect(link.getAttribute('href')).toBe('/settings');
-    expect(link.textContent!.trim()).toBe('Team settings');
-    link.click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-    expect(TestBed.inject(Router).url).toBe('/settings');
-    expect(root.querySelector('.account__menu')).toBeNull();
-    expect(fixture.componentInstance.logouts()).toBe(0);
+  for (const [label, href] of [
+    ['Crew', '/crew'],
+    ['Team settings', '/settings'],
+  ] as const)
+    it(`links ${label} from the dropdown and closes it on the way there`, async () => {
+      const { fixture, root } = await render();
+      root.querySelector<HTMLButtonElement>('.account__trigger')!.click();
+      fixture.detectChanges();
+      const items = Array.from(
+        root.querySelectorAll<HTMLAnchorElement>('.account__item')
+      );
+      expect(items.map((a) => a.textContent!.trim())).toEqual([
+        'Crew',
+        'Team settings',
+      ]);
+      const link = items.find((a) => a.textContent!.trim() === label)!;
+      expect(link.getAttribute('href')).toBe(href);
+      link.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(TestBed.inject(Router).url).toBe(href);
+      expect(root.querySelector('.account__menu')).toBeNull();
+      expect(fixture.componentInstance.logouts()).toBe(0);
+    });
+
+  it('no longer lists Crew in the main navigation, even on the Crew page', async () => {
+    const { nav, current } = await render('/crew');
+    expect(nav().map((a) => a.getAttribute('href'))).not.toContain('/crew');
+    expect(current()).toEqual([]);
   });
 
   it('dismisses on outside click and Escape, restoring focus for Escape', async () => {

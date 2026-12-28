@@ -149,8 +149,9 @@ type ListState =
     .defects__actions > * + * {
       margin-left: 6px;
     }
-    /* Below the width the eight columns need, each defect is a card, as the backlog's own table is. */
-    @media (max-width: 1279px) {
+    /* Below the width the eight columns need, each defect is a card, as the backlog's own table is. The width is the
+       page's, not the window's: the side menu takes its share. */
+    @container (max-width: 900px) {
       .defects__table,
       .defects__table tbody {
         display: block;

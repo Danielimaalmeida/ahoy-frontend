@@ -1,6 +1,5 @@
 import type { Routes } from '@angular/router';
-import { adminOnly } from '@core/auth/admin-only';
-import { Placeholder } from '@ui/placeholder/placeholder';
+import { NotFound } from '@ui/not-found/not-found';
 import { environment } from '../environments/environment';
 
 /**
@@ -52,7 +51,6 @@ export const routes: Routes = [
   },
   {
     path: 'product',
-    canMatch: [adminOnly],
     loadChildren: () =>
       import('@features/product/product.routes').then((m) => m.PRODUCT_ROUTES),
   },
@@ -74,11 +72,9 @@ export const routes: Routes = [
       ),
   },
   ...environment.devRoutes,
-  // Lane 6A replaces this with the "not found" state.
   {
     path: '**',
     title: 'Not found · Ahoy',
-    component: Placeholder,
-    data: { heading: 'Not found', lane: '6A' },
+    component: NotFound,
   },
 ];

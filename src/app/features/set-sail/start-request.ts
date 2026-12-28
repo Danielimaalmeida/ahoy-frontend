@@ -80,7 +80,6 @@ export interface SetSailValues {
   readonly models: Readonly<Record<ModelSlot, ModelValues>>;
   /** How the story is planned: one planner (the default) or a panel. */
   readonly planningMode: PlanningMode;
-  readonly blindJudge: boolean;
   /** How the work packages are implemented: one run each (the default) or one session (D27). */
   readonly implementationMode: ImplementationMode;
 }
@@ -149,9 +148,7 @@ export function buildStartRequest(
     ...(title !== '' ? { title } : {}),
     budgetNanoAiu: budget,
     ...(models !== null ? { models } : {}),
-    ...(values.planningMode === 'panel'
-      ? { planningMode: 'panel', blindJudge: values.blindJudge }
-      : {}),
+    ...(values.planningMode === 'panel' ? { planningMode: 'panel' } : {}),
     ...(values.implementationMode === 'session'
       ? { implementationMode: 'session' }
       : {}),

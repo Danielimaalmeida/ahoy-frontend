@@ -11,7 +11,13 @@ export type ConversationRecipe = 'split-epic' | 'story-ready' | 'how-today';
 
 /** What may be pinned for the agent to read (`ConversationContextKind`). */
 export type ConversationContextKind =
-  'jira' | 'meeting_topic' | 'defect' | 'figma' | 'repository';
+  | 'jira'
+  | 'meeting_topic'
+  | 'defect'
+  | 'figma'
+  | 'repository'
+  | 'feedback_item'
+  | 'feedback_section';
 
 /** Where a question is (`ConversationTurn.status`). */
 export type ConversationTurnStatus =
@@ -121,6 +127,14 @@ export const CONTEXT_KIND_WORDS: Readonly<
     placeholder: 'https://www.figma.com/design/…',
   },
   repository: { label: 'Repository', placeholder: 'web' },
+  feedback_item: {
+    label: 'Stakeholder topic',
+    placeholder: 'Filter stakeholder topics',
+  },
+  feedback_section: {
+    label: 'Feedback section',
+    placeholder: 'Pick a section',
+  },
 };
 
 /** What a turn's status reads as. */
@@ -182,6 +196,10 @@ export function pinInput(
           };
     case 'meeting_topic':
       return { ok: false, message: 'Pick a topic from the search.' };
+    case 'feedback_item':
+      return { ok: false, message: 'Pick a stakeholder topic from the list.' };
+    case 'feedback_section':
+      return { ok: false, message: 'Pick a feedback section from the list.' };
   }
 }
 
@@ -253,6 +271,10 @@ export function contextChipText(item: ContextItemLike): string {
     }
     case 'repository':
       return item.ref;
+    case 'feedback_item':
+      return item.label ?? 'Stakeholder topic';
+    case 'feedback_section':
+      return item.label ?? 'Feedback section';
   }
 }
 

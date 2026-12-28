@@ -1,0 +1,27 @@
+# Ahoy: prepares this repository like its CI: the acme-ubuntu-24.04-medium runner uses the
+# pinned Node version below, npm ci against package-lock.json, and Playwright
+# browsers for browser tooling and end-to-end tests.
+name: ahoy-setup
+description: The toolchain the Ahoy implementer builds and tests this repository with (Node, npm, Playwright)
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        # Composite actions cannot access the workflow vars context; pin the version
+        # declared by this repository's .tool-versions file instead.
+        node-version: 24.22.1
+
+    - name: Install the dependencies
+      shell: bash
+      run: |
+        set -euo pipefail
+        npm ci
+        node --version
+        npm --version
+
+    - name: Install Playwright browsers
+      shell: bash
+      # playwright.config.ts targets Desktop Edge; Chromium supports agent browser tooling.
+      run: npx playwright install --with-deps msedge chromium

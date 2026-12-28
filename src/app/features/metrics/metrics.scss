@@ -32,27 +32,6 @@
   gap: 14px;
 }
 
-.metrics__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.metrics__title {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  line-height: 1.2;
-}
-
-.metrics__lede {
-  margin: 4px 0 0;
-  max-width: 70ch;
-}
-
 .metrics__export,
 .metrics__filters,
 .metrics__form {
@@ -63,21 +42,12 @@
 }
 
 .metrics__filters {
-  justify-content: space-between;
   gap: 12px;
 }
 
-.metrics__select,
+// The free-text filters inside their ah-filter: wide enough for an e-mail.
 .metrics__text {
-  width: auto;
-  max-width: 100%;
-  // As tall as the buttons beside them (an input is 36px, a button 34px).
-  height: var(--control-md);
-}
-
-.metrics__text {
-  flex: 1 1 160px;
-  max-width: 220px;
+  width: 160px;
 }
 
 .metrics__status {

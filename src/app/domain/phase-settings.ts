@@ -17,7 +17,7 @@ export type PhaseField =
 /** The phases in words, in the order a story meets them; a phase the deployment adds keeps its own name. */
 const PHASE_NAMES: Readonly<Record<string, string>> = {
   planning: 'Planning',
-  design: 'Design',
+  design: 'Design intake',
   implementation: 'Implementation',
   pr_review: 'Review',
   refinement: 'Pre-refinement',

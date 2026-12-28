@@ -1,34 +1,171 @@
-name: Create GitHub release & Publish to ACR
+name: Bump version and Release to TEST
 
 on:
-  push:
-    branches:
-      - main
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Version bump'
+        type: choice
+        required: true
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
 
 permissions:
-  contents: write
-  packages: read
+  contents: read
+
+concurrency:
+  group: manual-test-release
+  cancel-in-progress: false
 
 jobs:
+  prepare:
+    name: 'Validate release and determine version'
+    runs-on: acme-ubuntu-24.04-medium
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - name: Require main and release configuration
+        env:
+          RELEASE_BOT_APP_ID: ${{ vars.RELEASE_BOT_APP_ID }}
+          RELEASE_BOT_PRIVATE_KEY: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          FIO_ACR_URL_TEST: ${{ vars.FIO_ACR_URL_TEST }}
+          FIO_ACR_USERNAME_TEST: ${{ vars.FIO_ACR_USERNAME_TEST }}
+          FIO_ACR_SECRET_TEST: ${{ secrets.FIO_ACR_SECRET_TEST }}
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Dispatch Bump version and Release to TEST from main."
+            exit 1
+          fi
+          if [[ -z "$RELEASE_BOT_APP_ID" || -z "$RELEASE_BOT_PRIVATE_KEY" ]]; then
+            echo "::error::Configure RELEASE_BOT_APP_ID and RELEASE_BOT_PRIVATE_KEY before releasing."
+            exit 1
+          fi
+          if [[ -z "$FIO_ACR_URL_TEST" || -z "$FIO_ACR_USERNAME_TEST" || -z "$FIO_ACR_SECRET_TEST" ]]; then
+            echo "::error::Configure the TEST ACR registry URL, username and secret before releasing."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v5
+        with:
+          ref: refs/heads/main
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Determine the exact release tag
+        id: version
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          version=$(jq -er '.version' package.json)
+          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Expected a stable X.Y.Z version in package.json."
+            exit 1
+          fi
+          IFS=. read -r major minor patch <<< "$version"
+          case "$BUMP" in
+            patch) next="$major.$minor.$((patch + 1))" ;;
+            minor) next="$major.$((minor + 1)).0" ;;
+            major) next="$((major + 1)).0.0" ;;
+            *) echo "::error::Choose a patch, minor or major version bump."; exit 1 ;;
+          esac
+          tag="v$next"
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            echo "::error::Release tag $tag already exists."
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
   tag:
-    if: startsWith(github.event.head_commit.message, 'feat') || startsWith(github.event.head_commit.message, 'fix')
     name: 'Create tag and bump package.json version'
+    needs: prepare
     uses: fio/fio-reusable-workflows/.github/workflows/semver-increment-version-and-create-tag-reusable.yml@main
     with:
       package-file: package.json
       bump-file: package.json
-    secrets: inherit
+      release-as: ${{ inputs.bump }}
+      app-id: ${{ vars.RELEASE_BOT_APP_ID }}
+    secrets:
+      APP_PRIVATE_KEY: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
 
   publish-versioned-container-to-test:
-    if: startsWith(github.event.head_commit.message, 'feat') || startsWith(github.event.head_commit.message, 'fix')
-    needs: tag
     name: 'Build docker image and publish to TEST ACR'
-    uses: fio/fio-reusable-workflows/.github/workflows/angular-build-and-publish-reusable.yml@main
+    needs: [prepare, tag]
+    runs-on: acme-ubuntu-24.04-medium
+    permissions:
+      contents: write
+      packages: read
+    steps:
+      # The shared Angular publisher checks out the dispatch SHA, not the new tag.
+      - uses: actions/checkout@v5
+        with:
+          ref: refs/tags/${{ needs.prepare.outputs.tag }}
+          persist-credentials: false
+
+      - name: Verify the tagged package version
+        env:
+          IMAGE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          version=$(jq -er '.version' package.json)
+          if [[ "v$version" != "$IMAGE_TAG" ]]; then
+            echo "::error::The package version does not match release tag $IMAGE_TAG."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Build Angular for TEST
+        run: |
+          npm ci
+          npm run build:test
+
+      - name: Log in to the base image registry
+        uses: docker/login-action@v4
+        with:
+          registry: containers.enterprise.ghe.com
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Log in to TEST ACR
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ vars.FIO_ACR_URL_TEST }}
+          username: ${{ vars.FIO_ACR_USERNAME_TEST }}
+          password: ${{ secrets.FIO_ACR_SECRET_TEST }}
+
+      - name: Build and push the versioned image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/Dockerfile
+          push: true
+          tags: ${{ vars.FIO_ACR_URL_TEST }}/${{ github.repository }}:${{ needs.prepare.outputs.tag }}
+          labels: |
+            org.opencontainers.image.version=${{ needs.prepare.outputs.tag }}
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          generate_release_notes: true
+
+  update-ops-tag:
+    name: 'Update TEST ops tag'
+    needs: [prepare, publish-versioned-container-to-test]
+    uses: fio/fio-reusable-workflows/.github/workflows/update-ops-tag-reusable.yml@main
     with:
-      runner: "['acme-ubuntu-24.04-medium']"
-      node-version: ${{ vars.NODE_VERSION }}
-      registry-url: ${{ vars.FIO_ACR_URL_TEST }}
-      registry-username: ${{ vars.FIO_ACR_USERNAME_TEST }}
-      environment: 'test'
+      image-tag: ${{ needs.prepare.outputs.tag }}
+      service: fio-ahoy-frontend
+      values-file: charts/fio-ahoy-frontend/values-test.yaml
+      tag-path: image.tag
+      source-repository: ${{ github.repository }}
+      source-workflow: ${{ github.workflow }}
+      source-run-id: ${{ github.run_id }}
+      app-id: ${{ vars.RELEASE_BOT_APP_ID }}
     secrets:
-      registry-password: ${{ secrets.FIO_ACR_SECRET_TEST }}
+      APP_PRIVATE_KEY: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}

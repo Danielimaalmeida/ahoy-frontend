@@ -5,6 +5,7 @@ import { VoyageContext } from './voyage-context';
 
 /** The tabs of a voyage, by their path under `/voyages/:key`. */
 export const VOYAGE_TABS = [
+  'flow',
   'plan',
   'questions',
   'packages',
@@ -22,6 +23,7 @@ export type VoyageTab = (typeof VOYAGE_TABS)[number];
 
 /** The label of each tab, as the wireframes word it. */
 export const VOYAGE_TAB_LABELS: Readonly<Record<VoyageTab, string>> = {
+  flow: 'Flow',
   plan: 'Plan',
   questions: 'Questions',
   packages: 'Work packages',
