@@ -9,6 +9,7 @@ import {
   mockBackendInterceptor,
   provideMockBackend,
 } from '@core/mock/mock-backend';
+import { AppConfigStore, DEFAULT_APP_CONFIG } from '@core/config/app-config';
 import { CLOCK, type Clock } from '@core/realtime/clock';
 import { CONVERSATION_POLL_MS, WARM_POLL_MS } from '@domain/conversations';
 import type { ManualClock } from '@testing/mock-backend/clock';
@@ -496,7 +497,9 @@ describe('Product on the mock backend', () => {
     expect(
       cards()[0]!.querySelector<HTMLAnchorElement>('a')!.getAttribute('href')
     ).toBe('https://jira.example.com/browse/FIN-41');
-    expect(cards()[0]!.querySelectorAll('button')).toHaveLength(0);
+    expect([...cards()[0]!.querySelectorAll('button')].map(text)).toEqual([
+      'Show details',
+    ]);
 
     buttonNamed(cards()[2]!, 'Add to a meeting').click();
     await flush(page);
@@ -561,10 +564,136 @@ describe('Product on the mock backend', () => {
     expect(text(cards()[0])).toMatch(
       /^.*Applied in Jira: Created epic PROJ-\d+ with PROJ-120\. Open PROJ-\d+ by /
     );
-    expect(cards()[0]!.querySelectorAll('button')).toHaveLength(0);
+    expect([...cards()[0]!.querySelectorAll('button')].map(text)).toEqual([
+      'Show details',
+    ]);
     expect(
       cards()[0]!.querySelector<HTMLAnchorElement>('a')!.getAttribute('href')
     ).toMatch(/^https:\/\/jira\.example\.com\/browse\/PROJ-\d+$/);
+  });
+
+  /** Opens a conversation on PROJ-120 and asks for an epic: the agent proposes a new epic and a label (two Jira changes). */
+  async function epicProposals(): Promise<Page> {
+    let id = '';
+    const page = await open('/product', (server) => {
+      id = started(server, null, [{ kind: 'jira', ref: 'PROJ-120' }]);
+    });
+    await page.harness.navigateByUrl(`/product/${id}`);
+    await flush(page);
+    type(
+      composer(page.root)!.querySelector('textarea'),
+      'Should these go in an epic?'
+    );
+    await flush(page);
+    buttonNamed(composer(page.root)!, 'Send').click();
+    await flush(page);
+    await wait(page, MOCK_START_MS + MOCK_STEP_MS * 30);
+    return page;
+  }
+
+  async function apply(page: Page, card: Element): Promise<void> {
+    buttonNamed(card, 'Apply in Jira').click();
+    await flush(page);
+    buttonNamed(card, 'Apply change').click();
+    await flush(page);
+  }
+
+  it('tells a done proposal from a pending one, folds it to its outcome and counts and filters the proposals', async () => {
+    const page = await epicProposals();
+    const cards = () => [...page.root.querySelectorAll('ah-proposal-card')];
+    const state = (card: Element | undefined) =>
+      text(card?.querySelector('.state'));
+    const summary = () =>
+      text(page.root.querySelector('ah-proposal-list .count'));
+    expect(cards().map(state)).toEqual(['Pending', 'Pending']);
+    expect(summary()).toBe('2 proposals · 2 pending');
+    expect(page.root.querySelector('[aria-label="Show proposals"]')).toBeNull();
+
+    await apply(page, cards()[0]!);
+    expect(cards().map(state)).toEqual(['Applied', 'Pending']);
+    expect(cards()[0]!.querySelector('article')!.classList).toContain('done');
+    const details = cards()[0]!.querySelector<HTMLElement>('.details')!;
+    expect(details.hidden).toBe(true);
+    expect(cards()[1]!.querySelector<HTMLElement>('.details')!.hidden).toBe(
+      false
+    );
+    const toggle = buttonNamed(cards()[0]!, 'Show details');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.getAttribute('aria-controls')).toBe(details.id);
+    toggle.click();
+    await flush(page);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(text(toggle)).toBe('Hide details');
+    expect(details.hidden).toBe(false);
+    expect(text(details)).toContain('PROJ-120');
+
+    expect(summary()).toBe('2 proposals · 1 done · 1 pending');
+    const filters = page.root.querySelector('[aria-label="Show proposals"]')!;
+    expect(buttonNamed(filters, 'All 2').getAttribute('aria-pressed')).toBe(
+      'true'
+    );
+    buttonNamed(filters, 'Pending 1').click();
+    await flush(page);
+    expect(buttonNamed(filters, 'Pending 1').getAttribute('aria-pressed')).toBe(
+      'true'
+    );
+    expect(cards().map((c) => text(c.querySelector('.n')))).toEqual(['2']);
+
+    await apply(page, cards()[0]!);
+    expect(cards()).toHaveLength(0);
+    expect(text(page.root.querySelector('ah-proposal-list .none'))).toBe(
+      'Nothing pending: every proposal is done.'
+    );
+    buttonNamed(filters, 'All 2').click();
+    await flush(page);
+    expect(cards().map(state)).toEqual(['Applied', 'Applied']);
+  });
+
+  it('lays the issue keys out as chips that link to Jira when its address is known', async () => {
+    const page = await epicProposals();
+    const chips = () => [
+      ...page.root.querySelectorAll<HTMLElement>('ah-proposal-card .keys .key'),
+    ];
+    expect(chips().map((c) => c.tagName)).toEqual(['SPAN', 'SPAN']);
+
+    TestBed.inject(AppConfigStore).set({
+      ...DEFAULT_APP_CONFIG,
+      jiraBaseUrl: 'https://jira.example.com',
+    });
+    await flush(page);
+    const link = chips()[0] as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe(
+      'https://jira.example.com/browse/PROJ-120'
+    );
+    expect(link.getAttribute('aria-label')).toBe(
+      'PROJ-120 in Jira (opens in a new tab)'
+    );
+    expect(link.target).toBe('_blank');
+  });
+
+  it('marks the proposal whose change failed, says why, and lets it be applied again', async () => {
+    const page = await epicProposals();
+    const card = () => page.root.querySelectorAll('ah-proposal-card')[0]!;
+    buttonNamed(card(), 'Apply in Jira').click();
+    await flush(page);
+    page.server.switches.failNext = 503;
+    buttonNamed(card(), 'Apply change').click();
+    await flush(page);
+    expect(text(card().querySelector('.state'))).toBe('Failed');
+    expect(card().querySelector('article')!.classList).toContain('failed');
+    expect(text(card().querySelector('.failure'))).toMatch(/^Not applied\. \S/);
+    expect(
+      text(
+        page.root
+          .querySelectorAll('ah-proposal-card')[1]!
+          .querySelector('.state')
+      )
+    ).toBe('Pending');
+
+    buttonNamed(card(), 'Apply change').click();
+    await flush(page);
+    expect(text(card().querySelector('.state'))).toBe('Applied');
+    expect(card().querySelector('.failure')).toBeNull();
   });
 
   it('reads the conversation every second once its stream breaks, less often while the session is warm, and stops when it ends', async () => {

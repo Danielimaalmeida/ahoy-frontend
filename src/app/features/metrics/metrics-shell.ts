@@ -161,6 +161,7 @@ export function metricsFailure(error: ApiError): {
           class="metrics__form"
           [formGroup]="filters"
           (change)="applyFilters()"
+          (ngSubmit)="applyFilters()"
         >
           <ah-filter label="Owner" controlId="metrics-owner">
             <input
@@ -170,6 +171,7 @@ export function metricsFailure(error: ApiError): {
               aria-label="Owner"
               placeholder="everyone"
               formControlName="owner"
+              (keydown.enter)="$event.preventDefault(); applyFilters()"
             />
           </ah-filter>
           <ah-filter label="Repository" controlId="metrics-repo">
@@ -180,6 +182,7 @@ export function metricsFailure(error: ApiError): {
               aria-label="Repository"
               placeholder="all"
               formControlName="repo"
+              (keydown.enter)="$event.preventDefault(); applyFilters()"
             />
           </ah-filter>
           <ah-filter label="Model" controlId="metrics-model">

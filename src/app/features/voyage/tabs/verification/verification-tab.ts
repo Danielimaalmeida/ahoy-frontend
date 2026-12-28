@@ -34,7 +34,7 @@ import { PrCommentsPanel } from '../../header/pr-comments-panel';
     }
     .verification__grid--two .verification__col--pr {
       position: sticky;
-      top: var(--space-3\\.5);
+      top: calc(var(--app-bar-height) + var(--space-3\\.5));
     }
     @media (max-width: 1080px) {
       .verification__grid--two {

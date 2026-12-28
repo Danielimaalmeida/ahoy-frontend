@@ -301,6 +301,33 @@ describe('Metrics', () => {
     expect(filtered.has('repo')).toBe(false);
   });
 
+  it('applies owner and repository filters when Enter is pressed without blurring', async () => {
+    const page = await open('/metrics');
+    const owner = page.root.querySelector<HTMLInputElement>(
+      'input[aria-label="Owner"]'
+    )!;
+    owner.value = 'alex@example.com';
+    owner.dispatchEvent(new Event('input'));
+    owner.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
+    );
+    await flush(page);
+    expect(metricsQueries(page).at(-2)!.get('owner')).toBe('alex@example.com');
+
+    const repo = page.root.querySelector<HTMLInputElement>(
+      'input[aria-label="Repository"]'
+    )!;
+    repo.value = 'billing-api';
+    repo.dispatchEvent(new Event('input'));
+    repo.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
+    );
+    await flush(page);
+    const afterRepo = metricsQueries(page).at(-2)!;
+    expect(afterRepo.get('owner')).toBe('alex@example.com');
+    expect(afterRepo.get('repo')).toBe('billing-api');
+  });
+
   it('saves the chosen table as the file the API names, for the period and filters on screen', async () => {
     const saved: Blob[] = [];
     URL.createObjectURL = (blob: Blob | MediaSource) => {

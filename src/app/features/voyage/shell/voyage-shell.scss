@@ -51,6 +51,6 @@
 
   .voyage__rail {
     position: sticky;
-    top: var(--space-4);
+    top: calc(var(--app-bar-height) + var(--space-4));
   }
 }

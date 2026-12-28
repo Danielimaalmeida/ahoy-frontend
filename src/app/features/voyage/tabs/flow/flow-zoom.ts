@@ -13,13 +13,12 @@ export const ZOOM_STEP = 0.1;
 /** How fast the wheel zooms: a wheel notch (about 100) is about 10%. */
 const WHEEL_RATE = 0.001;
 
-/** The zoom kept between the limits and rounded to whole percents. */
+/** The zoom kept between the limits. */
 export function clampZoom(zoom: number): number {
-  const bounded = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom));
-  return Math.round(bounded * 100) / 100;
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom));
 }
 
-/** The zoom after a wheel turn: up (negative `deltaY`) zooms in. */
+/** The zoom after a wheel turn: up (negative `deltaY`) zooms in. Keeps full precision so small deltas accumulate. */
 export function wheelZoom(zoom: number, deltaY: number): number {
   return clampZoom(zoom * Math.exp(-deltaY * WHEEL_RATE));
 }
@@ -29,10 +28,10 @@ export function keyZoom(zoom: number, key: string): number | null {
   switch (key) {
     case '+':
     case '=':
-      return clampZoom(zoom + ZOOM_STEP);
+      return Math.round(clampZoom(zoom + ZOOM_STEP) * 100) / 100;
     case '-':
     case '_':
-      return clampZoom(zoom - ZOOM_STEP);
+      return Math.round(clampZoom(zoom - ZOOM_STEP) * 100) / 100;
     case '0':
       return 1;
     default:

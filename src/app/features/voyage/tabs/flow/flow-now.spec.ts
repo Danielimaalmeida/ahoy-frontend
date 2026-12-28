@@ -157,6 +157,19 @@ describe('flowNow', () => {
       flowNow(graph(null), story({ phase: 'done', status: 'terminal' }), [])
     ).toMatchObject({ tone: 'done', title: 'Delivered', action: null });
   });
+
+  it('returns null when the current node is unknown and the story is not done', () => {
+    expect(
+      flowNow(graph(null), story({ phase: 'blocked', status: 'halted' }), [])
+    ).toBeNull();
+    expect(
+      flowNow(
+        graph(null),
+        story({ phase: 'mystery_phase', status: 'running' }),
+        []
+      )
+    ).toBeNull();
+  });
 });
 
 describe('packageSentence', () => {
@@ -164,6 +177,19 @@ describe('packageSentence', () => {
     expect(packageSentence([pkg({ doing: 'Attempt 2 is running' })])).toBe(
       'billing-api: Attempt 2 is running'
     );
+  });
+
+  it('falls back to the package label when a single pending package has no doing text', () => {
+    expect(
+      packageSentence([
+        pkg({
+          active: false,
+          tone: 'neutral',
+          label: 'Not started',
+          doing: '',
+        }),
+      ])
+    ).toBe('billing-api: Not started');
   });
 
   it('counts the packages waiting and those that need a look', () => {

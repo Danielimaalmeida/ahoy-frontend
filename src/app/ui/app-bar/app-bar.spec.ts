@@ -83,11 +83,19 @@ describe('ah-app-bar', () => {
     expect(text(bar.querySelector('[role=status]'))).toBe(
       'Reconnecting to live updates…'
     );
+    const reconnecting = bar.querySelector('[role=status] .ah-badge')!;
+    expect(reconnecting.querySelector('.ah-badge__dot')).not.toBeNull();
+    expect(reconnecting.getAttribute('title')).toBe(
+      'Reconnecting to live updates…'
+    );
     fixture.componentInstance.live.set('offline');
     await settle();
     expect(text(bar.querySelector('[role=status]'))).toBe(
       'Live updates are off'
     );
+    const offline = bar.querySelector('[role=status] .ah-badge')!;
+    expect(offline.querySelector('.ah-badge__dot')).not.toBeNull();
+    expect(offline.getAttribute('title')).toBe('Live updates are off');
   });
 
   it('toggles the theme and the Christmas decorations, each a pressed button', async () => {

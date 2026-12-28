@@ -248,13 +248,16 @@ interface Lane {
     .docks__table th:nth-child(10) {
       width: 13%;
     }
-    /* A key and an assignee never break inside a word. */
+    /* A key stays on one line; an assignee truncates inside its fixed column with its full text as the title. */
     .docks__table td:nth-child(1) {
       white-space: nowrap;
     }
-    .docks__table td:nth-child(5) {
-      overflow-wrap: normal;
-      word-break: normal;
+    .docks__assignee {
+      display: block;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     /* A tag stays on one line ("In Progress"); a longer one ends in an ellipsis, with its full text as the title. */
     .docks__table .ah-tag {
@@ -772,8 +775,12 @@ interface Lane {
                             {{ item.priority }}
                           </span>
                         </td>
-                        <td ahNowrap data-label="Assignee">
-                          {{ item.assignee ?? 'Unassigned' }}
+                        <td data-label="Assignee">
+                          <span
+                            class="docks__assignee"
+                            [title]="item.assignee ?? 'Unassigned'"
+                            >{{ item.assignee ?? 'Unassigned' }}</span
+                          >
                         </td>
                         <td ahNowrap data-label="Updated">
                           {{ item.updatedAt | ahRelative }}
